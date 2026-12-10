@@ -21,7 +21,7 @@ try
         await connection.OpenAsync();
         await using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 3, "스키마 버전은 3이어야 합니다.");
+        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 4, "스키마 버전은 4이어야 합니다.");
         await using var foreignKeys = connection.CreateCommand();
         foreignKeys.CommandText = "PRAGMA foreign_keys;";
         Assert(Convert.ToInt32(await foreignKeys.ExecuteScalarAsync()) == 1, "외래 키가 활성화되어야 합니다.");
@@ -102,6 +102,15 @@ try
         command.Parameters.AddWithValue("$id", buildId);
         await command.ExecuteNonQueryAsync();
     }, "SQLite trigger가 확정된 빌드의 에코 직접 수정을 차단해야 합니다.");
+    await ExpectThrows<SqliteException>(async () =>
+    {
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM EchoStats WHERE EchoId IN (SELECT Id FROM Echoes WHERE BuildId = $id);";
+        command.Parameters.AddWithValue("$id", buildId);
+        await command.ExecuteNonQueryAsync();
+    }, "SQLite trigger가 확정된 빌드의 에코 옵션 직접 삭제를 차단해야 합니다.");
     await using (var connection = database.CreateConnection())
     {
         await connection.OpenAsync();
