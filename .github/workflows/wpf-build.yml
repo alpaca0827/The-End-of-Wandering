@@ -28,3 +28,6 @@ jobs:
 
       - name: Build WPF project
         run: dotnet build src/TheEndOfWandering.Wpf/TheEndOfWandering.Wpf.csproj --configuration Release --no-restore
+
+      - name: Run SQLite integration tests
+        run: dotnet run --project tests/TheEndOfWandering.Wpf.IntegrationTests/TheEndOfWandering.Wpf.IntegrationTests.csproj --configuration Release
