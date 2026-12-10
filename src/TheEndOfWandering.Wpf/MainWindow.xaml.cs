@@ -8,10 +8,10 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
 
-    public MainWindow(ResonatorRepository repository)
+    public MainWindow(ResonatorRepository repository, BuildRepository buildRepository)
     {
         InitializeComponent();
-        _viewModel = new MainViewModel(repository);
+        _viewModel = new MainViewModel(repository, buildRepository);
         DataContext = _viewModel;
         Loaded += async (_, _) => await _viewModel.LoadAsync();
     }
@@ -34,5 +34,15 @@ public partial class MainWindow : Window
     private void ClearEditor_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.ClearEditor();
+    }
+
+    private void AddBuildStat_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.AddBuildStat();
+    }
+
+    private async void CreateBuild_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.CreateBuildAsync();
     }
 }
