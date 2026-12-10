@@ -60,7 +60,7 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0" Margin="0,0,0,28">
+            <Grid Grid.Row="0" Margin="0,0,0,24">
                 <StackPanel>
                     <TextBlock Text="OVERVIEW" FontSize="10" FontWeight="Bold"
                                Foreground="{StaticResource AccentBrush}" />
@@ -70,11 +70,8 @@
                 </StackPanel>
                 <Border HorizontalAlignment="Right" VerticalAlignment="Center"
                         Background="{StaticResource PanelBrush}" CornerRadius="9" Padding="14,9">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse Width="7" Height="7" Fill="#77C69A" Margin="0,0,8,0" />
-                        <TextBlock Text="로컬 데이터베이스 준비 대기" FontSize="11"
-                                   Foreground="{StaticResource MutedTextBrush}" />
-                    </StackPanel>
+                    <TextBlock Text="{Binding StatusMessage}" FontSize="11"
+                               Foreground="{StaticResource MutedTextBrush}" />
                 </Border>
             </Grid>
 
@@ -82,24 +79,24 @@
                 <Border Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="20" Margin="0,0,12,0">
                     <StackPanel>
                         <TextBlock Text="등록 공명자" Foreground="{StaticResource MutedTextBrush}" FontSize="12" />
-                        <TextBlock Text="—" FontSize="30" FontWeight="SemiBold" Margin="0,10,0,0" />
-                        <TextBlock Text="아직 데이터가 연결되지 않았습니다." FontSize="10"
+                        <TextBlock Text="{Binding ResonatorCount}" FontSize="30" FontWeight="SemiBold" Margin="0,10,0,0" />
+                        <TextBlock Text="로컬 카탈로그 기준" FontSize="10"
                                    Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
                 <Border Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="20" Margin="6,0">
                     <StackPanel>
                         <TextBlock Text="저장된 빌드" Foreground="{StaticResource MutedTextBrush}" FontSize="12" />
-                        <TextBlock Text="—" FontSize="30" FontWeight="SemiBold" Margin="0,10,0,0" />
-                        <TextBlock Text="스냅샷 기능 준비 중" FontSize="10"
+                        <TextBlock Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,10,0,0" />
+                        <TextBlock Text="다음 단계에서 구현" FontSize="10"
                                    Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
                 <Border Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="20" Margin="12,0,0,0">
                     <StackPanel>
                         <TextBlock Text="최근 스캔" Foreground="{StaticResource MutedTextBrush}" FontSize="12" />
-                        <TextBlock Text="—" FontSize="30" FontWeight="SemiBold" Margin="0,10,0,0" />
-                        <TextBlock Text="수집 기록이 없습니다." FontSize="10"
+                        <TextBlock Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,10,0,0" />
+                        <TextBlock Text="수집 기능 준비 중" FontSize="10"
                                    Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
@@ -107,57 +104,83 @@
 
             <Grid Grid.Row="2">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.55*" />
+                    <ColumnDefinition Width="1.4*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
                 <Border Grid.Column="0" Background="{StaticResource PanelBrush}" CornerRadius="12"
                         Padding="22" Margin="0,0,12,0">
-                    <StackPanel>
-                        <TextBlock Text="최근 빌드" FontSize="17" FontWeight="SemiBold" />
-                        <TextBlock Text="공명자별 최신 스냅샷과 변경 내역이 이곳에 표시됩니다."
-                                   FontSize="11" Foreground="{StaticResource MutedTextBrush}" Margin="0,6,0,20" />
-                        <Border Background="#20232D" CornerRadius="10" Padding="22" MinHeight="190">
-                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <TextBlock Text="✦" FontSize="28" Foreground="{StaticResource AccentBrush}"
-                                           HorizontalAlignment="Center" />
-                                <TextBlock Text="아직 등록된 빌드가 없습니다." FontSize="13"
-                                           FontWeight="SemiBold" Margin="0,12,0,0" />
-                                <TextBlock Text="공명자를 등록하거나 스캔을 시작하면 기록이 여기에 쌓입니다."
-                                           FontSize="10" Foreground="{StaticResource MutedTextBrush}"
-                                           Margin="0,6,0,0" TextAlignment="Center" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Margin="0,0,0,18">
+                            <TextBlock Text="공명자 목록" FontSize="17" FontWeight="SemiBold" />
+                            <TextBlock Text="현재 로컬 데이터베이스에 등록된 공명자입니다."
+                                       FontSize="11" Foreground="{StaticResource MutedTextBrush}" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <ListBox Grid.Row="1" ItemsSource="{Binding Resonators}"
+                                 Background="Transparent" BorderThickness="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="Margin" Value="0,0,0,8" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="BorderThickness" Value="0" />
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#20232D" CornerRadius="9" Padding="15">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding GameKey}" FontSize="9"
+                                                           Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,0" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding ElementKey}"
+                                                       Foreground="{StaticResource AccentBrush}"
+                                                       VerticalAlignment="Center" Margin="12,0,0,0" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Grid>
                 </Border>
 
                 <Border Grid.Column="1" Background="{StaticResource PanelBrush}" CornerRadius="12"
                         Padding="22" Margin="12,0,0,0">
                     <StackPanel>
-                        <TextBlock Text="빠른 시작" FontSize="17" FontWeight="SemiBold" />
-                        <TextBlock Text="먼저 데이터를 준비해 보세요." FontSize="11"
-                                   Foreground="{StaticResource MutedTextBrush}" Margin="0,6,0,18" />
-                        <Border Background="#20232D" CornerRadius="9" Padding="14" Margin="0,0,0,9">
-                            <StackPanel>
-                                <TextBlock Text="01  공명자 등록" FontWeight="SemiBold" />
-                                <TextBlock Text="캐릭터 기본 정보를 등록합니다." FontSize="10"
-                                           Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,0" />
-                            </StackPanel>
-                        </Border>
-                        <Border Background="#20232D" CornerRadius="9" Padding="14" Margin="0,0,0,9">
-                            <StackPanel>
-                                <TextBlock Text="02  빌드 수집" FontWeight="SemiBold" />
-                                <TextBlock Text="수동 입력 또는 화면 OCR로 데이터를 준비합니다." FontSize="10"
-                                           Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,0" />
-                            </StackPanel>
-                        </Border>
-                        <Border Background="#20232D" CornerRadius="9" Padding="14">
-                            <StackPanel>
-                                <TextBlock Text="03  검토 및 저장" FontWeight="SemiBold" />
-                                <TextBlock Text="인식 결과를 확인한 뒤 빌드 스냅샷으로 저장합니다." FontSize="10"
-                                           Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,0" />
-                            </StackPanel>
-                        </Border>
+                        <TextBlock Text="공명자 등록" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock Text="기본 정보를 직접 입력해 로컬 카탈로그에 추가합니다."
+                                   FontSize="11" Foreground="{StaticResource MutedTextBrush}"
+                                   Margin="0,6,0,18" TextWrapping="Wrap" />
+                        <TextBlock Text="공명자 이름" FontSize="11" Margin="0,0,0,7" />
+                        <TextBox Text="{Binding NewResonatorName, UpdateSourceTrigger=PropertyChanged}"
+                                 Background="#20232D" Foreground="{StaticResource TextBrush}"
+                                 BorderBrush="#383C49" Padding="11" FontSize="13" />
+                        <TextBlock Text="속성 (선택)" FontSize="11" Margin="0,16,0,7" />
+                        <TextBox Text="{Binding NewElement, UpdateSourceTrigger=PropertyChanged}"
+                                 Background="#20232D" Foreground="{StaticResource TextBrush}"
+                                 BorderBrush="#383C49" Padding="11" FontSize="13" />
+                        <TextBlock Text="무기 종류 (선택)" FontSize="11" Margin="0,16,0,7" />
+                        <TextBox Text="{Binding NewWeaponType, UpdateSourceTrigger=PropertyChanged}"
+                                 Background="#20232D" Foreground="{StaticResource TextBrush}"
+                                 BorderBrush="#383C49" Padding="11" FontSize="13" />
+                        <Button Content="공명자 추가" Click="AddResonator_Click"
+                                Background="{StaticResource AccentBrush}" Foreground="#171820"
+                                FontWeight="SemiBold" Margin="0,22,0,0" />
+                        <TextBlock Text="현재는 수동 등록만 지원합니다. 게임 공식 카탈로그 연동은 별도 확인 후 추가됩니다."
+                                   FontSize="10" Foreground="{StaticResource MutedTextBrush}"
+                                   Margin="0,14,0,0" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
             </Grid>
