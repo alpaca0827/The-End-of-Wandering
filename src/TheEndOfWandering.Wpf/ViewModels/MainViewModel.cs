@@ -2,16 +2,16 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
-using TheEndOfWandering.Wpf.Data;
+using TheEndOfWandering.Application.Abstractions;
 using TheEndOfWandering.Domain.Models;
 
 namespace TheEndOfWandering.Wpf.ViewModels;
 
 public sealed class MainViewModel : INotifyPropertyChanged
 {
-    private readonly ResonatorRepository _repository;
-    private readonly BuildRepository _buildRepository;
-    private readonly EchoRepository _echoRepository;
+    private readonly IResonatorRepository _repository;
+    private readonly IBuildRepository _buildRepository;
+    private readonly IEchoRepository _echoRepository;
     private string _newResonatorName = "";
     private string _newElement = "";
     private string _newWeaponType = "";
@@ -110,7 +110,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int ResonatorCount => Resonators.Count;
     public int BuildHistoryCount => BuildHistory.Count;
 
-    public MainViewModel(ResonatorRepository repository, BuildRepository buildRepository, EchoRepository echoRepository)
+    public MainViewModel(IResonatorRepository repository, IBuildRepository buildRepository, IEchoRepository echoRepository)
     {
         _repository = repository;
         _buildRepository = buildRepository;
