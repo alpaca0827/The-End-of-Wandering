@@ -21,6 +21,7 @@ public sealed class BuildRepository
         int? resonanceChain = null,
         string collectionMethod = "Manual",
         string? userNote = null,
+        IReadOnlyCollection<BuildStatInput>? stats = null,
         CancellationToken cancellationToken = default)
     {
         if (level is < 1)
@@ -33,6 +34,17 @@ public sealed class BuildRepository
         var allowedMethods = new[] { "OfficialApi", "Ocr", "Manual", "Mixed", "Imported" };
         if (!allowedMethods.Contains(collectionMethod, StringComparer.Ordinal))
             throw new ArgumentException("지원하지 않는 수집 방식입니다.", nameof(collectionMethod));
+
+        var validStats = (stats ?? Array.Empty<BuildStatInput>())
+            .Where(x => !string.IsNullOrWhiteSpace(x.StatKey) || !string.IsNullOrWhiteSpace(x.RawValue))
+            .ToList();
+
+        if (validStats.Any(x => string.IsNullOrWhiteSpace(x.StatKey)))
+            throw new ArgumentException("스탯 키를 입력해 주세요.", nameof(stats));
+        if (validStats.GroupBy(x => x.StatKey.Trim(), StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+            throw new ArgumentException("같은 스탯 키를 중복 입력할 수 없습니다.", nameof(stats));
+        if (validStats.Any(x => x.NumericValue.HasValue && (double.IsNaN(x.NumericValue.Value) || double.IsInfinity(x.NumericValue.Value))))
+            throw new ArgumentException("스탯 값은 유효한 숫자여야 합니다.", nameof(stats));
 
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
@@ -65,9 +77,28 @@ public sealed class BuildRepository
         if (result is null || result is DBNull)
             throw new InvalidOperationException("선택한 공명자를 찾을 수 없습니다.");
 
-        var id = Convert.ToInt64(result);
+        var buildId = Convert.ToInt64(result);
+
+        foreach (var stat in validStats)
+        {
+            await using var statCommand = connection.CreateCommand();
+            statCommand.Transaction = (SqliteTransaction)transaction;
+            statCommand.CommandText = """
+                INSERT INTO ResonatorStats
+                    (BuildId, StatKey, NumericValue, RawValue, Unit, Source, IsVerified)
+                VALUES
+                    ($buildId, $statKey, $numericValue, $rawValue, $unit, 'Manual', 1);
+                """;
+            statCommand.Parameters.AddWithValue("$buildId", buildId);
+            statCommand.Parameters.AddWithValue("$statKey", stat.StatKey.Trim().ToUpperInvariant());
+            statCommand.Parameters.AddWithValue("$numericValue", (object?)stat.NumericValue ?? DBNull.Value);
+            statCommand.Parameters.AddWithValue("$rawValue", (object?)Normalize(stat.RawValue) ?? DBNull.Value);
+            statCommand.Parameters.AddWithValue("$unit", (object?)Normalize(stat.Unit) ?? DBNull.Value);
+            await statCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await transaction.CommitAsync(cancellationToken);
-        return id;
+        return buildId;
     }
 
     public async Task<IReadOnlyList<BuildRecord>> GetHistoryAsync(
@@ -75,7 +106,6 @@ public sealed class BuildRepository
         CancellationToken cancellationToken = default)
     {
         var records = new List<BuildRecord>();
-
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
 
@@ -111,6 +141,35 @@ public sealed class BuildRepository
         }
 
         return records;
+    }
+
+    public async Task<IReadOnlyList<BuildStatInput>> GetStatsAsync(
+        long buildId,
+        CancellationToken cancellationToken = default)
+    {
+        var stats = new List<BuildStatInput>();
+        await using var connection = _database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT StatKey, NumericValue, RawValue, Unit
+            FROM ResonatorStats
+            WHERE BuildId = $buildId
+            ORDER BY StatKey;
+            """;
+        command.Parameters.AddWithValue("$buildId", buildId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            stats.Add(new BuildStatInput
+            {
+                StatKey = reader.GetString(0),
+                NumericValue = reader.IsDBNull(1) ? null : reader.GetDouble(1),
+                RawValue = reader.IsDBNull(2) ? "" : reader.GetString(2),
+                Unit = reader.IsDBNull(3) ? "" : reader.GetString(3)
+            });
+        }
+        return stats;
     }
 
     private static string? Normalize(string? value) =>
