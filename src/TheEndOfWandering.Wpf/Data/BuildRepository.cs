@@ -90,7 +90,7 @@ public sealed class BuildRepository
                 INSERT INTO ResonatorStats
                     (BuildId, StatKey, NumericValue, RawValue, Unit, Source, IsVerified)
                 VALUES
-                    ($buildId, $statKey, $numericValue, $rawValue, $unit, 'Manual', 1);
+                    ($buildId, $statKey, $numericValue, $rawValue, $unit, 'Manual', 0);
                 """;
             statCommand.Parameters.AddWithValue("$buildId", buildId);
             statCommand.Parameters.AddWithValue("$statKey", stat.StatKey.Trim().ToUpperInvariant());
@@ -102,6 +102,63 @@ public sealed class BuildRepository
 
         await transaction.CommitAsync(cancellationToken);
         return buildId;
+    }
+
+    public async Task ConfirmDraftAsync(long buildId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = _database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        await using var find = connection.CreateCommand();
+        find.Transaction = (SqliteTransaction)transaction;
+        find.CommandText = "SELECT ResonatorId, Status FROM ResonatorBuilds WHERE Id = $buildId;";
+        find.Parameters.AddWithValue("$buildId", buildId);
+        await using var reader = await find.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            throw new InvalidOperationException("확정할 빌드를 찾을 수 없습니다.");
+        var resonatorId = reader.GetInt64(0);
+        var status = reader.GetString(1);
+        await reader.DisposeAsync();
+        if (status is not ("Draft" or "NeedsReview"))
+            throw new InvalidOperationException("Draft 또는 NeedsReview 상태의 빌드만 확정할 수 있습니다.");
+
+        var verifiedAt = DateTimeOffset.UtcNow.ToString("O");
+        await using (var stats = connection.CreateCommand())
+        {
+            stats.Transaction = (SqliteTransaction)transaction;
+            stats.CommandText = "UPDATE ResonatorStats SET IsVerified = 1, VerifiedAt = $verifiedAt WHERE BuildId = $buildId;";
+            stats.Parameters.AddWithValue("$verifiedAt", verifiedAt);
+            stats.Parameters.AddWithValue("$buildId", buildId);
+            await stats.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var update = connection.CreateCommand())
+        {
+            update.Transaction = (SqliteTransaction)transaction;
+            update.CommandText = "UPDATE ResonatorBuilds SET Status = 'Confirmed' WHERE Id = $buildId AND Status IN ('Draft', 'NeedsReview');";
+            update.Parameters.AddWithValue("$buildId", buildId);
+            if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
+                throw new InvalidOperationException("빌드 상태가 변경되어 확정할 수 없습니다.");
+        }
+
+        await using (var current = connection.CreateCommand())
+        {
+            current.Transaction = (SqliteTransaction)transaction;
+            current.CommandText = """
+                INSERT INTO CurrentBuilds (ResonatorId, BuildId, UpdatedAt)
+                VALUES ($resonatorId, $buildId, $updatedAt)
+                ON CONFLICT(ResonatorId) DO UPDATE SET
+                    BuildId = excluded.BuildId,
+                    UpdatedAt = excluded.UpdatedAt;
+                """;
+            current.Parameters.AddWithValue("$resonatorId", resonatorId);
+            current.Parameters.AddWithValue("$buildId", buildId);
+            current.Parameters.AddWithValue("$updatedAt", verifiedAt);
+            await current.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<BuildRecord>> GetHistoryAsync(
