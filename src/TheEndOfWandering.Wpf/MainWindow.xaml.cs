@@ -36,6 +36,21 @@ public partial class MainWindow : Window
         _viewModel.ClearEditor();
     }
 
+    private void AddEchoSubStat_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.AddEchoSubStat();
+    }
+
+    private async void SaveEchoSlot_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.SaveEchoSlotAsync();
+    }
+
+    private async void RemoveEchoSlot_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.RemoveEchoSlotAsync();
+    }
+
     private async void ConfirmBuild_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.ConfirmSelectedBuildAsync();
