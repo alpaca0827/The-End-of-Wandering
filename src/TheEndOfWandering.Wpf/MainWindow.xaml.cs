@@ -1,5 +1,5 @@
 using System.Windows;
-using TheEndOfWandering.Wpf.Data;
+using TheEndOfWandering.Application.Abstractions;
 using TheEndOfWandering.Wpf.ViewModels;
 
 namespace TheEndOfWandering.Wpf;
@@ -8,7 +8,7 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
 
-    public MainWindow(ResonatorRepository repository, BuildRepository buildRepository, EchoRepository echoRepository)
+    public MainWindow(IResonatorRepository repository, IBuildRepository buildRepository, IEchoRepository echoRepository)
     {
         InitializeComponent();
         _viewModel = new MainViewModel(repository, buildRepository, echoRepository);
