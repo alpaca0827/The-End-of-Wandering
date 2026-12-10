@@ -3,7 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using TheEndOfWandering.Wpf.Data;
-using TheEndOfWandering.Wpf.Models;
+using TheEndOfWandering.Domain.Models;
 
 namespace TheEndOfWandering.Wpf.ViewModels;
 
