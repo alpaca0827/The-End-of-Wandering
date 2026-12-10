@@ -239,19 +239,38 @@
                                     IsEnabled="{Binding CanCreateBuild}" Background="{StaticResource AccentBrush}"
                                     Foreground="#171820" FontWeight="SemiBold" Margin="0,14,0,0" />
                             <TextBlock Text="선택 공명자의 빌드 기록" FontSize="14" FontWeight="SemiBold" Margin="0,22,0,8" />
-                            <ItemsControl ItemsSource="{Binding BuildHistory}">
+                            <ListBox ItemsSource="{Binding BuildHistory}" SelectedItem="{Binding SelectedBuild, Mode=TwoWay}"
+                                     Background="Transparent" BorderThickness="0" MaxHeight="180" Margin="0,0,0,10">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#20232D" CornerRadius="7" Padding="10" Margin="0,0,0,6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding CapturedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" FontSize="11" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding Status}" Foreground="{StaticResource AccentBrush}" FontSize="10" Margin="0,3,0,0" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding Level, StringFormat=Lv. {0}}" FontSize="10" Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="선택한 빌드의 스탯" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,6" />
+                            <ItemsControl ItemsSource="{Binding SelectedBuildStats}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Border Background="#20232D" CornerRadius="7" Padding="10" Margin="0,0,0,7">
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding CapturedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" FontSize="11" FontWeight="SemiBold" />
-                                                <TextBlock Text="{Binding Status}" Foreground="{StaticResource AccentBrush}" FontSize="10" Margin="0,3,0,0" />
-                                                <TextBlock Text="{Binding Level}" FontSize="10" Foreground="{StaticResource MutedTextBrush}" />
-                                            </StackPanel>
-                                        </Border>
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding StatKey}" FontSize="11" />
+                                            <TextBlock Grid.Column="1" Text="{Binding NumericValue, TargetNullValue={Binding RawValue}, StringFormat={}{0}{1}}" FontSize="11" Foreground="{StaticResource AccentBrush}" />
+                                        </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <Button Content="선택한 임시 빌드 확정 및 현재 빌드로 지정" Click="ConfirmBuild_Click"
+                                   
+                                    Background="{StaticResource PanelLightBrush}" Foreground="{StaticResource TextBrush}" Margin="0,10,0,0" />
                         </StackPanel>
                     </ScrollViewer>
                 </Border>
