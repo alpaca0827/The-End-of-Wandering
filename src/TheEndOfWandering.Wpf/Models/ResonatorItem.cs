@@ -8,4 +8,5 @@ public sealed class ResonatorItem
     public string? ElementKey { get; init; }
     public string? WeaponTypeKey { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
+    public bool IsManual => GameKey.StartsWith("manual:", StringComparison.Ordinal);
 }
