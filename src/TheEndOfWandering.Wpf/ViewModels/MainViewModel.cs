@@ -58,12 +58,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool IsResonatorSelected => SelectedResonator is { IsManual: true };
     public bool CanCreateBuild => SelectedResonator is not null;
     public int ResonatorCount => Resonators.Count;
+    public int BuildHistoryCount => BuildHistory.Count;
 
     public MainViewModel(ResonatorRepository repository, BuildRepository buildRepository)
     {
         _repository = repository;
         _buildRepository = buildRepository;
         Resonators.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ResonatorCount));
+        BuildHistory.CollectionChanged += (_, _) => OnPropertyChanged(nameof(BuildHistoryCount));
         BuildStats.Add(new BuildStatInput { StatKey = "ATK" });
         BuildStats.Add(new BuildStatInput { StatKey = "HP" });
         BuildStats.Add(new BuildStatInput { StatKey = "CRIT_RATE", Unit = "%" });
