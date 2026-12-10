@@ -45,7 +45,7 @@ public sealed class DatabaseInitializer
 
         var version = await GetVersionAsync(connection, cancellationToken);
 
-        if (version > 3)
+        if (version > 4)
             throw new InvalidOperationException($"지원하지 않는 데이터베이스 버전입니다. 현재 버전: {version}");
 
         if (version == 0)
@@ -61,7 +61,13 @@ public sealed class DatabaseInitializer
         }
 
         if (version == 2)
+        {
             await ApplyEchoIntegrityMigrationAsync(connection, cancellationToken);
+            version = 3;
+        }
+
+        if (version == 3)
+            await ApplyEchoDeleteCascadeMigrationAsync(connection, cancellationToken);
 
         await using var check = connection.CreateCommand();
         check.CommandText = "PRAGMA foreign_key_check;";
@@ -361,6 +367,39 @@ public sealed class DatabaseInitializer
             VALUES (3, 'Protect echo snapshots for confirmed builds', $appliedAt);
 
             PRAGMA user_version = 3;
+            """;
+        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task ApplyEchoDeleteCascadeMigrationAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            DROP TRIGGER IF EXISTS TR_EchoStats_DraftOnlyDelete;
+
+            CREATE TRIGGER TR_EchoStats_DraftOnlyDelete
+            BEFORE DELETE ON EchoStats
+            BEGIN
+                SELECT CASE WHEN EXISTS (
+                    SELECT 1
+                    FROM EchoStats es
+                    INNER JOIN Echoes e ON e.Id = es.EchoId
+                    INNER JOIN ResonatorBuilds b ON b.Id = e.BuildId
+                    WHERE es.Id = OLD.Id
+                      AND b.Status NOT IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echo stats in confirmed builds are immutable') END;
+            END;
+
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
+            VALUES (4, 'Allow cascade cleanup for editable echo slots', $appliedAt);
+
+            PRAGMA user_version = 4;
             """;
         command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
