@@ -51,14 +51,4 @@ public sealed class EchoUseCases
         return _repository.GetSlotsAsync(buildId, cancellationToken);
     }
 
-    private static void ValidateStat(EchoStatInput? stat, string parameterName)
-    {
-        if (stat is null || string.IsNullOrWhiteSpace(stat.StatKey))
-            throw new ArgumentException("스탯 키를 입력해 주세요.", parameterName);
-        if (!stat.NumericValue.HasValue && string.IsNullOrWhiteSpace(stat.RawValue))
-            throw new ArgumentException("스탯 값 또는 원본 값을 입력해 주세요.", parameterName);
-        if (stat.NumericValue.HasValue &&
-            (double.IsNaN(stat.NumericValue.Value) || double.IsInfinity(stat.NumericValue.Value)))
-            throw new ArgumentException("스탯 값은 유효한 숫자여야 합니다.", parameterName);
-    }
 }
