@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using TheEndOfWandering.Wpf.Data;
 using TheEndOfWandering.Wpf.Models;
 
@@ -15,7 +16,7 @@ try
         await connection.OpenAsync();
         await using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 2, "스키마 버전은 2여야 합니다.");
+        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 3, "스키마 버전은 3이어야 합니다.");
         await using var foreignKeys = connection.CreateCommand();
         foreignKeys.CommandText = "PRAGMA foreign_keys;";
         Assert(Convert.ToInt32(await foreignKeys.ExecuteScalarAsync()) == 1, "외래 키가 활성화되어야 합니다.");
@@ -46,6 +47,27 @@ try
         Assert(Convert.ToInt32(await command.ExecuteScalarAsync()) == 0, "Draft 스탯은 확정 전까지 미검증이어야 합니다.");
     }
 
+
+    var echoes = new EchoRepository(database);
+    await echoes.SaveSlotAsync(buildId, 1, "Feilian Beringal", 4, "Sierra Gale", 25,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+        new[]
+        {
+            new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 10, Unit = "%" },
+            new EchoStatInput { StatKey = "HP", NumericValue = 100 }
+        });
+    var savedEchoes = await echoes.GetSlotsAsync(buildId);
+    Assert(savedEchoes.Count == 1 && savedEchoes[0].SlotIndex == 1, "에코 슬롯이 저장되어야 합니다.");
+    Assert(savedEchoes[0].MainStat?.StatKey == "CRIT_DMG" && savedEchoes[0].SubStats.Count == 2,
+        "에코 주옵션과 부옵션이 저장되어야 합니다.");
+    await echoes.SaveSlotAsync(buildId, 1, "Another Echo", 3, "Moonlit Clouds", 20,
+        new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" });
+    savedEchoes = await echoes.GetSlotsAsync(buildId);
+    Assert(savedEchoes.Count == 1 && savedEchoes[0].NameRaw == "Another Echo",
+        "같은 슬롯 저장은 기존 에코를 교체해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => echoes.SaveSlotAsync(buildId, 6, "Invalid", 3, null, 0,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }), "6번 슬롯은 허용되지 않아야 합니다.");
+
     await builds.ConfirmDraftAsync(buildId);
     history = await builds.GetHistoryAsync(resonator.Id);
     Assert(history.Single().Status == "Confirmed", "확정 후 빌드 상태가 Confirmed여야 합니다.");
@@ -64,6 +86,16 @@ try
     }
 
     await ExpectThrows<InvalidOperationException>(() => builds.ConfirmDraftAsync(buildId), "이미 확정된 빌드는 다시 확정할 수 없어야 합니다.");
+    await ExpectThrows<InvalidOperationException>(() => echoes.SaveSlotAsync(buildId, 1, "Blocked", 4, null, 25,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }), "확정된 빌드의 에코는 수정할 수 없어야 합니다.");
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM Echoes e INNER JOIN EchoStats s ON s.EchoId = e.Id WHERE e.BuildId = $id AND e.IsVerified = 1 AND s.IsVerified = 1;";
+        command.Parameters.AddWithValue("$id", buildId);
+        Assert(Convert.ToInt32(await command.ExecuteScalarAsync()) == 1, "확정 시 에코와 옵션이 검증 처리되어야 합니다.");
+    }
     await ExpectThrows<ArgumentException>(() => builds.CreateDraftAsync(resonator.Id, stats: new[]
     {
         new BuildStatInput { StatKey = "ATK", NumericValue = 1 },
