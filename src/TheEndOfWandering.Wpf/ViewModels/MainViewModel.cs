@@ -11,6 +11,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 {
     private readonly ResonatorRepository _repository;
     private readonly BuildRepository _buildRepository;
+    private readonly EchoRepository _echoRepository;
     private string _newResonatorName = "";
     private string _newElement = "";
     private string _newWeaponType = "";
@@ -23,12 +24,42 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private ResonatorItem? _selectedResonator;
     private BuildRecord? _selectedBuild;
     private IReadOnlyList<BuildStatInput> _selectedBuildStats = Array.Empty<BuildStatInput>();
+    private IReadOnlyList<EchoSlotRecord> _selectedBuildEchoes = Array.Empty<EchoSlotRecord>();
+    private int _selectedEchoSlotIndex = 1;
+    private string _echoName = "";
+    private string _echoCost = "";
+    private string _echoSetKey = "";
+    private string _echoLevel = "";
+    private string _echoMainStatKey = "";
+    private string _echoMainStatValue = "";
+    private string _echoMainStatRawValue = "";
+    private string _echoMainStatUnit = "";
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<BuildStatInput> BuildStats { get; } = new();
     public ObservableCollection<BuildRecord> BuildHistory { get; } = new();
+    public ObservableCollection<int> EchoSlotOptions { get; } = new() { 1, 2, 3, 4, 5 };
+    public ObservableCollection<EchoStatInput> EchoSubStats { get; } = new();
+    public IReadOnlyList<EchoSlotRecord> SelectedBuildEchoes { get => _selectedBuildEchoes; private set { _selectedBuildEchoes = value; OnPropertyChanged(); } }
     public IReadOnlyList<BuildStatInput> SelectedBuildStats { get => _selectedBuildStats; private set { _selectedBuildStats = value; OnPropertyChanged(); } }
-    public BuildRecord? SelectedBuild { get => _selectedBuild; set { if (SetField(ref _selectedBuild, value)) { OnPropertyChanged(nameof(CanConfirmSelectedBuild)); SelectedBuildStats = Array.Empty<BuildStatInput>(); if (value is not null) _ = LoadSelectedBuildStatsAsync(value); } } }
+    public BuildRecord? SelectedBuild
+    {
+        get => _selectedBuild;
+        set
+        {
+            if (!SetField(ref _selectedBuild, value)) return;
+            OnPropertyChanged(nameof(CanConfirmSelectedBuild));
+            OnPropertyChanged(nameof(CanEditSelectedBuild));
+            SelectedBuildStats = Array.Empty<BuildStatInput>();
+            SelectedBuildEchoes = Array.Empty<EchoSlotRecord>();
+            if (value is not null)
+            {
+                _ = LoadSelectedBuildStatsAsync(value);
+                _ = LoadSelectedBuildEchoesAsync(value);
+            }
+            else ClearEchoEditor();
+        }
+    }
 
     public string NewResonatorName { get => _newResonatorName; set => SetField(ref _newResonatorName, value); }
     public string NewElement { get => _newElement; set => SetField(ref _newElement, value); }
@@ -39,6 +70,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string BuildAscension { get => _buildAscension; set => SetField(ref _buildAscension, value); }
     public string BuildResonanceChain { get => _buildResonanceChain; set => SetField(ref _buildResonanceChain, value); }
     public string BuildNote { get => _buildNote; set => SetField(ref _buildNote, value); }
+    public int SelectedEchoSlotIndex
+    {
+        get => _selectedEchoSlotIndex;
+        set { if (SetField(ref _selectedEchoSlotIndex, value)) LoadEchoEditor(); }
+    }
+    public string EchoName { get => _echoName; set => SetField(ref _echoName, value); }
+    public string EchoCost { get => _echoCost; set => SetField(ref _echoCost, value); }
+    public string EchoSetKey { get => _echoSetKey; set => SetField(ref _echoSetKey, value); }
+    public string EchoLevel { get => _echoLevel; set => SetField(ref _echoLevel, value); }
+    public string EchoMainStatKey { get => _echoMainStatKey; set => SetField(ref _echoMainStatKey, value); }
+    public string EchoMainStatValue { get => _echoMainStatValue; set => SetField(ref _echoMainStatValue, value); }
+    public string EchoMainStatRawValue { get => _echoMainStatRawValue; set => SetField(ref _echoMainStatRawValue, value); }
+    public string EchoMainStatUnit { get => _echoMainStatUnit; set => SetField(ref _echoMainStatUnit, value); }
 
     public ResonatorItem? SelectedResonator
     {
@@ -62,13 +106,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool IsResonatorSelected => SelectedResonator is { IsManual: true };
     public bool CanCreateBuild => SelectedResonator is not null;
     public bool CanConfirmSelectedBuild => SelectedBuild is { Status: "Draft" or "NeedsReview" };
+    public bool CanEditSelectedBuild => CanConfirmSelectedBuild;
     public int ResonatorCount => Resonators.Count;
     public int BuildHistoryCount => BuildHistory.Count;
 
-    public MainViewModel(ResonatorRepository repository, BuildRepository buildRepository)
+    public MainViewModel(ResonatorRepository repository, BuildRepository buildRepository, EchoRepository echoRepository)
     {
         _repository = repository;
         _buildRepository = buildRepository;
+        _echoRepository = echoRepository;
         Resonators.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ResonatorCount));
         BuildHistory.CollectionChanged += (_, _) => OnPropertyChanged(nameof(BuildHistoryCount));
         BuildStats.Add(new BuildStatInput { StatKey = "ATK" });
@@ -192,6 +238,135 @@ public sealed class MainViewModel : INotifyPropertyChanged
             SelectedBuildStats = Array.Empty<BuildStatInput>();
         }
         catch (Exception ex) { ShowError("빌드 기록을 불러오지 못했습니다.", ex); }
+    }
+
+
+    private async Task LoadSelectedBuildEchoesAsync(BuildRecord selected)
+    {
+        try
+        {
+            var echoes = await _echoRepository.GetSlotsAsync(selected.Id);
+            if (SelectedBuild?.Id == selected.Id)
+            {
+                SelectedBuildEchoes = echoes;
+                LoadEchoEditor();
+            }
+        }
+        catch (Exception ex) { ShowError("에코 구성을 불러오지 못했습니다.", ex); }
+    }
+
+    private void LoadEchoEditor()
+    {
+        var echo = SelectedBuildEchoes.FirstOrDefault(x => x.SlotIndex == SelectedEchoSlotIndex);
+        EchoName = echo?.NameRaw ?? "";
+        EchoCost = echo?.Cost?.ToString() ?? "";
+        EchoSetKey = echo?.SetKey ?? "";
+        EchoLevel = echo?.Level?.ToString() ?? "";
+        EchoMainStatKey = echo?.MainStat?.StatKey ?? "";
+        EchoMainStatValue = echo?.MainStat?.NumericValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        EchoMainStatRawValue = echo?.MainStat?.RawValue ?? "";
+        EchoMainStatUnit = echo?.MainStat?.Unit ?? "";
+        EchoSubStats.Clear();
+        if (echo is not null)
+            foreach (var stat in echo.SubStats)
+                EchoSubStats.Add(new EchoStatInput { StatKey = stat.StatKey, NumericValue = stat.NumericValue, RawValue = stat.RawValue, Unit = stat.Unit, DisplayOrder = stat.DisplayOrder });
+        if (EchoSubStats.Count == 0)
+            for (var i = 0; i < 4; i++) EchoSubStats.Add(new EchoStatInput { DisplayOrder = i });
+    }
+
+    private void ClearEchoEditor()
+    {
+        EchoName = "";
+        EchoCost = "";
+        EchoSetKey = "";
+        EchoLevel = "";
+        EchoMainStatKey = "";
+        EchoMainStatValue = "";
+        EchoMainStatRawValue = "";
+        EchoMainStatUnit = "";
+        EchoSubStats.Clear();
+        for (var i = 0; i < 4; i++) EchoSubStats.Add(new EchoStatInput { DisplayOrder = i });
+    }
+
+    public void AddEchoSubStat() => EchoSubStats.Add(new EchoStatInput { DisplayOrder = EchoSubStats.Count });
+
+    public async Task SaveEchoSlotAsync()
+    {
+        if (SelectedBuild is null)
+        {
+            MessageBox.Show("먼저 Draft 빌드를 선택해 주세요.", "선택 확인", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (!CanEditSelectedBuild)
+        {
+            MessageBox.Show("확정된 빌드의 에코는 수정할 수 없습니다.", "수정 불가", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (!TryParseOptionalInt(EchoCost, 0, out var cost) || cost > 4 ||
+            !TryParseOptionalInt(EchoLevel, 0, out var level))
+        {
+            MessageBox.Show("코스트는 0~4, 레벨은 0 이상의 정수로 입력해 주세요.", "입력 확인", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (!TryParseOptionalDouble(EchoMainStatValue, out var mainValue))
+        {
+            MessageBox.Show("주옵션 숫자 값이 올바르지 않습니다.", "입력 확인", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var mainStat = new EchoStatInput
+            {
+                StatKey = EchoMainStatKey,
+                NumericValue = mainValue,
+                RawValue = EchoMainStatRawValue,
+                Unit = EchoMainStatUnit
+            };
+            var subStats = EchoSubStats.Select((x, i) => new EchoStatInput
+            {
+                StatKey = x.StatKey,
+                NumericValue = x.NumericValue,
+                RawValue = x.RawValue,
+                Unit = x.Unit,
+                DisplayOrder = i
+            }).ToList();
+            var build = SelectedBuild;
+            var slot = SelectedEchoSlotIndex;
+            await _echoRepository.SaveSlotAsync(build.Id, slot, EchoName, cost, EchoSetKey, level, mainStat, subStats);
+            await LoadSelectedBuildEchoesAsync(build);
+            StatusMessage = $"빌드 #{build.Id}의 에코 {slot}번 슬롯을 저장했습니다.";
+        }
+        catch (Exception ex) { ShowError("에코를 저장하지 못했습니다.", ex); }
+    }
+
+    public async Task RemoveEchoSlotAsync()
+    {
+        if (SelectedBuild is null || !CanEditSelectedBuild) return;
+        var build = SelectedBuild;
+        var slot = SelectedEchoSlotIndex;
+        var result = MessageBox.Show($"{slot}번 슬롯의 에코를 제거할까요?", "에코 제거", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (result != MessageBoxResult.Yes) return;
+        try
+        {
+            await _echoRepository.RemoveSlotAsync(build.Id, slot);
+            await LoadSelectedBuildEchoesAsync(build);
+            StatusMessage = $"{slot}번 슬롯의 에코를 제거했습니다.";
+        }
+        catch (Exception ex) { ShowError("에코를 제거하지 못했습니다.", ex); }
+    }
+
+    private static bool TryParseOptionalDouble(string value, out double? result)
+    {
+        if (string.IsNullOrWhiteSpace(value)) { result = null; return true; }
+        if (double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var parsed) &&
+            !double.IsNaN(parsed) && !double.IsInfinity(parsed))
+        {
+            result = parsed;
+            return true;
+        }
+        result = null;
+        return false;
     }
 
     private async Task LoadSelectedBuildStatsAsync(BuildRecord selected)
