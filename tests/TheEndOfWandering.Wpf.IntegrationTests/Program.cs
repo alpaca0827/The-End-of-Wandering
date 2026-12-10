@@ -158,7 +158,7 @@ try
         Assert(!await reader.ReadAsync(), "외래 키 무결성 검사가 통과해야 합니다.");
     }
 
-    Console.WriteLine("PASS: SQLite initialization, repository persistence, Application build use cases, confirmation, verification, validation, and foreign keys.");
+    Console.WriteLine("PASS: SQLite initialization, resonator/build/echo application use cases, persistence, confirmation, verification, validation, and foreign keys.");
 }
 finally
 {
