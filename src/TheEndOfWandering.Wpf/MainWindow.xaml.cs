@@ -8,10 +8,10 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
 
-    public MainWindow(ResonatorRepository repository, BuildRepository buildRepository)
+    public MainWindow(ResonatorRepository repository, BuildRepository buildRepository, EchoRepository echoRepository)
     {
         InitializeComponent();
-        _viewModel = new MainViewModel(repository, buildRepository);
+        _viewModel = new MainViewModel(repository, buildRepository, echoRepository);
         DataContext = _viewModel;
         Loaded += async (_, _) => await _viewModel.LoadAsync();
     }
