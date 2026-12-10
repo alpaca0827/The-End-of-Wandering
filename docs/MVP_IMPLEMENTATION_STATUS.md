@@ -8,7 +8,7 @@
 
 - WPF 프로젝트를 기존 WinForms와 별도로 유지
 - 로컬 데이터 경로: %LOCALAPPDATA%/TheEndOfWandering/wandering.db
-- SQLite 연결 생성 및 WAL 설정
+- SQLite 연결 생성, WAL 설정 및 모든 연결에서 외래 키 활성화
 - PRAGMA user_version 및 SchemaMigrations 기반 순차 마이그레이션
 - migration 1: GameResonators 카탈로그 및 이름 인덱스
 - migration 2: GameEchoes, ResonatorBuilds, CurrentBuilds, ResonatorStats, Echoes, EchoStats, ScanSessions, ScanFieldResults
