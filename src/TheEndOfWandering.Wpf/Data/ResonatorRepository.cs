@@ -69,6 +69,56 @@ public sealed class ResonatorRepository
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
+    public async Task UpdateManualAsync(
+        long id,
+        string name,
+        string? elementKey,
+        string? weaponTypeKey,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = _database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE GameResonators
+            SET Name = $name,
+                ElementKey = $elementKey,
+                WeaponTypeKey = $weaponTypeKey,
+                UpdatedAt = $updatedAt
+            WHERE Id = $id AND IsAvailable = 1;
+            """;
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$name", name.Trim());
+        command.Parameters.AddWithValue("$elementKey", (object?)Normalize(elementKey) ?? DBNull.Value);
+        command.Parameters.AddWithValue("$weaponTypeKey", (object?)Normalize(weaponTypeKey) ?? DBNull.Value);
+        command.Parameters.AddWithValue("$updatedAt", DateTimeOffset.UtcNow.ToString("O"));
+
+        if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
+            throw new InvalidOperationException("수정할 공명자를 찾을 수 없습니다.");
+    }
+
+    public async Task DeactivateAsync(
+        long id,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = _database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            UPDATE GameResonators
+            SET IsAvailable = 0,
+                UpdatedAt = $updatedAt
+            WHERE Id = $id AND IsAvailable = 1;
+            """;
+        command.Parameters.AddWithValue("$id", id);
+        command.Parameters.AddWithValue("$updatedAt", DateTimeOffset.UtcNow.ToString("O"));
+
+        if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
+            throw new InvalidOperationException("비활성화할 공명자를 찾을 수 없습니다.");
+    }
+
     private static string? Normalize(string? value)
     {
         return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
