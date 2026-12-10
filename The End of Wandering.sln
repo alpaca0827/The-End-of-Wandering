@@ -13,6 +13,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TheEndOfWandering.Wpf", "sr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TheEndOfWandering.Domain", "src\TheEndOfWandering.Domain\TheEndOfWandering.Domain.csproj", "{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TheEndOfWandering.Application", "src\TheEndOfWandering.Application\TheEndOfWandering.Application.csproj", "{C6A8D2E1-4B7F-4C90-9A31-5E2D8F7B1046}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -67,6 +69,14 @@ Global
 		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}.Release|Any CPU.Build.0 = Release|Any CPU
 		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}.Release|x64.ActiveCfg = Release|Any CPU
 		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}.Release|x86.ActiveCfg = Release|Any CPU
+		{C6A8D2E1-4B7F-4C90-9A31-5E2D8F7B1046}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C6A8D2E1-4B7F-4C90-9A31-5E2D8F7B1046}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C6A8D2E1-4B7F-4C90-9A31-5E2D8F7B1046}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C6A8D2E1-4B7F-4C90-9A31-5E2D8F7B1046}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C6A8D2E1-4B7F-4C90-9A31-5E2D8F7B1046}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C6A8D2E1-4B7F-4C90-9A31-5E2D8F7B1046}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C6A8D2E1-4B7F-4C90-9A31-5E2D8F7B1046}.Release|x64.ActiveCfg = Release|Any CPU
+		{C6A8D2E1-4B7F-4C90-9A31-5E2D8F7B1046}.Release|x86.ActiveCfg = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -76,5 +86,6 @@ Global
 		{75BFE112-FE8B-4333-8DB5-56C32E9F4A87} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{B7A9D4C2-6E31-4F8B-9A52-1C7E8D3F604B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{C6A8D2E1-4B7F-4C90-9A31-5E2D8F7B1046} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
