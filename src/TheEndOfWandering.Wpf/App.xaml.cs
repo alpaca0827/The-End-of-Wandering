@@ -14,7 +14,7 @@ public partial class App : Application
         try
         {
             await Database.InitializeAsync();
-            var window = new MainWindow(new ResonatorRepository(Database), new BuildRepository(Database));
+            var window = new MainWindow(new ResonatorRepository(Database), new BuildRepository(Database), new EchoRepository(Database));
             MainWindow = window;
             window.Show();
         }
