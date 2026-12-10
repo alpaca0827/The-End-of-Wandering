@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using TheEndOfWandering.Wpf.Data;
-using TheEndOfWandering.Wpf.Models;
+using TheEndOfWandering.Domain.Models;
 
 var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.IntegrationTests", Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
