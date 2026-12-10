@@ -53,7 +53,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 NewWeaponType = value.WeaponTypeKey ?? "";
                 _ = LoadBuildHistoryAsync();
             }
-            else BuildHistory.Clear();
+            else { BuildHistory.Clear(); SelectedBuild = null; }
             OnPropertyChanged(nameof(IsResonatorSelected));
             OnPropertyChanged(nameof(CanCreateBuild));
         }
