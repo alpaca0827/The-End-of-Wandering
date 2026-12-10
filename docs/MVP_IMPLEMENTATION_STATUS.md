@@ -13,7 +13,10 @@
 - `TheEndOfWandering.Application` 프로젝트를 생성하고 Domain만 참조하도록 구성
 - 공명자/빌드/에코 저장소 인터페이스를 Application 계층에 정의
 - WPF ViewModel과 MainWindow가 구체 SQLite 저장소 대신 Application 인터페이스에 의존하도록 변경
-- 기존 SQLite Repository가 Application 인터페이스를 구현하도록 연결
+- `TheEndOfWandering.Infrastructure` 프로젝트를 추가하고 Domain/Application 참조 구성
+- SQLite 연결·마이그레이션 및 Resonator/Build/Echo Repository를 Infrastructure로 이동
+- WPF 프로젝트에서 SQLite 패키지 직접 참조를 제거하고 Infrastructure만 참조
+- SQLite 통합 테스트를 WPF UI와 분리해 Infrastructure 프로젝트만 참조하도록 변경
 - 솔루션과 Windows CI 경로 필터에 Application 프로젝트 추가
 - 솔루션에 Domain 프로젝트 등록 및 WPF → Domain 단방향 프로젝트 참조 구성
 - WPF 앱 진입점에서 SQLite 초기화 후 MainWindow 생성
@@ -28,7 +31,8 @@
 - 에코 비용, 세트, 레벨, 주옵션, 부옵션 저장 및 빌드별 재조회
 - Confirmed 빌드의 에코/에코 스탯 스냅샷 변경을 SQLite 트리거로 차단
 - Draft 에코 교체 시 부옵션 cascade 삭제가 정상 동작하도록 schema v4 반영
-- 임시 SQLite DB를 사용하는 Windows 통합 테스트 프로젝트 및 GitHub Actions 구성
+- 임시 SQLite DB를 사용하는 통합 테스트 프로젝트 및 GitHub Actions 구성
+- Windows 데스크톱에서 WPF 메인 화면 시작을 수동 확인
 
 ## 보안 및 의존성
 
@@ -42,14 +46,14 @@
 - WPF Release 빌드: 성공, 경고 0개, 오류 0개
 - SQLite 통합 테스트: 성공
 - 테스트 범위: DB 초기화, Draft 저장, 스탯 저장/검증 상태, 빌드 확정, 현재 빌드 포인터, 입력 검증, 외래 키, 에코 슬롯 저장/교체 및 확정 스냅샷 보호
-- Windows CI에서 컴파일과 DB 통합 테스트는 확인했지만, 실제 데스크톱에서 WPF 창을 직접 조작하는 수동 UI 검증은 아직 남아 있다.
+- 사용자가 Windows 데스크톱에서 최신 브랜치의 WPF 메인 화면 실행을 확인했다. 화면 내 각 기능의 동작 검증은 별도로 진행해야 한다.
 
 ## 아직 남은 작업
 
 1. Windows 데스크톱에서 WPF 앱 실행 및 화면/버튼 동작 수동 검증
 2. 기존 WinForms Release 빌드 및 SelfTest 결과 기록
 3. 기존 DB 샘플 복사본의 무결성 및 데이터 이관 기준 검증
-4. Application 유스케이스 분리 및 SQLite 저장소를 Infrastructure 프로젝트로 이동
+4. Application 유스케이스/DTO 분리 및 각 유스케이스 단위 테스트
 5. 공명자/에코 카탈로그 데이터 공급 방식 확정
 6. OCR 캡처·파싱·검토 파이프라인 구현
 7. 에코 보관함, 분석, 파티 프리셋, 백업/복원, 배포 기능 구현
