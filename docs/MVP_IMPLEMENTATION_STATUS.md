@@ -12,6 +12,9 @@
 - PRAGMA user_version 및 SchemaMigrations 기반 순차 마이그레이션
 - migration 1: GameResonators 카탈로그 및 이름 인덱스
 - migration 2: GameEchoes, ResonatorBuilds, CurrentBuilds, ResonatorStats, Echoes, EchoStats, ScanSessions, ScanFieldResults
+- BuildRepository에서 수동 Draft 빌드 생성 및 공명자별 빌드 이력 조회 지원
+- 빌드 생성 시 수집 방식과 레벨/돌파/공명 체인 입력값 검증
+- 빌드 생성은 INSERT ... RETURNING으로 생성 ID를 확인하고 트랜잭션으로 처리
 - 현재 빌드가 동일 공명자의 Confirmed 빌드만 참조하도록 트리거 적용
 - Confirmed 빌드의 일반 수정 및 삭제 방지 트리거 적용
 - 공명자 이름/속성/무기 종류 수동 등록
@@ -37,7 +40,7 @@ migration 2는 빌드/스탯/에코/스캔 데이터를 저장할 테이블과 �
 
 1. Windows 환경에서 .NET 10 SDK로 솔루션 Restore/Build 및 migration 실행 검증
 2. 격리된 임시 DB를 사용하는 migration/CRUD 통합 테스트
-3. Draft 빌드 생성과 스탯 저장 Repository 구현
+3. 빌드 생성 화면 및 스탯 저장 Repository 구현
 4. 에코 5슬롯 및 메인/서브 스탯 저장 기능 구현
 5. 빌드 조회/확정 및 현재 빌드 연결 화면 구현
 6. Domain/Application/Infrastructure 계층 분리
