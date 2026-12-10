@@ -19,6 +19,8 @@
 - Application UseCases는 Domain 규칙을 호출하고 Repository 작업을 조율하며, SQLite Repository의 저장 직전 검증은 방어 계층으로 유지
 - Application UseCases에서 공명자 이름 입력을 사전 검증
 - 통합 테스트에 공백 이름, 잘못된 레벨/슬롯, 비정상 숫자 입력 거부 사례 추가
+- Application 유스케이스 통합 테스트에 공명자 이름/분류 값 정리, 수동 공명자 수정·비활성화 및 비활성화 이후 수정/재비활성화 차단 검증 추가
+- Application 유스케이스의 잘못된 공명자·빌드·에코 ID 및 슬롯 입력 거부 검증 추가
 - `BuildRules`/`EchoRules` 직접 검증 테스트에 정상 입력, 경계값, 잘못된 ID·수집 방식·슬롯·코스트, 중복 키, null 및 NaN/Infinity 거부 사례 추가
 - WPF 시작점에서 ResonatorUseCases, BuildUseCases, EchoUseCases를 조립하고 ViewModel에 주입
 - `TheEndOfWandering.Infrastructure` 프로젝트를 추가하고 Domain/Application 참조 구성
@@ -63,7 +65,7 @@
 1. Windows 데스크톱에서 WPF 앱 실행 및 화면/버튼 동작 수동 검증
 2. 기존 WinForms Release 빌드 및 SelfTest 결과 기록
 3. 기존 DB 샘플 복사본의 무결성 및 데이터 이관 기준 검증
-4. Domain 규칙 직접 테스트 추가 완료 (CI 통과 확인 대기), Application 유스케이스 테스트의 추가 경계 사례 보강
+4. Domain 규칙 직접 테스트 및 Application 유스케이스의 공명자 수명주기·식별자 경계 테스트 추가 완료 (최신 CI 결과 확인 대기)
 5. 공명자/에코 카탈로그 데이터 공급 방식 확정
 6. OCR 캡처·파싱·검토 파이프라인 구현
 7. 에코 보관함, 분석, 파티 프리셋, 백업/복원, 배포 기능 구현
