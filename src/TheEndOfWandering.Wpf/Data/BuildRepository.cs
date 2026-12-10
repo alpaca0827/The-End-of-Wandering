@@ -133,6 +133,25 @@ public sealed class BuildRepository
             await stats.ExecuteNonQueryAsync(cancellationToken);
         }
 
+        await using (var echoes = connection.CreateCommand())
+        {
+            echoes.Transaction = (SqliteTransaction)transaction;
+            echoes.CommandText = "UPDATE Echoes SET IsVerified = 1 WHERE BuildId = $buildId;";
+            echoes.Parameters.AddWithValue("$buildId", buildId);
+            await echoes.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using (var echoStats = connection.CreateCommand())
+        {
+            echoStats.Transaction = (SqliteTransaction)transaction;
+            echoStats.CommandText = """
+                UPDATE EchoStats SET IsVerified = 1
+                WHERE EchoId IN (SELECT Id FROM Echoes WHERE BuildId = $buildId);
+                """;
+            echoStats.Parameters.AddWithValue("$buildId", buildId);
+            await echoStats.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await using (var update = connection.CreateCommand())
         {
             update.Transaction = (SqliteTransaction)transaction;
