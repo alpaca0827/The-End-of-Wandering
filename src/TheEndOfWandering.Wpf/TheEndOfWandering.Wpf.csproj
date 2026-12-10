@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TheEndOfWandering.Domain\TheEndOfWandering.Domain.csproj" />
+    <ProjectReference Include="..\TheEndOfWandering.Application\TheEndOfWandering.Application.csproj" />
   </ItemGroup>
 
 </Project>
