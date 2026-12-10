@@ -21,10 +21,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _buildResonanceChain = "";
     private string _buildNote = "";
     private ResonatorItem? _selectedResonator;
+    private BuildRecord? _selectedBuild;
+    private IReadOnlyList<BuildStatInput> _selectedBuildStats = Array.Empty<BuildStatInput>();
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<BuildStatInput> BuildStats { get; } = new();
     public ObservableCollection<BuildRecord> BuildHistory { get; } = new();
+    public IReadOnlyList<BuildStatInput> SelectedBuildStats { get => _selectedBuildStats; private set { _selectedBuildStats = value; OnPropertyChanged(); } }
+    public BuildRecord? SelectedBuild { get => _selectedBuild; set { if (SetField(ref _selectedBuild, value) && value is not null) _ = LoadSelectedBuildStatsAsync(value); } }
 
     public string NewResonatorName { get => _newResonatorName; set => SetField(ref _newResonatorName, value); }
     public string NewElement { get => _newElement; set => SetField(ref _newElement, value); }
@@ -178,11 +182,43 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (SelectedResonator is null) return;
         try
         {
-            var items = await _buildRepository.GetHistoryAsync(SelectedResonator.Id);
+            var resonatorId = SelectedResonator.Id;
+            var items = await _buildRepository.GetHistoryAsync(resonatorId);
+            if (SelectedResonator?.Id != resonatorId) return;
             BuildHistory.Clear();
             foreach (var item in items) BuildHistory.Add(item);
+            SelectedBuild = null;
+            SelectedBuildStats = Array.Empty<BuildStatInput>();
         }
         catch (Exception ex) { ShowError("빌드 기록을 불러오지 못했습니다.", ex); }
+    }
+
+    private async Task LoadSelectedBuildStatsAsync(BuildRecord selected)
+    {
+        try
+        {
+            var stats = await _buildRepository.GetStatsAsync(selected.Id);
+            if (SelectedBuild?.Id == selected.Id) SelectedBuildStats = stats;
+        }
+        catch (Exception ex) { ShowError("빌드 스탯을 불러오지 못했습니다.", ex); }
+    }
+
+    public async Task ConfirmSelectedBuildAsync()
+    {
+        if (SelectedBuild is null) return;
+        if (SelectedBuild.Status is not ("Draft" or "NeedsReview"))
+        {
+            MessageBox.Show("임시 또는 검토 대기 상태의 빌드만 확정할 수 있습니다.", "확정 불가", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var selectedId = SelectedBuild.Id;
+        try
+        {
+            await _buildRepository.ConfirmDraftAsync(selectedId);
+            await LoadBuildHistoryAsync();
+            StatusMessage = $"빌드 #{selectedId}을(를) 확정하고 현재 빌드로 지정했습니다.";
+        }
+        catch (Exception ex) { ShowError("빌드를 확정하지 못했습니다.", ex); }
     }
 
     public void ClearEditor()
