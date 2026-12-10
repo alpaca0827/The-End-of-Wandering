@@ -22,4 +22,8 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.13" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\TheEndOfWandering.Domain\TheEndOfWandering.Domain.csproj" />
+  </ItemGroup>
+
 </Project>
