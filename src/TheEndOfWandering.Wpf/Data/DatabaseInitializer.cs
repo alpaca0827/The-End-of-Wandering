@@ -25,10 +25,7 @@ public sealed class DatabaseInitializer
         }.ToString();
     }
 
-    public SqliteConnection CreateConnection()
-    {
-        return new SqliteConnection(_connectionString);
-    }
+    public SqliteConnection CreateConnection() => new(_connectionString);
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
@@ -46,15 +43,34 @@ public sealed class DatabaseInitializer
             await pragma.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await using var versionCommand = connection.CreateCommand();
-        versionCommand.CommandText = "PRAGMA user_version;";
-        var version = Convert.ToInt32(await versionCommand.ExecuteScalarAsync(cancellationToken));
+        var version = await GetVersionAsync(connection, cancellationToken);
 
-        if (version > 1)
+        if (version > 2)
             throw new InvalidOperationException($"지원하지 않는 데이터베이스 버전입니다. 현재 버전: {version}");
 
         if (version == 0)
+        {
             await ApplyInitialMigrationAsync(connection, cancellationToken);
+            version = 1;
+        }
+
+        if (version == 1)
+            await ApplyBuildDataMigrationAsync(connection, cancellationToken);
+
+        await using var check = connection.CreateCommand();
+        check.CommandText = "PRAGMA foreign_key_check;";
+        await using var reader = await check.ExecuteReaderAsync(cancellationToken);
+        if (await reader.ReadAsync(cancellationToken))
+            throw new InvalidOperationException("데이터베이스 외래 키 무결성 검사에 실패했습니다.");
+    }
+
+    private static async Task<int> GetVersionAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "PRAGMA user_version;";
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken));
     }
 
     private static async Task ApplyInitialMigrationAsync(
@@ -62,7 +78,6 @@ public sealed class DatabaseInitializer
         CancellationToken cancellationToken)
     {
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-
         await using var command = connection.CreateCommand();
         command.Transaction = (SqliteTransaction)transaction;
         command.CommandText = """
@@ -90,6 +105,173 @@ public sealed class DatabaseInitializer
             VALUES (1, 'Initial resonator catalog', $appliedAt);
 
             PRAGMA user_version = 1;
+            """;
+        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task ApplyBuildDataMigrationAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            CREATE TABLE GameEchoes (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                GameKey TEXT NOT NULL UNIQUE,
+                Name TEXT NOT NULL,
+                Cost INTEGER CHECK (Cost IS NULL OR Cost >= 0),
+                SetKey TEXT,
+                IconAssetKey TEXT,
+                IsAvailable INTEGER NOT NULL DEFAULT 1 CHECK (IsAvailable IN (0, 1)),
+                UpdatedAt TEXT NOT NULL
+            );
+
+            CREATE TABLE ResonatorBuilds (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ResonatorId INTEGER NOT NULL REFERENCES GameResonators(Id) ON DELETE RESTRICT,
+                CapturedAt TEXT NOT NULL,
+                GameVersion TEXT,
+                Level INTEGER CHECK (Level IS NULL OR Level >= 1),
+                Ascension INTEGER CHECK (Ascension IS NULL OR Ascension >= 0),
+                ResonanceChain INTEGER CHECK (ResonanceChain IS NULL OR ResonanceChain >= 0),
+                CollectionMethod TEXT NOT NULL CHECK (CollectionMethod IN ('OfficialApi','Ocr','Manual','Mixed','Imported')),
+                Status TEXT NOT NULL CHECK (Status IN ('Draft','NeedsReview','Confirmed','Rejected')),
+                UserNote TEXT,
+                CreatedAt TEXT NOT NULL
+            );
+
+            CREATE INDEX IX_ResonatorBuilds_Resonator_Captured
+            ON ResonatorBuilds(ResonatorId, CapturedAt DESC, Id DESC);
+
+            CREATE TABLE CurrentBuilds (
+                ResonatorId INTEGER PRIMARY KEY REFERENCES GameResonators(Id) ON DELETE CASCADE,
+                BuildId INTEGER NOT NULL UNIQUE REFERENCES ResonatorBuilds(Id) ON DELETE RESTRICT,
+                UpdatedAt TEXT NOT NULL
+            );
+
+            CREATE TABLE ResonatorStats (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                BuildId INTEGER NOT NULL REFERENCES ResonatorBuilds(Id) ON DELETE CASCADE,
+                StatKey TEXT NOT NULL,
+                NumericValue REAL,
+                RawValue TEXT,
+                Unit TEXT,
+                Source TEXT NOT NULL CHECK (Source IN ('OfficialApi','Ocr','Manual','Imported')),
+                Confidence REAL CHECK (Confidence IS NULL OR (Confidence >= 0 AND Confidence <= 1)),
+                IsVerified INTEGER NOT NULL DEFAULT 0 CHECK (IsVerified IN (0, 1)),
+                VerifiedAt TEXT,
+                UNIQUE(BuildId, StatKey)
+            );
+
+            CREATE TABLE Echoes (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                BuildId INTEGER NOT NULL REFERENCES ResonatorBuilds(Id) ON DELETE CASCADE,
+                SlotIndex INTEGER NOT NULL CHECK (SlotIndex BETWEEN 1 AND 5),
+                GameEchoId INTEGER REFERENCES GameEchoes(Id) ON DELETE SET NULL,
+                NameRaw TEXT,
+                Cost INTEGER CHECK (Cost IS NULL OR Cost >= 0),
+                SetKey TEXT,
+                Level INTEGER CHECK (Level IS NULL OR Level >= 0),
+                Source TEXT NOT NULL CHECK (Source IN ('OfficialApi','Ocr','Manual','Imported')),
+                Confidence REAL CHECK (Confidence IS NULL OR (Confidence >= 0 AND Confidence <= 1)),
+                IsVerified INTEGER NOT NULL DEFAULT 0 CHECK (IsVerified IN (0, 1)),
+                UNIQUE(BuildId, SlotIndex)
+            );
+
+            CREATE TABLE EchoStats (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                EchoId INTEGER NOT NULL REFERENCES Echoes(Id) ON DELETE CASCADE,
+                StatType TEXT NOT NULL CHECK (StatType IN ('Main','Sub')),
+                StatKey TEXT NOT NULL,
+                NumericValue REAL,
+                RawValue TEXT,
+                Unit TEXT,
+                DisplayOrder INTEGER NOT NULL DEFAULT 0 CHECK (DisplayOrder >= 0),
+                Source TEXT NOT NULL CHECK (Source IN ('OfficialApi','Ocr','Manual','Imported')),
+                Confidence REAL CHECK (Confidence IS NULL OR (Confidence >= 0 AND Confidence <= 1)),
+                IsVerified INTEGER NOT NULL DEFAULT 0 CHECK (IsVerified IN (0, 1))
+            );
+
+            CREATE INDEX IX_EchoStats_Echo_Type_Order
+            ON EchoStats(EchoId, StatType, DisplayOrder);
+
+            CREATE TABLE ScanSessions (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                StartedAt TEXT NOT NULL,
+                CompletedAt TEXT,
+                Mode TEXT NOT NULL CHECK (Mode IN ('Manual','Assisted')),
+                Provider TEXT NOT NULL CHECK (Provider IN ('OfficialApi','Ocr','Mixed','Manual','Import')),
+                Status TEXT NOT NULL CHECK (Status IN ('Running','Completed','Failed','Cancelled')),
+                TargetResonatorId INTEGER REFERENCES GameResonators(Id) ON DELETE SET NULL,
+                CreatedBuildId INTEGER REFERENCES ResonatorBuilds(Id) ON DELETE SET NULL,
+                ErrorCode TEXT,
+                ErrorMessage TEXT
+            );
+
+            CREATE INDEX IX_ScanSessions_StartedAt
+            ON ScanSessions(StartedAt DESC);
+
+            CREATE TABLE ScanFieldResults (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ScanSessionId INTEGER NOT NULL REFERENCES ScanSessions(Id) ON DELETE CASCADE,
+                EntityType TEXT NOT NULL CHECK (EntityType IN ('Resonator','Echo')),
+                EntityKey TEXT,
+                FieldKey TEXT NOT NULL,
+                RawValue TEXT,
+                ParsedValue TEXT,
+                Confidence REAL CHECK (Confidence IS NULL OR (Confidence >= 0 AND Confidence <= 1)),
+                Source TEXT NOT NULL CHECK (Source IN ('OfficialApi','Ocr','Manual','Imported')),
+                ReviewStatus TEXT NOT NULL CHECK (ReviewStatus IN ('Pending','Accepted','Corrected','Rejected')),
+                ReviewedAt TEXT
+            );
+
+            CREATE INDEX IX_ScanFieldResults_Session_Review
+            ON ScanFieldResults(ScanSessionId, ReviewStatus);
+
+            CREATE TRIGGER TR_CurrentBuilds_ValidateInsert
+            BEFORE INSERT ON CurrentBuilds
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds b
+                    WHERE b.Id = NEW.BuildId
+                      AND b.ResonatorId = NEW.ResonatorId
+                      AND b.Status = 'Confirmed'
+                ) THEN RAISE(ABORT, 'Current build must reference a confirmed build of the same resonator') END;
+            END;
+
+            CREATE TRIGGER TR_CurrentBuilds_ValidateUpdate
+            BEFORE UPDATE OF ResonatorId, BuildId ON CurrentBuilds
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds b
+                    WHERE b.Id = NEW.BuildId
+                      AND b.ResonatorId = NEW.ResonatorId
+                      AND b.Status = 'Confirmed'
+                ) THEN RAISE(ABORT, 'Current build must reference a confirmed build of the same resonator') END;
+            END;
+
+            CREATE TRIGGER TR_ConfirmedBuilds_NoUpdate
+            BEFORE UPDATE ON ResonatorBuilds
+            WHEN OLD.Status = 'Confirmed'
+            BEGIN
+                SELECT RAISE(ABORT, 'Confirmed builds are immutable');
+            END;
+
+            CREATE TRIGGER TR_ConfirmedBuilds_NoDelete
+            BEFORE DELETE ON ResonatorBuilds
+            WHEN OLD.Status = 'Confirmed'
+            BEGIN
+                SELECT RAISE(ABORT, 'Confirmed builds cannot be deleted');
+            END;
+
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
+            VALUES (2, 'Build snapshots, echoes and scan sessions', $appliedAt);
+
+            PRAGMA user_version = 2;
             """;
         command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
