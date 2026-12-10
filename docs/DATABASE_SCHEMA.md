@@ -19,11 +19,11 @@
 | 버전 | 내용 |
 |---|---|
 | 0 | 신규/기존 DB |
-| 1 | 핵심 카탈로그, 빌드, 스탯, 에코, 스캔 테이블 |
-| 2 | 파티 프리셋 |
-| 3 | 시뮬레이션 계획/점수 기록 |
+| 1 | 공명자 카탈로그 |
+| 2 | 빌드 스냅샷, 스탯, 에코, 스캔 테이블 및 무결성 트리거 |
+| 3 | 파티 프리셋 (미구현 계획) |
 
-MVP 구현에서는 우선 버전 1만 적용한다. 후속 기능은 별도 마이그레이션으로 추가한다.
+현재 WPF 코드에서는 버전 1에 공명자 카탈로그를 생성하고, 버전 2에서 빌드/스탯/에코/스캔 테이블을 추가한다. 파티 프리셋과 시뮬레이션 계획은 아직 미구현이다.
 
 ## 3. SQLite 초기화 규칙
 
@@ -42,7 +42,15 @@ PRAGMA synchronous = NORMAL;
 
 시간은 UTC ISO 8601 문자열, bool은 INTEGER 0/1로 저장한다. 날짜 문자열은 앱 코드에서 UTC로 생성하고 화면에서 로컬 시간으로 변환한다.
 
-## 4. Version 1 — 핵심 테이블
+## 4. Version 1 — 공명자 카탈로그
+
+현재 구현된 migration 1은 아래 SchemaMigrations 및 GameResonators 테이블과 이름 인덱스를 생성한다.
+
+## 5. Version 2 — 빌드/에코/스캔 테이블
+
+아래 DDL은 migration 2의 테이블 정의를 설명한다. 실제 migration은 앱의 DatabaseInitializer에서 실행한다.
+
+
 
 ```sql
 CREATE TABLE IF NOT EXISTS SchemaMigrations (
@@ -176,7 +184,7 @@ CREATE INDEX IF NOT EXISTS IX_ScanFieldResults_Session_Review
 ON ScanFieldResults(ScanSessionId, ReviewStatus);
 ```
 
-## 5. 추가 무결성 트리거
+## 6. 추가 무결성 트리거
 
 현재 빌드 포인터가 같은 공명자의 확정 빌드만 가리키도록 DB 레벨에서도 보호한다.
 
@@ -222,7 +230,7 @@ END;
 
 Confirmed 스냅샷을 수정하려면 새 Draft를 생성해야 한다. 사용자가 기록 삭제를 명시적으로 요청하는 개인정보/데이터 삭제 기능은 별도 설계가 필요하며, 이 트리거 정책과 충돌하지 않도록 관리자 수준의 명시적 삭제 절차를 따로 마련해야 한다.
 
-## 6. Version 2 — 파티 프리셋
+## 7. Version 3 — 파티 프리셋
 
 ```sql
 CREATE TABLE IF NOT EXISTS PartyPresets (
@@ -246,7 +254,7 @@ CREATE TABLE IF NOT EXISTS PartyMembers (
 
 실제 파티 슬롯 수는 게임 데이터/요구사항을 확인한 뒤 CHECK 제약으로 고정한다.
 
-## 7. Version 3 — 시뮬레이션 계획
+## 8. Version 4 — 시뮬레이션 계획
 
 ```sql
 CREATE TABLE IF NOT EXISTS SimulationPlans (
@@ -270,7 +278,7 @@ CREATE TABLE IF NOT EXISTS SimulationSteps (
 
 이 테이블은 사용자가 작성한 계획과 점수 기록만 저장한다. 게임 내 전투 상태를 읽거나 조작하지 않는다.
 
-## 8. 기존 WinForms DB 가져오기
+## 9. 기존 WinForms DB 가져오기
 
 기존 DB는 `PRAGMA user_version=1`이며 다음 테이블을 사용한다.
 
@@ -302,7 +310,7 @@ CREATE TABLE IF NOT EXISTS SimulationSteps (
 
 가져오기 작업은 ImportBatch ID 및 원본 레코드 식별자를 기록해 같은 원본을 반복 가져오더라도 중복 생성되지 않도록 한다. 사용자가 재가져오기를 선택하면 미리보기에서 충돌 정책을 선택하게 한다.
 
-## 9. 마이그레이션 실행 절차
+## 10. 마이그레이션 실행 절차
 
 각 버전 migration은 하나의 SQLite 트랜잭션으로 실행한다.
 
@@ -317,7 +325,7 @@ CREATE TABLE IF NOT EXISTS SimulationSteps (
 
 오류 시 전체 롤백하고 앱은 DB를 읽기 전용 복구 안내 상태로 진입한다. 마이그레이션 전 백업은 별도 파일로 완료되어야 한다.
 
-## 10. 테스트해야 할 무결성 조건
+## 11. 테스트해야 할 무결성 조건
 
 - 한 빌드에는 같은 StatKey가 중복될 수 없다.
 - 한 빌드의 Echo SlotIndex는 1~5이며 중복될 수 없다.
