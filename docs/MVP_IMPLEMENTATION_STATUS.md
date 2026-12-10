@@ -1,7 +1,7 @@
 # WPF MVP 구현 상태
 
 - 기준일: 2026-12-10
-- 현재 단계: 공명자 카탈로그와 빌드 데이터 저장 기반 구현
+- 현재 단계: 공명자 카탈로그 및 수동 Draft 빌드/공명자 스탯 입력 구현
 - 검증 상태: GitHub 소스 반영 / Windows 빌드 및 실행 미검증
 
 ## 구현된 항목
@@ -12,7 +12,7 @@
 - PRAGMA user_version 및 SchemaMigrations 기반 순차 마이그레이션
 - migration 1: GameResonators 카탈로그 및 이름 인덱스
 - migration 2: GameEchoes, ResonatorBuilds, CurrentBuilds, ResonatorStats, Echoes, EchoStats, ScanSessions, ScanFieldResults
-- BuildRepository에서 수동 Draft 빌드 생성 및 공명자별 빌드 이력 조회 지원
+- BuildRepository에서 수동 Draft 빌드 생성, 공명자별 빌드 이력 조회, 빌드 스탯 조회 지원\n- 빌드 헤더와 공명자 스탯을 단일 SQLite 트랜잭션으로 저장\n- 스탯 키 중복, 빈 키, 유효하지 않은 숫자 값 검증\n- WPF 화면에서 공명자 선택 후 게임 버전/레벨/돌파/공명 체인/메모 및 스탯 입력\n- 수동 입력 스탯은 Source=Manual 및 IsVerified=1로 저장\n- 선택 공명자의 Draft/NeedsReview/Confirmed 등 빌드 이력 표시
 - 빌드 생성 시 수집 방식과 레벨/돌파/공명 체인 입력값 검증
 - 빌드 생성은 INSERT ... RETURNING으로 생성 ID를 확인하고 트랜잭션으로 처리
 - 현재 빌드가 동일 공명자의 Confirmed 빌드만 참조하도록 트리거 적용
@@ -28,7 +28,7 @@
 
 ## 실제 구현 범위와 주의사항
 
-migration 2는 빌드/스탯/에코/스캔 데이터를 저장할 테이블과 일부 무결성 제약을 생성한다. 아직 해당 데이터를 생성·편집·조회하는 화면과 Repository 기능은 연결되지 않았다. 테이블이 존재한다고 기능이 완성된 것은 아니다.
+migration 2는 빌드/스탯/에코/스캔 데이터를 저장할 테이블과 일부 무결성 제약을 생성한다. 현재 구현된 빌드 편집은 수동 Draft 생성과 공명자 기본 스탯 입력 및 이력 표시 범위다. 에코 슬롯/옵션 편집, 빌드 확정 및 현재 빌드 지정, 빌드 상세 스탯 재조회 UI는 아직 구현되지 않았다.
 
 수동 등록 공명자는 게임 공식 카탈로그와 동기화된 데이터가 아니라 사용자가 직접 입력한 로컬 항목이다. GameKey는 manual: 접두사와 GUID를 사용해 충돌을 피한다. 이름/속성/무기 종류는 사용자가 입력한 문자열 그대로 보존한다.
 
