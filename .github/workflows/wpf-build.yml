@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "src/TheEndOfWandering.Wpf/**"
+      - "tests/TheEndOfWandering.Wpf.IntegrationTests/**"
       - ".github/workflows/wpf-build.yml"
   pull_request:
     paths:
