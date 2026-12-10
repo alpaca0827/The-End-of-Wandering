@@ -261,15 +261,16 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Grid Margin="0,3">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding StatKey}" FontSize="11" />
-                                            <TextBlock Grid.Column="1" Text="{Binding NumericValue, TargetNullValue={Binding RawValue}, StringFormat={}{0}{1}}" FontSize="11" Foreground="{StaticResource AccentBrush}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding NumericValue}" FontSize="11" Foreground="{StaticResource AccentBrush}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding RawValue}" FontSize="10" Foreground="{StaticResource MutedTextBrush}" Margin="8,0,0,0" />
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <Button Content="선택한 임시 빌드 확정 및 현재 빌드로 지정" Click="ConfirmBuild_Click"
-                                   
+                                    IsEnabled="{Binding CanConfirmSelectedBuild}"
                                     Background="{StaticResource PanelLightBrush}" Foreground="{StaticResource TextBrush}" Margin="0,10,0,0" />
                         </StackPanel>
                     </ScrollViewer>
