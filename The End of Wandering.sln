@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WuwaScanner.SelfTest", "tes
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TheEndOfWandering.Wpf", "src\TheEndOfWandering.Wpf\TheEndOfWandering.Wpf.csproj", "{B7A9D4C2-6E31-4F8B-9A52-1C7E8D3F604B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TheEndOfWandering.Domain", "src\TheEndOfWandering.Domain\TheEndOfWandering.Domain.csproj", "{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -57,6 +59,14 @@ Global
 		{B7A9D4C2-6E31-4F8B-9A52-1C7E8D3F604B}.Release|x64.Build.0 = Release|x64
 		{B7A9D4C2-6E31-4F8B-9A52-1C7E8D3F604B}.Release|x86.ActiveCfg = Release|x64
 		{B7A9D4C2-6E31-4F8B-9A52-1C7E8D3F604B}.Release|x86.Build.0 = Release|x64
+		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}.Release|x64.ActiveCfg = Release|Any CPU
+		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30}.Release|x86.ActiveCfg = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -65,5 +75,6 @@ Global
 		{FE78852B-BB22-4DC2-97C5-C2E608C2F794} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{75BFE112-FE8B-4333-8DB5-56C32E9F4A87} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{B7A9D4C2-6E31-4F8B-9A52-1C7E8D3F604B} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{A9D1E0C7-5F32-4A11-9B8E-2C7D6F4A1B30} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal
