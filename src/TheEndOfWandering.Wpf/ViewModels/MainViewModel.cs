@@ -40,8 +40,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<BuildRecord> BuildHistory { get; } = new();
     public ObservableCollection<int> EchoSlotOptions { get; } = new() { 1, 2, 3, 4, 5 };
     public ObservableCollection<EchoStatInput> EchoSubStats { get; } = new();
-    public IReadOnlyList<EchoSlotRecord> SelectedBuildEchoes { get => _selectedBuildEchoes; private set { _selectedBuildEchoes = value; OnPropertyChanged(); } }
-    public IReadOnlyList<BuildStatInput> SelectedBuildStats { get => _selectedBuildStats; private set { _selectedBuildStats = value; OnPropertyChanged(); } }
+    public IReadOnlyList<EchoSlotRecord> SelectedBuildEchoes { get => _selectedBuildEchoes; private set { _selectedBuildEchoes = value; OnPropertyChanged(nameof(SelectedBuildEchoes)); } }
+    public IReadOnlyList<BuildStatInput> SelectedBuildStats { get => _selectedBuildStats; private set { _selectedBuildStats = value; OnPropertyChanged(nameof(SelectedBuildStats)); } }
     public BuildRecord? SelectedBuild
     {
         get => _selectedBuild;
