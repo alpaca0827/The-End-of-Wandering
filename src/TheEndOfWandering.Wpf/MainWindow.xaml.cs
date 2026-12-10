@@ -36,6 +36,11 @@ public partial class MainWindow : Window
         _viewModel.ClearEditor();
     }
 
+    private async void ConfirmBuild_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.ConfirmSelectedBuildAsync();
+    }
+
     private void AddBuildStat_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.AddBuildStat();
