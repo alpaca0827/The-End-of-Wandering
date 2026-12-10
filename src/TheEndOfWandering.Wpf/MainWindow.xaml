@@ -222,8 +222,7 @@
                                       HeadersVisibility="Column" GridLinesVisibility="Horizontal" Height="150"
                                       Background="#20232D" Foreground="{StaticResource TextBrush}"
                                       RowBackground="#20232D" AlternatingRowBackground="#252936"
-                                      BorderBrush="#383C49" ColumnHeaderBackground="#292D39"
-                                      ColumnHeaderForeground="{StaticResource TextBrush}">
+                                      BorderBrush="#383C49" >
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="키" Binding="{Binding StatKey, UpdateSourceTrigger=PropertyChanged}" Width="*" />
                                     <DataGridTextColumn Header="숫자" Binding="{Binding NumericValue, UpdateSourceTrigger=PropertyChanged}" Width="*" />
@@ -247,7 +246,7 @@
                                             <StackPanel>
                                                 <TextBlock Text="{Binding CapturedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" FontSize="11" FontWeight="SemiBold" />
                                                 <TextBlock Text="{Binding Status}" Foreground="{StaticResource AccentBrush}" FontSize="10" Margin="0,3,0,0" />
-                                                <TextBlock Text="{Binding Level, StringFormat=레벨 {0}}" FontSize="10" Foreground="{StaticResource MutedTextBrush}" />
+                                                <TextBlock Text="{Binding Level}" FontSize="10" Foreground="{StaticResource MutedTextBrush}" />
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
