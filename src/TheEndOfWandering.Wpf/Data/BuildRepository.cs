@@ -1,9 +1,10 @@
 using Microsoft.Data.Sqlite;
 using TheEndOfWandering.Domain.Models;
+using TheEndOfWandering.Application.Abstractions;
 
 namespace TheEndOfWandering.Wpf.Data;
 
-public sealed class BuildRepository
+public sealed class BuildRepository : IBuildRepository
 {
     private readonly DatabaseInitializer _database;
 
