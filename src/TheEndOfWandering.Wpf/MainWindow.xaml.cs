@@ -1,5 +1,6 @@
 using System.Windows;
 using TheEndOfWandering.Application.Abstractions;
+using TheEndOfWandering.Application.UseCases;
 using TheEndOfWandering.Wpf.ViewModels;
 
 namespace TheEndOfWandering.Wpf;
@@ -8,10 +9,10 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
 
-    public MainWindow(IResonatorRepository repository, IBuildRepository buildRepository, IEchoRepository echoRepository)
+    public MainWindow(IResonatorRepository repository, BuildUseCases buildUseCases, IEchoRepository echoRepository)
     {
         InitializeComponent();
-        _viewModel = new MainViewModel(repository, buildRepository, echoRepository);
+        _viewModel = new MainViewModel(repository, buildUseCases, echoRepository);
         DataContext = _viewModel;
         Loaded += async (_, _) => await _viewModel.LoadAsync();
     }
