@@ -48,8 +48,8 @@ public sealed class BuildRepository
                 Id, $capturedAt, $gameVersion, $level, $ascension,
                 $resonanceChain, $collectionMethod, 'Draft', $userNote, $createdAt
             FROM GameResonators
-            WHERE Id = $resonatorId;
-            SELECT last_insert_rowid();
+            WHERE Id = $resonatorId
+            RETURNING Id;
             """;
         command.Parameters.AddWithValue("$resonatorId", resonatorId);
         command.Parameters.AddWithValue("$capturedAt", (capturedAt ?? DateTimeOffset.UtcNow).ToUniversalTime().ToString("O"));
