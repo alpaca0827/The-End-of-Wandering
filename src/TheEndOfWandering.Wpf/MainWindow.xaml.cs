@@ -20,4 +20,19 @@ public partial class MainWindow : Window
     {
         await _viewModel.AddResonatorAsync();
     }
+
+    private async void UpdateResonator_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.UpdateResonatorAsync();
+    }
+
+    private async void DeactivateResonator_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.DeactivateResonatorAsync();
+    }
+
+    private void ClearEditor_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.ClearEditor();
+    }
 }
