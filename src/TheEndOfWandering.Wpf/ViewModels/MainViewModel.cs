@@ -61,7 +61,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    public bool IsResonatorSelected => SelectedResonator is not null;
+    public bool IsResonatorSelected => SelectedResonator is { IsManual: true };
     public int ResonatorCount => Resonators.Count;
 
     public MainViewModel(ResonatorRepository repository)
@@ -112,9 +112,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public async Task UpdateResonatorAsync()
     {
-        if (SelectedResonator is null)
+        if (SelectedResonator is null || !SelectedResonator.IsManual)
         {
-            MessageBox.Show("목록에서 수정할 공명자를 선택해 주세요.", "선택 확인",
+            MessageBox.Show("수정할 수 있는 수동 등록 공명자를 선택해 주세요.", "선택 확인",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -137,9 +137,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public async Task DeactivateResonatorAsync()
     {
-        if (SelectedResonator is null)
+        if (SelectedResonator is null || !SelectedResonator.IsManual)
         {
-            MessageBox.Show("목록에서 비활성화할 공명자를 선택해 주세요.", "선택 확인",
+            MessageBox.Show("비활성화할 수 있는 수동 등록 공명자를 선택해 주세요.", "선택 확인",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
