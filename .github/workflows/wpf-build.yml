@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - "src/TheEndOfWandering.Wpf/**"
+      - "tests/TheEndOfWandering.Wpf.IntegrationTests/**"
       - ".github/workflows/wpf-build.yml"
   workflow_dispatch:
 
