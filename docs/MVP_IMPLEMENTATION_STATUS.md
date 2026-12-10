@@ -13,7 +13,8 @@
 - `TheEndOfWandering.Application` 프로젝트를 생성하고 Domain만 참조하도록 구성
 - 공명자/빌드/에코 저장소 인터페이스를 Application 계층에 정의
 - WPF ViewModel과 MainWindow가 구체 SQLite 저장소 대신 Application 인터페이스 및 유스케이스에 의존하도록 변경
-- Application 계층에 BuildUseCases를 추가해 Draft 생성, 확정, 이력/스탯 조회 흐름을 캡슐화
+- Application 계층에 BuildUseCases, ResonatorUseCases, EchoUseCases를 추가해 빌드·공명자·에코 작업 진입점을 캡슐화
+- WPF ViewModel은 저장소 인터페이스를 직접 호출하지 않고 Application 유스케이스를 통해 조회·등록·수정·비활성화·저장·삭제 작업 수행
 - WPF 시작점에서 BuildUseCases를 조립하고 ViewModel에 주입
 - `TheEndOfWandering.Infrastructure` 프로젝트를 추가하고 Domain/Application 참조 구성
 - SQLite 연결·마이그레이션 및 Resonator/Build/Echo Repository를 Infrastructure로 이동
@@ -46,7 +47,7 @@
 
 - GitHub Actions run 48526011982: 성공 (기존 SQLite/빌드 기능)
 - GitHub Actions run 48529705810: 성공 (Infrastructure 분리 후 WPF Release 빌드 및 SQLite 통합 테스트)
-- Application BuildUseCases를 SQLite 통합 테스트에서 생성·조회·확정까지 검증하도록 추가
+- Application BuildUseCases의 생성·조회·확정, ResonatorUseCases의 등록·조회, EchoUseCases의 슬롯 저장·조회·제거를 SQLite 통합 테스트에서 검증
 - WPF Release 빌드: 성공, 경고 0개, 오류 0개
 - SQLite 통합 테스트: 성공
 - 테스트 범위: DB 초기화, Draft 저장, 스탯 저장/검증 상태, 빌드 확정, 현재 빌드 포인터, 입력 검증, 외래 키, 에코 슬롯 저장/교체 및 확정 스냅샷 보호
@@ -57,7 +58,7 @@
 1. Windows 데스크톱에서 WPF 앱 실행 및 화면/버튼 동작 수동 검증
 2. 기존 WinForms Release 빌드 및 SelfTest 결과 기록
 3. 기존 DB 샘플 복사본의 무결성 및 데이터 이관 기준 검증
-4. 공명자/에코 Application 유스케이스 분리 및 각 유스케이스 테스트 확장
+4. Application 유스케이스에 입력 검증 및 도메인 규칙을 단계적으로 이동하고 테스트 확장
 5. 공명자/에코 카탈로그 데이터 공급 방식 확정
 6. OCR 캡처·파싱·검토 파이프라인 구현
 7. 에코 보관함, 분석, 파티 프리셋, 백업/복원, 배포 기능 구현
