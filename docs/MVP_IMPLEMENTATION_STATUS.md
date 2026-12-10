@@ -59,3 +59,13 @@ migration 2는 빌드/스탯/에코/스캔 데이터를 저장할 테이블과 �
 - 확정은 하나의 SQLite 트랜잭션에서 스탯 검증 처리, 빌드 상태 Confirmed 전환, CurrentBuilds 포인터 갱신을 수행한다.
 - 수동 입력 스탯은 Draft 저장 시 IsVerified=0이며, 사용자가 확정할 때 IsVerified=1 및 VerifiedAt을 기록한다.
 - 통합 테스트 프로젝트를 추가했으며 Windows GitHub Actions에서 실행하도록 구성했다. 현재 커밋의 워크플로 결과는 확인 대기 중이다.
+
+
+## 최근 추가 구현 — 에코 5슬롯 수동 관리
+
+- Draft/NeedsReview 빌드의 1~5번 슬롯에 에코, 코스트, 세트 키, 레벨, 주옵션, 부옵션을 저장한다.
+- 같은 슬롯을 다시 저장하면 기존 에코와 옵션을 한 트랜잭션으로 교체한다.
+- 선택한 빌드의 에코 슬롯을 재조회하고, 슬롯 제거를 지원한다.
+- 확정된 빌드의 Echoes/EchoStats INSERT·UPDATE·DELETE를 SQLite trigger로 차단한다.
+- 빌드 확정 시 에코 및 에코 옵션도 검증 처리한다.
+- 통합 테스트에 슬롯 저장·교체·범위 검증·확정 후 수정 차단을 추가했다. Windows Actions 실행 결과는 대기/검증 중이다.
