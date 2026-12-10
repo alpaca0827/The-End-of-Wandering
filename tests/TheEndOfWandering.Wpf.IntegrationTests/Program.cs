@@ -9,6 +9,7 @@ try
 {
     var database = new DatabaseInitializer(databasePath);
     await database.InitializeAsync();
+    await database.InitializeAsync();
     Assert(File.Exists(databasePath), "초기 실행 시 SQLite 파일이 생성되어야 합니다.");
 
     await using (var connection = database.CreateConnection())
@@ -88,6 +89,15 @@ try
     await ExpectThrows<InvalidOperationException>(() => builds.ConfirmDraftAsync(buildId), "이미 확정된 빌드는 다시 확정할 수 없어야 합니다.");
     await ExpectThrows<InvalidOperationException>(() => echoes.SaveSlotAsync(buildId, 1, "Blocked", 4, null, 25,
         new EchoStatInput { StatKey = "ATK", NumericValue = 1 }), "확정된 빌드의 에코는 수정할 수 없어야 합니다.");
+    await ExpectThrows<SqliteException>(async () =>
+    {
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Echoes SET NameRaw = 'Tampered' WHERE BuildId = $id;";
+        command.Parameters.AddWithValue("$id", buildId);
+        await command.ExecuteNonQueryAsync();
+    }, "SQLite trigger가 확정된 빌드의 에코 직접 수정을 차단해야 합니다.");
     await using (var connection = database.CreateConnection())
     {
         await connection.OpenAsync();
