@@ -6,11 +6,6 @@ namespace TheEndOfWandering.Application.UseCases;
 
 public sealed class BuildUseCases
 {
-    private static readonly HashSet<string> AllowedCollectionMethods = new(StringComparer.Ordinal)
-    {
-        "OfficialApi", "Ocr", "Manual", "Mixed", "Imported"
-    };
-
     private readonly IBuildRepository _repository;
 
     public BuildUseCases(IBuildRepository repository)
@@ -56,8 +51,7 @@ public sealed class BuildUseCases
     public Task<IReadOnlyList<BuildStatInput>> GetStatsAsync(
         long buildId, CancellationToken cancellationToken = default)
     {
-        if (buildId <= 0)
-            throw new ArgumentOutOfRangeException(nameof(buildId));
+        BuildRules.ValidateBuildId(buildId);
 
         return _repository.GetStatsAsync(buildId, cancellationToken);
     }
