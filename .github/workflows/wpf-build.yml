@@ -8,6 +8,7 @@ on:
       - "src/TheEndOfWandering.Wpf/**"
       - "src/TheEndOfWandering.Domain/**"
       - "src/TheEndOfWandering.Application/**"
+      - "src/TheEndOfWandering.Infrastructure/**"
       - "tests/TheEndOfWandering.Wpf.IntegrationTests/**"
       - ".github/workflows/wpf-build.yml"
   pull_request:
