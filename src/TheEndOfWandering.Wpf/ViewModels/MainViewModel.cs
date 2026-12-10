@@ -10,9 +10,9 @@ namespace TheEndOfWandering.Wpf.ViewModels;
 
 public sealed class MainViewModel : INotifyPropertyChanged
 {
-    private readonly IResonatorRepository _repository;
+    private readonly ResonatorUseCases _resonatorUseCases;
     private readonly BuildUseCases _buildUseCases;
-    private readonly IEchoRepository _echoRepository;
+    private readonly EchoUseCases _echoUseCases;
     private string _newResonatorName = "";
     private string _newElement = "";
     private string _newWeaponType = "";
@@ -111,11 +111,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int ResonatorCount => Resonators.Count;
     public int BuildHistoryCount => BuildHistory.Count;
 
-    public MainViewModel(IResonatorRepository repository, BuildUseCases buildUseCases, IEchoRepository echoRepository)
+    public MainViewModel(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases)
     {
-        _repository = repository;
+        _resonatorUseCases = resonatorUseCases;
         _buildUseCases = buildUseCases;
-        _echoRepository = echoRepository;
+        _echoUseCases = echoUseCases;
         Resonators.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ResonatorCount));
         BuildHistory.CollectionChanged += (_, _) => OnPropertyChanged(nameof(BuildHistoryCount));
         BuildStats.Add(new BuildStatInput { StatKey = "ATK" });
@@ -128,7 +128,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         try
         {
-            var items = await _repository.GetAllAsync();
+            var items = await _resonatorUseCases.GetAllAsync();
             Resonators.Clear();
             foreach (var item in items) Resonators.Add(item);
             SelectedResonator = selectId.HasValue ? Resonators.FirstOrDefault(x => x.Id == selectId.Value) : null;
@@ -142,7 +142,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (!ValidateInput()) return;
         try
         {
-            await _repository.AddManualAsync(NewResonatorName, NewElement, NewWeaponType);
+            await _resonatorUseCases.AddManualAsync(NewResonatorName, NewElement, NewWeaponType);
             ClearEditor();
             await LoadAsync();
             StatusMessage = "공명자를 추가했습니다.";
@@ -161,7 +161,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             var id = SelectedResonator.Id;
-            await _repository.UpdateManualAsync(id, NewResonatorName, NewElement, NewWeaponType);
+            await _resonatorUseCases.UpdateManualAsync(id, NewResonatorName, NewElement, NewWeaponType);
             await LoadAsync(id);
             StatusMessage = "공명자 정보를 수정했습니다.";
         }
@@ -180,7 +180,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (result != MessageBoxResult.Yes) return;
         try
         {
-            await _repository.DeactivateAsync(SelectedResonator.Id);
+            await _resonatorUseCases.DeactivateAsync(SelectedResonator.Id);
             ClearEditor();
             await LoadAsync();
             StatusMessage = "공명자를 비활성화했습니다. 데이터는 보존됩니다.";
@@ -246,7 +246,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         try
         {
-            var echoes = await _echoRepository.GetSlotsAsync(selected.Id);
+            var echoes = await _echoUseCases.GetSlotsAsync(selected.Id);
             if (SelectedBuild?.Id == selected.Id)
             {
                 SelectedBuildEchoes = echoes;
@@ -334,7 +334,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }).ToList();
             var build = SelectedBuild;
             var slot = SelectedEchoSlotIndex;
-            await _echoRepository.SaveSlotAsync(build.Id, slot, EchoName, cost, EchoSetKey, level, mainStat, subStats);
+            await _echoUseCases.SaveSlotAsync(build.Id, slot, EchoName, cost, EchoSetKey, level, mainStat, subStats);
             await LoadSelectedBuildEchoesAsync(build);
             StatusMessage = $"빌드 #{build.Id}의 에코 {slot}번 슬롯을 저장했습니다.";
         }
@@ -350,7 +350,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (result != MessageBoxResult.Yes) return;
         try
         {
-            await _echoRepository.RemoveSlotAsync(build.Id, slot);
+            await _echoUseCases.RemoveSlotAsync(build.Id, slot);
             await LoadSelectedBuildEchoesAsync(build);
             StatusMessage = $"{slot}번 슬롯의 에코를 제거했습니다.";
         }
