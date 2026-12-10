@@ -42,7 +42,8 @@
 
 ## 검증 결과
 
-- GitHub Actions run 48526011982: 성공
+- GitHub Actions run 48526011982: 성공 (기존 SQLite/빌드 기능)
+- GitHub Actions run 48529705810: 성공 (Infrastructure 분리 후 WPF Release 빌드 및 SQLite 통합 테스트)
 - WPF Release 빌드: 성공, 경고 0개, 오류 0개
 - SQLite 통합 테스트: 성공
 - 테스트 범위: DB 초기화, Draft 저장, 스탯 저장/검증 상태, 빌드 확정, 현재 빌드 포인터, 입력 검증, 외래 키, 에코 슬롯 저장/교체 및 확정 스냅샷 보호
