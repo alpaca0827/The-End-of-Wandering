@@ -10,6 +10,11 @@
 - 기존 WinForms 프로젝트를 유지하면서 별도 WPF 프로젝트 구성
 - WPF와 독립적인 `TheEndOfWandering.Domain` 클래스 라이브러리 생성 (`net10.0`, WPF/SQLite 참조 없음)
 - 공명자·빌드·스탯·에코 조회 모델을 Domain 프로젝트로 이동하고 WPF/통합 테스트에서 참조
+- `TheEndOfWandering.Application` 프로젝트를 생성하고 Domain만 참조하도록 구성
+- 공명자/빌드/에코 저장소 인터페이스를 Application 계층에 정의
+- WPF ViewModel과 MainWindow가 구체 SQLite 저장소 대신 Application 인터페이스에 의존하도록 변경
+- 기존 SQLite Repository가 Application 인터페이스를 구현하도록 연결
+- 솔루션과 Windows CI 경로 필터에 Application 프로젝트 추가
 - 솔루션에 Domain 프로젝트 등록 및 WPF → Domain 단방향 프로젝트 참조 구성
 - WPF 앱 진입점에서 SQLite 초기화 후 MainWindow 생성
 - 로컬 SQLite 경로 및 WAL/외래 키 활성화
@@ -44,7 +49,7 @@
 1. Windows 데스크톱에서 WPF 앱 실행 및 화면/버튼 동작 수동 검증
 2. 기존 WinForms Release 빌드 및 SelfTest 결과 기록
 3. 기존 DB 샘플 복사본의 무결성 및 데이터 이관 기준 검증
-4. Application 추상화와 유스케이스 분리, Infrastructure 저장소 구현 분리
+4. Application 유스케이스 분리 및 SQLite 저장소를 Infrastructure 프로젝트로 이동
 5. 공명자/에코 카탈로그 데이터 공급 방식 확정
 6. OCR 캡처·파싱·검토 파이프라인 구현
 7. 에코 보관함, 분석, 파티 프리셋, 백업/복원, 배포 기능 구현
