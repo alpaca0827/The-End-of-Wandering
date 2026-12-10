@@ -50,3 +50,12 @@ migration 2는 빌드/스탯/에코/스캔 데이터를 저장할 테이블과 �
 - 이 작업 환경에서 Windows WPF 앱을 실행하지 않았다.
 - 컴파일/런타임 테스트 통과를 주장하지 않는다.
 - OCR 및 게임 데이터 API는 아직 연결되지 않았다.
+
+
+## 최근 추가 구현 — 빌드 검토 및 확정
+
+- 빌드 이력에서 항목을 선택하면 해당 빌드의 저장 스탯을 조회한다.
+- Draft/NeedsReview 빌드만 확정할 수 있도록 UI 상태를 제한한다.
+- 확정은 하나의 SQLite 트랜잭션에서 스탯 검증 처리, 빌드 상태 Confirmed 전환, CurrentBuilds 포인터 갱신을 수행한다.
+- 수동 입력 스탯은 Draft 저장 시 IsVerified=0이며, 사용자가 확정할 때 IsVerified=1 및 VerifiedAt을 기록한다.
+- 통합 테스트 프로젝트를 추가했으며 Windows GitHub Actions에서 실행하도록 구성했다. 현재 커밋의 워크플로 결과는 확인 대기 중이다.
