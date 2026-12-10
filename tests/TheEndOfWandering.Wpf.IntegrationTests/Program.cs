@@ -149,6 +149,19 @@ try
     Assert((await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == useCaseBuildId).Status == "Confirmed",
         "Application 유스케이스를 통해 빌드를 확정할 수 있어야 합니다.");
 
+    await ExpectThrows<ArgumentException>(() => resonatorUseCases.AddManualAsync(" ", null, null),
+        "공백 공명자 이름은 Application 계층에서 거부되어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.CreateDraftAsync(resonator.Id, level: 0),
+        "잘못된 레벨은 Application 계층에서 거부되어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => buildUseCases.CreateDraftAsync(resonator.Id, stats: new[]
+    {
+        new BuildStatInput { StatKey = "ATK", NumericValue = double.NaN }
+    }), "유효하지 않은 숫자 스탯은 Application 계층에서 거부되어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => echoUseCases.SaveSlotAsync(useCaseBuildId, 6,
+        "Invalid Slot", 3, null, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }),
+        "잘못된 에코 슬롯 번호는 Application 계층에서 거부되어야 합니다.");
+
     await using (var connection = database.CreateConnection())
     {
         await connection.OpenAsync();
