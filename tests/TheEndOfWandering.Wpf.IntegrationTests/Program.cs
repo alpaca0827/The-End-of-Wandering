@@ -6,6 +6,9 @@ using Microsoft.Data.Sqlite;
 using TheEndOfWandering.Infrastructure.Data;
 using TheEndOfWandering.Domain.Models;
 using TheEndOfWandering.Application.UseCases;
+using TheEndOfWandering.Domain.Rules;
+
+RunDomainRuleTests();
 
 var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.IntegrationTests", Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
@@ -193,6 +196,58 @@ try
 finally
 {
     try { Directory.Delete(root, recursive: true); } catch { }
+}
+
+
+static void RunDomainRuleTests()
+{
+    Assert(BuildRules.ValidateDraft(1, 90, 6, 2, "Manual",
+        new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 100 } }).Count == 1,
+        "BuildRules 정상 입력 검증 실패");
+    Assert(BuildRules.ValidateDraft(1, null, null, null, "Imported", null).Count == 0,
+        "BuildRules 빈 스탯 검증 실패");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildRules.ValidateDraft(0, 90, 6, 2, "Manual", null), "공명자 ID 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => BuildRules.ValidateDraft(1, 90, 6, 2, "Unknown", null), "수집 방식 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => BuildRules.ValidateDraft(1, 90, 6, 2, "Manual", new[]
+    {
+        new BuildStatInput { StatKey = "ATK", NumericValue = 1 },
+        new BuildStatInput { StatKey = "atk", NumericValue = 2 }
+    }), "중복 빌드 스탯 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => BuildRules.ValidateDraft(1, 90, 6, 2, "Manual",
+        new[] { new BuildStatInput { StatKey = "ATK", NumericValue = double.NaN } }), "NaN 빌드 스탯 검증 실패");
+
+    Assert(EchoRules.ValidateSlot(1, 1, "  Echo  ", 4, 25,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44 }, null) == "Echo",
+        "EchoRules 이름 정리 검증 실패");
+    Assert(EchoRules.ValidateSlot(1, 5, "Last", 0, 0,
+        new EchoStatInput { StatKey = "ATK", RawValue = "100" }, null) == "Last",
+        "EchoRules 경계 슬롯 검증 실패");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => EchoRules.ValidateSlot(1, 0, "Echo", 3, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }, null), "슬롯 하한 검증 실패");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => EchoRules.ValidateSlot(1, 6, "Echo", 3, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }, null), "슬롯 상한 검증 실패");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 5, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }, null), "코스트 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 3, 20, null!, null), "주옵션 null 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 3, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }, new EchoStatInput[] { null! }), "부옵션 null 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 3, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }, new[]
+        {
+            new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 5 },
+            new EchoStatInput { StatKey = "crit_rate", NumericValue = 6 }
+        }), "중복 부옵션 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 3, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 },
+        new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = double.PositiveInfinity } }), "무한대 부옵션 검증 실패");
+    Console.WriteLine("PASS: Domain BuildRules and EchoRules validation.");
+}
+
+static void ExpectThrowsSync<TException>(Action action, string message) where TException : Exception
+{
+    try { action(); }
+    catch (TException) { return; }
+    throw new InvalidOperationException(message);
 }
 
 static void Assert(bool condition, string message)
