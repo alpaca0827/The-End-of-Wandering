@@ -161,6 +161,23 @@ try
         "Invalid Slot", 3, null, 20,
         new EchoStatInput { StatKey = "ATK", NumericValue = 1 }),
         "잘못된 에코 슬롯 번호는 Application 계층에서 거부되어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => echoUseCases.SaveSlotAsync(useCaseBuildId, 3,
+        "Null Substat", 3, null, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 },
+        new EchoStatInput[] { null! }),
+        "null 부옵션 항목은 Application 계층에서 거부되어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => echoUseCases.SaveSlotAsync(useCaseBuildId, 3,
+        "Duplicate Substats", 3, null, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 },
+        new[]
+        {
+            new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 5 },
+            new EchoStatInput { StatKey = "crit_rate", NumericValue = 6 }
+        }),
+        "중복 에코 부옵션 키는 Application 계층에서 거부되어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => buildUseCases.CreateDraftAsync(resonator.Id,
+        collectionMethod: "Unknown"),
+        "지원하지 않는 빌드 수집 방식은 Application 계층에서 거부되어야 합니다.");
 
     await using (var connection = database.CreateConnection())
     {
