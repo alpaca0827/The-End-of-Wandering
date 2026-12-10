@@ -29,8 +29,10 @@ try
     }
 
     var resonators = new ResonatorRepository(database);
-    await resonators.AddManualAsync("Integration Resonator", "Aero", "Sword");
-    var resonator = (await resonators.GetAllAsync()).Single();
+    var resonatorUseCases = new ResonatorUseCases(resonators);
+    await resonatorUseCases.AddManualAsync("Integration Resonator", "Aero", "Sword");
+    var resonator = (await resonatorUseCases.GetAllAsync()).Single();
+    Assert(resonator.Name == "Integration Resonator", "Application 유스케이스를 통해 공명자를 등록하고 조회할 수 있어야 합니다.");
     var builds = new BuildRepository(database);
     var buildId = await builds.CreateDraftAsync(resonator.Id, gameVersion: "3.0", level: 90, ascension: 6, resonanceChain: 2,
         userNote: "integration test", stats: new[]
@@ -135,6 +137,14 @@ try
         "Application 유스케이스를 통해 생성한 빌드가 이력에 표시되어야 합니다.");
     Assert((await buildUseCases.GetStatsAsync(useCaseBuildId)).Single().StatKey == "DEF",
         "Application 유스케이스를 통해 빌드 스탯을 조회할 수 있어야 합니다.");
+    var echoUseCases = new EchoUseCases(echoes);
+    await echoUseCases.SaveSlotAsync(useCaseBuildId, 2, "Use Case Echo", 3, "Moonlit Clouds", 20,
+        new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" });
+    Assert((await echoUseCases.GetSlotsAsync(useCaseBuildId)).Single().NameRaw == "Use Case Echo",
+        "Application 유스케이스를 통해 에코 슬롯을 저장하고 조회할 수 있어야 합니다.");
+    await echoUseCases.RemoveSlotAsync(useCaseBuildId, 2);
+    Assert((await echoUseCases.GetSlotsAsync(useCaseBuildId)).Count == 0,
+        "Application 유스케이스를 통해 에코 슬롯을 제거할 수 있어야 합니다.");
     await buildUseCases.ConfirmAsync(useCaseBuildId);
     Assert((await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == useCaseBuildId).Status == "Confirmed",
         "Application 유스케이스를 통해 빌드를 확정할 수 있어야 합니다.");
