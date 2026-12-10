@@ -6,6 +6,7 @@ on:
       - master
     paths:
       - "src/TheEndOfWandering.Wpf/**"
+      - "src/TheEndOfWandering.Domain/**"
       - "tests/TheEndOfWandering.Wpf.IntegrationTests/**"
       - ".github/workflows/wpf-build.yml"
   pull_request:
