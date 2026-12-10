@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using TheEndOfWandering.Application.Abstractions;
+using TheEndOfWandering.Application.UseCases;
 using TheEndOfWandering.Domain.Models;
 
 namespace TheEndOfWandering.Wpf.ViewModels;
@@ -10,7 +11,7 @@ namespace TheEndOfWandering.Wpf.ViewModels;
 public sealed class MainViewModel : INotifyPropertyChanged
 {
     private readonly IResonatorRepository _repository;
-    private readonly IBuildRepository _buildRepository;
+    private readonly BuildUseCases _buildUseCases;
     private readonly IEchoRepository _echoRepository;
     private string _newResonatorName = "";
     private string _newElement = "";
@@ -110,10 +111,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int ResonatorCount => Resonators.Count;
     public int BuildHistoryCount => BuildHistory.Count;
 
-    public MainViewModel(IResonatorRepository repository, IBuildRepository buildRepository, IEchoRepository echoRepository)
+    public MainViewModel(IResonatorRepository repository, BuildUseCases buildUseCases, IEchoRepository echoRepository)
     {
         _repository = repository;
-        _buildRepository = buildRepository;
+        _buildUseCases = buildUseCases;
         _echoRepository = echoRepository;
         Resonators.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ResonatorCount));
         BuildHistory.CollectionChanged += (_, _) => OnPropertyChanged(nameof(BuildHistoryCount));
@@ -215,7 +216,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 Unit = x.Unit
             }).ToList();
 
-            var id = await _buildRepository.CreateDraftAsync(
+            var id = await _buildUseCases.CreateDraftAsync(
                 SelectedResonator.Id, gameVersion: BuildGameVersion, level: level,
                 ascension: ascension, resonanceChain: chain, userNote: BuildNote, stats: stats);
             await LoadBuildHistoryAsync();
@@ -230,7 +231,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             var resonatorId = SelectedResonator.Id;
-            var items = await _buildRepository.GetHistoryAsync(resonatorId);
+            var items = await _buildUseCases.GetHistoryAsync(resonatorId);
             if (SelectedResonator?.Id != resonatorId) return;
             BuildHistory.Clear();
             foreach (var item in items) BuildHistory.Add(item);
@@ -373,7 +374,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         try
         {
-            var stats = await _buildRepository.GetStatsAsync(selected.Id);
+            var stats = await _buildUseCases.GetStatsAsync(selected.Id);
             if (SelectedBuild?.Id == selected.Id) SelectedBuildStats = stats;
         }
         catch (Exception ex) { ShowError("빌드 스탯을 불러오지 못했습니다.", ex); }
@@ -390,7 +391,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var selectedId = SelectedBuild.Id;
         try
         {
-            await _buildRepository.ConfirmDraftAsync(selectedId);
+            await _buildUseCases.ConfirmAsync(selectedId);
             await LoadBuildHistoryAsync();
             StatusMessage = $"빌드 #{selectedId}을(를) 확정하고 현재 빌드로 지정했습니다.";
         }
