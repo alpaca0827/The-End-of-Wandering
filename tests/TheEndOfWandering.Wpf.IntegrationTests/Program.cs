@@ -36,6 +36,34 @@ try
     await resonatorUseCases.AddManualAsync("Integration Resonator", "Aero", "Sword");
     var resonator = (await resonatorUseCases.GetAllAsync()).Single();
     Assert(resonator.Name == "Integration Resonator", "Application 유스케이스를 통해 공명자를 등록하고 조회할 수 있어야 합니다.");
+
+    await resonatorUseCases.AddManualAsync("  Lifecycle Resonator  ", "  Aero  ", "  Sword  ");
+    var lifecycleResonator = (await resonatorUseCases.GetAllAsync())
+        .Single(x => x.Name == "Lifecycle Resonator");
+    Assert(lifecycleResonator.ElementKey == "Aero" && lifecycleResonator.WeaponTypeKey == "Sword",
+        "공명자 등록 시 이름과 분류 값의 공백이 정리되어야 합니다.");
+    await resonatorUseCases.UpdateManualAsync(lifecycleResonator.Id, "  Updated Resonator  ", "  Glacio  ", "  Broadblade  ");
+    var updatedResonator = (await resonatorUseCases.GetAllAsync())
+        .Single(x => x.Id == lifecycleResonator.Id);
+    Assert(updatedResonator.Name == "Updated Resonator" &&
+        updatedResonator.ElementKey == "Glacio" &&
+        updatedResonator.WeaponTypeKey == "Broadblade",
+        "Application 유스케이스를 통해 수동 공명자 정보를 수정할 수 있어야 합니다.");
+    await resonatorUseCases.DeactivateAsync(lifecycleResonator.Id);
+    Assert((await resonatorUseCases.GetAllAsync()).All(x => x.Id != lifecycleResonator.Id),
+        "비활성화된 공명자는 기본 목록에서 제외되어야 합니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => resonatorUseCases.UpdateManualAsync(lifecycleResonator.Id, "Unavailable", null, null),
+        "비활성화된 공명자는 수정할 수 없어야 합니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => resonatorUseCases.DeactivateAsync(lifecycleResonator.Id),
+        "이미 비활성화된 공명자는 다시 비활성화할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => resonatorUseCases.UpdateManualAsync(0, "Invalid", null, null),
+        "Application 계층은 잘못된 공명자 수정 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => resonatorUseCases.DeactivateAsync(0),
+        "Application 계층은 잘못된 공명자 비활성화 ID를 거부해야 합니다.");
     var builds = new BuildRepository(database);
     var buildId = await builds.CreateDraftAsync(resonator.Id, gameVersion: "3.0", level: 90, ascension: 6, resonanceChain: 2,
         userNote: "integration test", stats: new[]
@@ -152,6 +180,16 @@ try
     Assert((await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == useCaseBuildId).Status == "Confirmed",
         "Application 유스케이스를 통해 빌드를 확정할 수 있어야 합니다.");
 
+    await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.ConfirmAsync(0),
+        "Application 계층은 잘못된 빌드 확정 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.GetHistoryAsync(0),
+        "Application 계층은 잘못된 공명자 이력 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.GetStatsAsync(0),
+        "Application 계층은 잘못된 빌드 스탯 조회 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => echoUseCases.GetSlotsAsync(0),
+        "Application 계층은 잘못된 에코 조회 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => echoUseCases.RemoveSlotAsync(useCaseBuildId, 0),
+        "Application 계층은 잘못된 에코 삭제 슬롯을 거부해야 합니다.");
     await ExpectThrows<ArgumentException>(() => resonatorUseCases.AddManualAsync(" ", null, null),
         "공백 공명자 이름은 Application 계층에서 거부되어야 합니다.");
     await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.CreateDraftAsync(resonator.Id, level: 0),
