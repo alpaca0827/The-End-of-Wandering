@@ -342,7 +342,7 @@
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                 <TextBlock Text="{Binding SlotIndex, StringFormat={}{0}번}" Foreground="{StaticResource AccentBrush}" FontSize="10" />
                                                 <TextBlock Grid.Column="1" Text="{Binding NameRaw}" Margin="10,0,0,0" FontSize="11" />
-                                                <TextBlock Grid.Column="2" Text="{Binding Cost, StringFormat=Cost {0}}" Foreground="{StaticResource MutedTextBrush}" FontSize="10" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Cost}" Foreground="{StaticResource MutedTextBrush}" FontSize="10" />
                                             </Grid>
                                         </Border>
                                     </DataTemplate>
