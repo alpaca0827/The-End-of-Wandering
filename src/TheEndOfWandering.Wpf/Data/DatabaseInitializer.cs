@@ -9,14 +9,13 @@ public sealed class DatabaseInitializer
 
     public string DatabasePath { get; }
 
-    public DatabaseInitializer()
+    public DatabaseInitializer(string? databasePath = null)
     {
-        var folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "TheEndOfWandering");
-
+        DatabasePath = string.IsNullOrWhiteSpace(databasePath)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TheEndOfWandering", "wandering.db")
+            : Path.GetFullPath(databasePath);
+        var folder = Path.GetDirectoryName(DatabasePath)!;
         Directory.CreateDirectory(folder);
-        DatabasePath = Path.Combine(folder, "wandering.db");
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = DatabasePath,
