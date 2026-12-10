@@ -15,7 +15,9 @@
 - WPF ViewModel과 MainWindow가 구체 SQLite 저장소 대신 Application 인터페이스 및 유스케이스에 의존하도록 변경
 - Application 계층에 BuildUseCases, ResonatorUseCases, EchoUseCases를 추가해 빌드·공명자·에코 작업 진입점을 캡슐화
 - WPF ViewModel은 저장소 인터페이스를 직접 호출하지 않고 Application 유스케이스를 통해 조회·등록·수정·비활성화·저장·삭제 작업 수행
-- Application UseCases에서 공명자 이름, 빌드 메타데이터/스탯, 에코 슬롯/스탯 입력을 사전 검증
+- Domain `BuildRules`/`EchoRules`에서 빌드 메타데이터·스탯 및 에코 슬롯·옵션의 핵심 불변 조건을 검증
+- Application UseCases는 Domain 규칙을 호출하고 Repository 작업을 조율하며, SQLite Repository의 저장 직전 검증은 방어 계층으로 유지
+- Application UseCases에서 공명자 이름 입력을 사전 검증
 - 통합 테스트에 공백 이름, 잘못된 레벨/슬롯, 비정상 숫자 입력 거부 사례 추가
 - WPF 시작점에서 ResonatorUseCases, BuildUseCases, EchoUseCases를 조립하고 ViewModel에 주입
 - `TheEndOfWandering.Infrastructure` 프로젝트를 추가하고 Domain/Application 참조 구성
@@ -60,7 +62,7 @@
 1. Windows 데스크톱에서 WPF 앱 실행 및 화면/버튼 동작 수동 검증
 2. 기존 WinForms Release 빌드 및 SelfTest 결과 기록
 3. 기존 DB 샘플 복사본의 무결성 및 데이터 이관 기준 검증
-4. Application 유스케이스에 입력 검증 및 도메인 규칙을 단계적으로 이동하고 테스트 확장
+4. Domain 규칙 단위 테스트와 Application 유스케이스 테스트 확장
 5. 공명자/에코 카탈로그 데이터 공급 방식 확정
 6. OCR 캡처·파싱·검토 파이프라인 구현
 7. 에코 보관함, 분석, 파티 프리셋, 백업/복원, 배포 기능 구현
