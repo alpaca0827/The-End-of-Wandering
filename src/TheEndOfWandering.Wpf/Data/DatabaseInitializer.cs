@@ -55,7 +55,13 @@ public sealed class DatabaseInitializer
         }
 
         if (version == 1)
+        {
             await ApplyBuildDataMigrationAsync(connection, cancellationToken);
+            version = 2;
+        }
+
+        if (version == 2)
+            await ApplyEchoIntegrityMigrationAsync(connection, cancellationToken);
 
         await using var check = connection.CreateCommand();
         check.CommandText = "PRAGMA foreign_key_check;";
@@ -277,4 +283,88 @@ public sealed class DatabaseInitializer
         await command.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
+    private static async Task ApplyEchoIntegrityMigrationAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            CREATE TRIGGER TR_Echoes_DraftOnlyInsert
+            BEFORE INSERT ON Echoes
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds
+                    WHERE Id = NEW.BuildId AND Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echoes can only be added to editable builds') END;
+            END;
+
+            CREATE TRIGGER TR_Echoes_DraftOnlyUpdate
+            BEFORE UPDATE ON Echoes
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds
+                    WHERE Id = OLD.BuildId AND Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echoes in confirmed builds are immutable') END;
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds
+                    WHERE Id = NEW.BuildId AND Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echoes can only be moved to editable builds') END;
+            END;
+
+            CREATE TRIGGER TR_Echoes_DraftOnlyDelete
+            BEFORE DELETE ON Echoes
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds
+                    WHERE Id = OLD.BuildId AND Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echoes in confirmed builds are immutable') END;
+            END;
+
+            CREATE TRIGGER TR_EchoStats_DraftOnlyInsert
+            BEFORE INSERT ON EchoStats
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM Echoes e
+                    INNER JOIN ResonatorBuilds b ON b.Id = e.BuildId
+                    WHERE e.Id = NEW.EchoId AND b.Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echo stats can only be added to editable builds') END;
+            END;
+
+            CREATE TRIGGER TR_EchoStats_DraftOnlyUpdate
+            BEFORE UPDATE ON EchoStats
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM Echoes e
+                    INNER JOIN ResonatorBuilds b ON b.Id = e.BuildId
+                    WHERE e.Id = OLD.EchoId AND b.Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echo stats in confirmed builds are immutable') END;
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM Echoes e
+                    INNER JOIN ResonatorBuilds b ON b.Id = e.BuildId
+                    WHERE e.Id = NEW.EchoId AND b.Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echo stats can only be moved to editable builds') END;
+            END;
+
+            CREATE TRIGGER TR_EchoStats_DraftOnlyDelete
+            BEFORE DELETE ON EchoStats
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM Echoes e
+                    INNER JOIN ResonatorBuilds b ON b.Id = e.BuildId
+                    WHERE e.Id = OLD.EchoId AND b.Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echo stats in confirmed builds are immutable') END;
+            END;
+
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
+            VALUES (3, 'Protect echo snapshots for confirmed builds', $appliedAt);
+
+            PRAGMA user_version = 3;
+            """;
+        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
 }
