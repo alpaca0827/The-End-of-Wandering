@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using TheEndOfWandering.Infrastructure.Data;
 using TheEndOfWandering.Domain.Models;
+using TheEndOfWandering.Application.UseCases;
 
 var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.IntegrationTests", Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
@@ -127,6 +128,17 @@ try
     await ExpectThrows<InvalidOperationException>(() => builds.CreateDraftAsync(long.MaxValue), "존재하지 않는 공명자의 빌드는 거부되어야 합니다.");
     Assert((await builds.GetHistoryAsync(resonator.Id)).Count == 1, "실패한 저장은 기존 이력을 변경하면 안 됩니다.");
 
+    var buildUseCases = new BuildUseCases(builds);
+    var useCaseBuildId = await buildUseCases.CreateDraftAsync(resonator.Id, gameVersion: "3.1",
+        stats: new[] { new BuildStatInput { StatKey = "DEF", NumericValue = 500 } });
+    Assert((await buildUseCases.GetHistoryAsync(resonator.Id)).Any(x => x.Id == useCaseBuildId),
+        "Application 유스케이스를 통해 생성한 빌드가 이력에 표시되어야 합니다.");
+    Assert((await buildUseCases.GetStatsAsync(useCaseBuildId)).Single().StatKey == "DEF",
+        "Application 유스케이스를 통해 빌드 스탯을 조회할 수 있어야 합니다.");
+    await buildUseCases.ConfirmAsync(useCaseBuildId);
+    Assert((await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == useCaseBuildId).Status == "Confirmed",
+        "Application 유스케이스를 통해 빌드를 확정할 수 있어야 합니다.");
+
     await using (var connection = database.CreateConnection())
     {
         await connection.OpenAsync();
@@ -136,7 +148,7 @@ try
         Assert(!await reader.ReadAsync(), "외래 키 무결성 검사가 통과해야 합니다.");
     }
 
-    Console.WriteLine("PASS: SQLite initialization, Draft persistence, stat persistence, confirmation, current build pointer, verification, validation, and foreign keys.");
+    Console.WriteLine("PASS: SQLite initialization, repository persistence, Application build use cases, confirmation, verification, validation, and foreign keys.");
 }
 finally
 {
