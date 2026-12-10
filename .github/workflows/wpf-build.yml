@@ -2,6 +2,8 @@ name: WPF Build
 
 on:
   push:
+    branches:
+      - master
     paths:
       - "src/TheEndOfWandering.Wpf/**"
       - "tests/TheEndOfWandering.Wpf.IntegrationTests/**"
