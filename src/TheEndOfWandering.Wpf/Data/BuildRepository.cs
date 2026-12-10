@@ -1,5 +1,5 @@
 using Microsoft.Data.Sqlite;
-using TheEndOfWandering.Wpf.Models;
+using TheEndOfWandering.Domain.Models;
 
 namespace TheEndOfWandering.Wpf.Data;
 
