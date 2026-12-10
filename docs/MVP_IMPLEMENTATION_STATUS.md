@@ -69,3 +69,11 @@ migration 2는 빌드/스탯/에코/스캔 데이터를 저장할 테이블과 �
 - 확정된 빌드의 Echoes/EchoStats INSERT·UPDATE·DELETE를 SQLite trigger로 차단한다.
 - 빌드 확정 시 에코 및 에코 옵션도 검증 처리한다.
 - 통합 테스트에 슬롯 저장·교체·범위 검증·확정 후 수정 차단을 추가했다. Windows Actions 실행 결과는 대기/검증 중이다.
+
+
+## 마이그레이션 4 보완
+
+- 에코 슬롯 교체 시 기존 Echoes 삭제가 EchoStats의 cascade delete를 발생시킨다.
+- 기존 삭제 트리거가 cascade 중 부모 Echoes 행을 찾지 못해 Draft 에코 교체를 막는 문제를 확인했다.
+- 스키마 버전 4에서 EchoStats 삭제 트리거를 수정해 Confirmed 빌드의 직접 삭제는 막고, 부모 에코 삭제에 따른 정상 cascade는 허용한다.
+- 해당 회귀 테스트를 Windows 통합 테스트에 추가했다. 테스트 통과 여부는 최신 Actions 결과로 확인한다.
