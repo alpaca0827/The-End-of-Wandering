@@ -3,7 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
-using TheEndOfWandering.Wpf.Data;
+using TheEndOfWandering.Infrastructure.Data;
 using TheEndOfWandering.Domain.Models;
 
 var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.IntegrationTests", Guid.NewGuid().ToString("N"));
