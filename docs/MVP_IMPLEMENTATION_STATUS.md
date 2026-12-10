@@ -15,6 +15,8 @@
 - WPF ViewModel과 MainWindow가 구체 SQLite 저장소 대신 Application 인터페이스 및 유스케이스에 의존하도록 변경
 - Application 계층에 BuildUseCases, ResonatorUseCases, EchoUseCases를 추가해 빌드·공명자·에코 작업 진입점을 캡슐화
 - WPF ViewModel은 저장소 인터페이스를 직접 호출하지 않고 Application 유스케이스를 통해 조회·등록·수정·비활성화·저장·삭제 작업 수행
+- Application UseCases에서 공명자 이름, 빌드 메타데이터/스탯, 에코 슬롯/스탯 입력을 사전 검증
+- 통합 테스트에 공백 이름, 잘못된 레벨/슬롯, 비정상 숫자 입력 거부 사례 추가
 - WPF 시작점에서 ResonatorUseCases, BuildUseCases, EchoUseCases를 조립하고 ViewModel에 주입
 - `TheEndOfWandering.Infrastructure` 프로젝트를 추가하고 Domain/Application 참조 구성
 - SQLite 연결·마이그레이션 및 Resonator/Build/Echo Repository를 Infrastructure로 이동
