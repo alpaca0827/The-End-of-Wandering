@@ -1,5 +1,5 @@
 using System.Windows;
-using TheEndOfWandering.Wpf.Data;
+using TheEndOfWandering.Infrastructure.Data;
 
 namespace TheEndOfWandering.Wpf;
 
