@@ -1,5 +1,6 @@
 using TheEndOfWandering.Application.Abstractions;
 using TheEndOfWandering.Domain.Models;
+using TheEndOfWandering.Domain.Rules;
 
 namespace TheEndOfWandering.Application.UseCases;
 
@@ -23,50 +24,29 @@ public sealed class EchoUseCases
         IReadOnlyCollection<EchoStatInput>? subStats = null,
         CancellationToken cancellationToken = default)
     {
-        if (buildId <= 0)
-            throw new ArgumentOutOfRangeException(nameof(buildId));
-        if (slotIndex is < 1 or > 5)
-            throw new ArgumentOutOfRangeException(nameof(slotIndex), "에코 슬롯은 1~5만 사용할 수 있습니다.");
-        if (string.IsNullOrWhiteSpace(name))
-            throw new ArgumentException("에코 이름을 입력해 주세요.", nameof(name));
-        if (cost is < 0 or > 4)
-            throw new ArgumentOutOfRangeException(nameof(cost), "코스트는 0~4 범위로 입력해 주세요.");
-        if (level is < 0)
-            throw new ArgumentOutOfRangeException(nameof(level));
-
-        ValidateStat(mainStat, nameof(mainStat));
-        var suppliedSubStats = (subStats ?? Array.Empty<EchoStatInput>()).ToList();
-        if (suppliedSubStats.Any(x => x is null))
-            throw new ArgumentException("부옵션 항목은 null일 수 없습니다.", nameof(subStats));
-
-        suppliedSubStats = suppliedSubStats
+        var normalizedName = EchoRules.ValidateSlot(
+            buildId, slotIndex, name, cost, level, mainStat, subStats);
+        var suppliedSubStats = (subStats ?? Array.Empty<EchoStatInput>())
             .Where(x => !string.IsNullOrWhiteSpace(x.StatKey) ||
                 x.NumericValue.HasValue || !string.IsNullOrWhiteSpace(x.RawValue))
             .OrderBy(x => x.DisplayOrder)
             .ToList();
-        foreach (var stat in suppliedSubStats)
-            ValidateStat(stat, nameof(subStats));
-        if (suppliedSubStats.GroupBy(x => x.StatKey.Trim(), StringComparer.OrdinalIgnoreCase).Any(x => x.Count() > 1))
-            throw new ArgumentException("같은 부옵션 키를 중복 입력할 수 없습니다.", nameof(subStats));
 
         return _repository.SaveSlotAsync(
-            buildId, slotIndex, name.Trim(), cost, setKey, level, mainStat, suppliedSubStats, cancellationToken);
+            buildId, slotIndex, normalizedName, cost, setKey, level, mainStat, suppliedSubStats, cancellationToken);
     }
 
     public Task RemoveSlotAsync(long buildId, int slotIndex, CancellationToken cancellationToken = default)
     {
-        if (buildId <= 0)
-            throw new ArgumentOutOfRangeException(nameof(buildId));
-        if (slotIndex is < 1 or > 5)
-            throw new ArgumentOutOfRangeException(nameof(slotIndex));
+        EchoRules.ValidateBuildId(buildId);
+        EchoRules.ValidateSlotIndex(slotIndex);
 
         return _repository.RemoveSlotAsync(buildId, slotIndex, cancellationToken);
     }
 
     public Task<IReadOnlyList<EchoSlotRecord>> GetSlotsAsync(long buildId, CancellationToken cancellationToken = default)
     {
-        if (buildId <= 0)
-            throw new ArgumentOutOfRangeException(nameof(buildId));
+        EchoRules.ValidateBuildId(buildId);
 
         return _repository.GetSlotsAsync(buildId, cancellationToken);
     }
