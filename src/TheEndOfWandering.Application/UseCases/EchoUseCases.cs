@@ -35,9 +35,13 @@ public sealed class EchoUseCases
             throw new ArgumentOutOfRangeException(nameof(level));
 
         ValidateStat(mainStat, nameof(mainStat));
-        var suppliedSubStats = (subStats ?? Array.Empty<EchoStatInput>())
-            .Where(x => x is not null && (!string.IsNullOrWhiteSpace(x.StatKey) ||
-                x.NumericValue.HasValue || !string.IsNullOrWhiteSpace(x.RawValue)))
+        var suppliedSubStats = (subStats ?? Array.Empty<EchoStatInput>()).ToList();
+        if (suppliedSubStats.Any(x => x is null))
+            throw new ArgumentException("부옵션 항목은 null일 수 없습니다.", nameof(subStats));
+
+        suppliedSubStats = suppliedSubStats
+            .Where(x => !string.IsNullOrWhiteSpace(x.StatKey) ||
+                x.NumericValue.HasValue || !string.IsNullOrWhiteSpace(x.RawValue))
             .OrderBy(x => x.DisplayOrder)
             .ToList();
         foreach (var stat in suppliedSubStats)
