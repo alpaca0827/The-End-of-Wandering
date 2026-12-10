@@ -86,7 +86,7 @@ public sealed class ResonatorRepository
                 ElementKey = $elementKey,
                 WeaponTypeKey = $weaponTypeKey,
                 UpdatedAt = $updatedAt
-            WHERE Id = $id AND IsAvailable = 1;
+            WHERE Id = $id AND IsAvailable = 1 AND GameKey LIKE 'manual:%';
             """;
         command.Parameters.AddWithValue("$id", id);
         command.Parameters.AddWithValue("$name", name.Trim());
@@ -95,7 +95,7 @@ public sealed class ResonatorRepository
         command.Parameters.AddWithValue("$updatedAt", DateTimeOffset.UtcNow.ToString("O"));
 
         if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
-            throw new InvalidOperationException("수정할 공명자를 찾을 수 없습니다.");
+            throw new InvalidOperationException("수정할 수 있는 수동 등록 공명자를 찾을 수 없습니다.");
     }
 
     public async Task DeactivateAsync(
@@ -110,13 +110,13 @@ public sealed class ResonatorRepository
             UPDATE GameResonators
             SET IsAvailable = 0,
                 UpdatedAt = $updatedAt
-            WHERE Id = $id AND IsAvailable = 1;
+            WHERE Id = $id AND IsAvailable = 1 AND GameKey LIKE 'manual:%';
             """;
         command.Parameters.AddWithValue("$id", id);
         command.Parameters.AddWithValue("$updatedAt", DateTimeOffset.UtcNow.ToString("O"));
 
         if (await command.ExecuteNonQueryAsync(cancellationToken) == 0)
-            throw new InvalidOperationException("비활성화할 공명자를 찾을 수 없습니다.");
+            throw new InvalidOperationException("비활성화할 수 있는 수동 등록 공명자를 찾을 수 없습니다.");
     }
 
     private static string? Normalize(string? value)
