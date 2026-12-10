@@ -28,7 +28,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<BuildStatInput> BuildStats { get; } = new();
     public ObservableCollection<BuildRecord> BuildHistory { get; } = new();
     public IReadOnlyList<BuildStatInput> SelectedBuildStats { get => _selectedBuildStats; private set { _selectedBuildStats = value; OnPropertyChanged(); } }
-    public BuildRecord? SelectedBuild { get => _selectedBuild; set { if (SetField(ref _selectedBuild, value) && value is not null) _ = LoadSelectedBuildStatsAsync(value); } }
+    public BuildRecord? SelectedBuild { get => _selectedBuild; set { if (SetField(ref _selectedBuild, value)) { OnPropertyChanged(nameof(CanConfirmSelectedBuild)); SelectedBuildStats = Array.Empty<BuildStatInput>(); if (value is not null) _ = LoadSelectedBuildStatsAsync(value); } } }
 
     public string NewResonatorName { get => _newResonatorName; set => SetField(ref _newResonatorName, value); }
     public string NewElement { get => _newElement; set => SetField(ref _newElement, value); }
@@ -61,6 +61,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public bool IsResonatorSelected => SelectedResonator is { IsManual: true };
     public bool CanCreateBuild => SelectedResonator is not null;
+    public bool CanConfirmSelectedBuild => SelectedBuild is { Status: "Draft" or "NeedsReview" };
     public int ResonatorCount => Resonators.Count;
     public int BuildHistoryCount => BuildHistory.Count;
 
