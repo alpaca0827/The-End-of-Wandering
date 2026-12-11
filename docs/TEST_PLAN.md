@@ -147,3 +147,32 @@
 - [ ] README의 기능/요구사항과 실제 구현 일치
 
 테스트 실행 환경과 결과는 릴리스별로 기록한다. 실행하지 않은 테스트를 통과했다고 표시하지 않는다.
+
+
+## 4. WPF SQLite 통합 테스트 자동화
+
+현재 `tests/TheEndOfWandering.Wpf.IntegrationTests`는 Windows에서 실행하는 임시 SQLite 기반 통합 테스트 프로젝트다.
+
+| ID | 시나리오 | 기대 결과 |
+|---|---|---|
+| WPF-DB-001 | 사용자 지정 임시 DB 최초 초기화 | DB 파일 생성 및 schema version 2 |
+| WPF-DB-002 | SQLite 연결 생성 | 외래 키 활성화 및 foreign_key_check 통과 |
+| WPF-BUILD-001 | 공명자와 Draft 빌드/스탯 저장 | 빌드와 스탯이 동일 DB에 저장되고 이력 조회 가능 |
+| WPF-BUILD-002 | Draft 상태 스탯 검증 여부 | 확정 전 IsVerified=0 |
+| WPF-BUILD-003 | Draft 빌드 확정 | Confirmed 상태, 스탯 검증 처리, CurrentBuilds 갱신 |
+| WPF-BUILD-004 | Confirmed 빌드 재확정 | 작업 거부 및 데이터 유지 |
+| WPF-BUILD-005 | 중복 스탯 키 | 저장 전 검증 오류, 기존 이력 변경 없음 |
+| WPF-BUILD-006 | 존재하지 않는 공명자 ID | 저장 거부 및 롤백 |
+
+GitHub Actions의 Windows runner에서 WPF Release 빌드 후 해당 통합 테스트 프로그램을 실행한다. 워크플로 성공 결과가 확인되기 전까지 테스트 통과로 표시하지 않는다.
+
+
+## 5. 에코 5슬롯 통합 테스트
+
+| ID | 시나리오 | 기대 결과 |
+|---|---|---|
+| WPF-ECHO-001 | Draft 빌드의 1번 슬롯 저장 | 에코/주옵션/부옵션이 저장되고 재조회 가능 |
+| WPF-ECHO-002 | 동일 슬롯 재저장 | 기존 슬롯 에코가 새 데이터로 원자적으로 교체 |
+| WPF-ECHO-003 | 1~5 범위 밖 슬롯 | 입력 거부 및 기존 데이터 유지 |
+| WPF-ECHO-004 | 빌드 확정 | 에코와 에코 스탯도 검증 처리 |
+| WPF-ECHO-005 | 확정 빌드 에코 수정/삭제 | Repository와 DB trigger에서 변경 차단 |

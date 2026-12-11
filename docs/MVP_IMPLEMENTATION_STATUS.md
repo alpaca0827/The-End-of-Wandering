@@ -1,52 +1,78 @@
 # WPF MVP 구현 상태
 
 - 기준일: 2026-12-10
-- 현재 단계: 공명자 카탈로그와 빌드 데이터 저장 기반 구현
-- 검증 상태: GitHub 소스 반영 / Windows 빌드 및 실행 미검증
+- 작업 브랜치: `fix/wpf-startup-uri`
+- PR: #1
+- 현재 범위: WPF 시작 기반, 수동 빌드/스탯 관리, 에코 5슬롯 관리
 
 ## 구현된 항목
 
-- WPF 프로젝트를 기존 WinForms와 별도로 유지
-- 로컬 데이터 경로: %LOCALAPPDATA%/TheEndOfWandering/wandering.db
-- SQLite 연결 생성 및 WAL 설정
-- PRAGMA user_version 및 SchemaMigrations 기반 순차 마이그레이션
-- migration 1: GameResonators 카탈로그 및 이름 인덱스
-- migration 2: GameEchoes, ResonatorBuilds, CurrentBuilds, ResonatorStats, Echoes, EchoStats, ScanSessions, ScanFieldResults
-- BuildRepository에서 수동 Draft 빌드 생성 및 공명자별 빌드 이력 조회 지원
-- 빌드 생성 시 수집 방식과 레벨/돌파/공명 체인 입력값 검증
-- 빌드 생성은 INSERT ... RETURNING으로 생성 ID를 확인하고 트랜잭션으로 처리
-- 현재 빌드가 동일 공명자의 Confirmed 빌드만 참조하도록 트리거 적용
-- Confirmed 빌드의 일반 수정 및 삭제 방지 트리거 적용
-- 공명자 이름/속성/무기 종류 수동 등록
-- 공명자 목록과 등록 수 대시보드 표시
-- 앱 재시작 후 DB에서 목록 재조회
-- 목록에서 수동 등록 공명자 선택 및 정보 수정
-- 수동 등록 공명자 비활성화(소프트 비활성화)
-- 비활성화 시 DB 행을 삭제하지 않고 IsAvailable=0으로 보존
-- SQL 입력값은 매개변수로 전달
-- 공식 카탈로그 항목은 수동 편집/비활성화 대상에서 제외
+- 기존 WinForms 프로젝트를 유지하면서 별도 WPF 프로젝트 구성
+- WPF와 독립적인 `TheEndOfWandering.Domain` 클래스 라이브러리 생성 (`net10.0`, WPF/SQLite 참조 없음)
+- 공명자·빌드·스탯·에코 조회 모델을 Domain 프로젝트로 이동하고 WPF/통합 테스트에서 참조
+- `TheEndOfWandering.Application` 프로젝트를 생성하고 Domain만 참조하도록 구성
+- 공명자/빌드/에코 저장소 인터페이스를 Application 계층에 정의
+- WPF ViewModel과 MainWindow가 구체 SQLite 저장소 대신 Application 인터페이스 및 유스케이스에 의존하도록 변경
+- Application 계층에 BuildUseCases, ResonatorUseCases, EchoUseCases를 추가해 빌드·공명자·에코 작업 진입점을 캡슐화
+- WPF ViewModel은 저장소 인터페이스를 직접 호출하지 않고 Application 유스케이스를 통해 조회·등록·수정·비활성화·저장·삭제 작업 수행
+- Domain `BuildRules`/`EchoRules`에서 빌드 메타데이터·스탯 및 에코 슬롯·옵션의 핵심 불변 조건을 검증
+- Application UseCases는 Domain 규칙을 호출하고 Repository 작업을 조율하며, SQLite Repository의 저장 직전 검증은 방어 계층으로 유지
+- Application UseCases에서 공명자 이름 입력을 사전 검증
+- 통합 테스트에 공백 이름, 잘못된 레벨/슬롯, 비정상 숫자 입력 거부 사례 추가
+- Application 유스케이스 통합 테스트에 공명자 이름/분류 값 정리, 수동 공명자 수정·비활성화 및 비활성화 이후 수정/재비활성화 차단 검증 추가
+- Application 유스케이스의 잘못된 공명자·빌드·에코 ID 및 슬롯 입력 거부 검증 추가
+- `BuildRules`/`EchoRules` 직접 검증 테스트에 정상 입력, 경계값, 잘못된 ID·수집 방식·슬롯·코스트, 중복 키, null 및 NaN/Infinity 거부 사례 추가
+- WPF 시작점에서 ResonatorUseCases, BuildUseCases, EchoUseCases를 조립하고 ViewModel에 주입
+- `TheEndOfWandering.Infrastructure` 프로젝트를 추가하고 Domain/Application 참조 구성
+- SQLite 연결·마이그레이션 및 Resonator/Build/Echo Repository를 Infrastructure로 이동
+- WPF 프로젝트에서 SQLite 패키지 직접 참조를 제거하고 Infrastructure만 참조
+- SQLite 통합 테스트를 WPF UI와 분리해 Infrastructure 프로젝트만 참조하도록 변경
+- 솔루션과 Windows CI 경로 필터에 Application 프로젝트 추가
+- 솔루션에 Domain 프로젝트 등록 및 WPF → Domain 단방향 프로젝트 참조 구성
+- WPF 앱 진입점에서 SQLite 초기화 후 MainWindow 생성
+- 로컬 SQLite 경로 및 WAL/외래 키 활성화
+- 순차 스키마 마이그레이션
+- 공명자 카탈로그 수동 등록/조회/수정/비활성화 기반
+- 수동 Draft 빌드 생성 및 빌드 이력 조회
+- 빌드별 공명자 스탯 저장과 상세 조회
+- Draft 저장 시 스탯을 미검증 상태로 저장
+- 사용자가 빌드를 확정하면 스탯 검증, Confirmed 상태 변경, CurrentBuilds 포인터 갱신을 단일 트랜잭션으로 처리
+- 에코 슬롯 1~5 수동 등록/교체/제거
+- 에코 비용, 세트, 레벨, 주옵션, 부옵션 저장 및 빌드별 재조회
+- Confirmed 빌드의 에코/에코 스탯 스냅샷 변경을 SQLite 트리거로 차단
+- Draft 에코 교체 시 부옵션 cascade 삭제가 정상 동작하도록 schema v4 반영
+- 임시 SQLite DB를 사용하는 통합 테스트 프로젝트 및 GitHub Actions 구성
+- Windows 데스크톱에서 WPF 메인 화면 시작을 수동 확인
+- WPF 사이드바의 공명자·빌드 기록·에코 관리 항목을 해당 편집 영역으로 이동하도록 연결하고, 미구현 스캔 센터·파티 프리셋·설정 항목은 준비 중으로 비활성화
 
-## 실제 구현 범위와 주의사항
+## 보안 및 의존성
 
-migration 2는 빌드/스탯/에코/스캔 데이터를 저장할 테이블과 일부 무결성 제약을 생성한다. 아직 해당 데이터를 생성·편집·조회하는 화면과 Repository 기능은 연결되지 않았다. 테이블이 존재한다고 기능이 완성된 것은 아니다.
+- `Microsoft.Data.Sqlite`를 10.0.13으로 업데이트
+- 이 버전은 수정된 `SQLitePCLRaw.bundle_e_sqlite3` 2.1.13 이상을 의존성으로 사용하므로 GHSA-2m69-gcr7-jv3q 대상 버전(2.1.11 이하)을 벗어난다.
+- NuGet Restore 결과 NU1903 경고 없음
 
-수동 등록 공명자는 게임 공식 카탈로그와 동기화된 데이터가 아니라 사용자가 직접 입력한 로컬 항목이다. GameKey는 manual: 접두사와 GUID를 사용해 충돌을 피한다. 이름/속성/무기 종류는 사용자가 입력한 문자열 그대로 보존한다.
+## 검증 결과
 
-수정 및 비활성화 기능은 GameKey가 manual:로 시작하는 항목에만 적용된다. 비활성화된 항목은 기본 목록 조회에서 제외되지만 데이터베이스에는 남는다.
+- GitHub Actions run 48526011982: 성공 (기존 SQLite/빌드 기능)
+- GitHub Actions run 48529705810: 성공 (Infrastructure 분리 후 WPF Release 빌드 및 SQLite 통합 테스트)
+- Application BuildUseCases의 생성·조회·확정, ResonatorUseCases의 등록·조회, EchoUseCases의 슬롯 저장·조회·제거를 SQLite 통합 테스트에서 검증
+- WPF Release 빌드: 성공, 경고 0개, 오류 0개
+- SQLite 통합 테스트: 성공
+- 테스트 범위: DB 초기화, Draft 저장, 스탯 저장/검증 상태, 빌드 확정, 현재 빌드 포인터, 입력 검증, 외래 키, 에코 슬롯 저장/교체 및 확정 스냅샷 보호
+- 사용자가 Windows 데스크톱에서 최신 브랜치의 WPF 메인 화면 실행을 확인했다. 화면 내 각 기능의 동작 검증은 별도로 진행해야 한다.
 
-기존 WinForms DB는 자동으로 가져오지 않는다. 기존 스캔 이력만으로 과거 전체 빌드나 에코 구성을 재구성하지 않는다.
+## 아직 남은 작업
 
-## 다음 작업
+1. Windows 데스크톱에서 WPF 앱 실행 및 화면/버튼 동작 수동 검증 (사이드바 섹션 이동 포함)
+2. 기존 WinForms Release 빌드 및 SelfTest 결과 기록
+3. 기존 DB 샘플 복사본의 무결성 및 데이터 이관 기준 검증
+4. Domain 규칙 직접 테스트 및 Application 유스케이스의 공명자 수명주기·식별자 경계 테스트 추가 완료 (최신 CI 결과 확인 대기)
+5. 공명자/에코 카탈로그 데이터 공급 방식 확정
+6. OCR 캡처·파싱·검토 파이프라인 구현
+7. 에코 보관함, 분석, 파티 프리셋, 백업/복원, 배포 기능 구현
 
-1. Windows 환경에서 .NET 10 SDK로 솔루션 Restore/Build 및 migration 실행 검증
-2. 격리된 임시 DB를 사용하는 migration/CRUD 통합 테스트
-3. 빌드 생성 화면 및 스탯 저장 Repository 구현
-4. 에코 5슬롯 및 메인/서브 스탯 저장 기능 구현
-5. 빌드 조회/확정 및 현재 빌드 연결 화면 구현
-6. Domain/Application/Infrastructure 계층 분리
+## 데이터 보존 원칙
 
-## 미검증 항목
-
-- 이 작업 환경에서 Windows WPF 앱을 실행하지 않았다.
-- 컴파일/런타임 테스트 통과를 주장하지 않는다.
-- OCR 및 게임 데이터 API는 아직 연결되지 않았다.
+- 기존 WinForms 앱과 데이터는 WPF 전환 및 이관 검증이 끝날 때까지 보존한다.
+- 기존 DB를 자동으로 덮어쓰거나 마이그레이션하지 않는다.
+- OCR 결과와 수동 입력은 검토/확정 흐름을 거치며, Confirmed 스냅샷은 수정하지 않는다.

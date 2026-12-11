@@ -1,4 +1,4 @@
-namespace TheEndOfWandering.Wpf.Models;
+namespace TheEndOfWandering.Domain.Models;
 
 public sealed class ResonatorItem
 {

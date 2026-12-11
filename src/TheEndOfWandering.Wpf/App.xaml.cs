@@ -1,9 +1,10 @@
 using System.Windows;
-using TheEndOfWandering.Wpf.Data;
+using TheEndOfWandering.Infrastructure.Data;
+using TheEndOfWandering.Application.UseCases;
 
 namespace TheEndOfWandering.Wpf;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
     public DatabaseInitializer Database { get; } = new();
 
@@ -14,7 +15,7 @@ public partial class App : Application
         try
         {
             await Database.InitializeAsync();
-            var window = new MainWindow(new ResonatorRepository(Database));
+            var window = new MainWindow(new ResonatorUseCases(new ResonatorRepository(Database)), new BuildUseCases(new BuildRepository(Database)), new EchoUseCases(new EchoRepository(Database)));
             MainWindow = window;
             window.Show();
         }

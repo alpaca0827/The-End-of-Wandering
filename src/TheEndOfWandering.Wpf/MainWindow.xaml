@@ -26,19 +26,19 @@
                                Foreground="{StaticResource MutedTextBrush}" Margin="4,0,0,12" />
                     <Button Content="⌂   대시보드" HorizontalContentAlignment="Left"
                             Background="{StaticResource PanelLightBrush}" Margin="0,0,0,7" />
-                    <Button Content="✦   공명자" HorizontalContentAlignment="Left"
+                    <Button Content="✦   공명자" Click="ResonatorNavigation_Click" HorizontalContentAlignment="Left"
                             Background="Transparent" Margin="0,0,0,7" />
-                    <Button Content="◈   에코 보관함" HorizontalContentAlignment="Left"
+                    <Button Content="◈   에코 관리" Click="EchoNavigation_Click" HorizontalContentAlignment="Left"
                             Background="Transparent" Margin="0,0,0,7" />
-                    <Button Content="▤   빌드 기록" HorizontalContentAlignment="Left"
+                    <Button Content="▤   빌드 기록" Click="BuildHistoryNavigation_Click" HorizontalContentAlignment="Left"
                             Background="Transparent" Margin="0,0,0,7" />
-                    <Button Content="◎   스캔 센터" HorizontalContentAlignment="Left"
+                    <Button Content="◎   스캔 센터 · 준비 중" IsEnabled="False" HorizontalContentAlignment="Left"
                             Background="Transparent" Margin="0,0,0,7" />
                     <TextBlock Text="TOOLS" FontSize="10" FontWeight="Bold"
                                Foreground="{StaticResource MutedTextBrush}" Margin="4,28,0,12" />
-                    <Button Content="◇   파티 프리셋" HorizontalContentAlignment="Left"
+                    <Button Content="◇   파티 프리셋 · 준비 중" IsEnabled="False" HorizontalContentAlignment="Left"
                             Background="Transparent" Margin="0,0,0,7" />
-                    <Button Content="⚙   설정" HorizontalContentAlignment="Left"
+                    <Button Content="⚙   설정 · 준비 중" IsEnabled="False" HorizontalContentAlignment="Left"
                             Background="Transparent" Margin="0,0,0,7" />
                 </StackPanel>
                 <Border DockPanel.Dock="Bottom" BorderBrush="#30333E" BorderThickness="0,1,0,0"
@@ -87,8 +87,8 @@
                 <Border Background="{StaticResource PanelBrush}" CornerRadius="12" Padding="20" Margin="6,0">
                     <StackPanel>
                         <TextBlock Text="저장된 빌드" Foreground="{StaticResource MutedTextBrush}" FontSize="12" />
-                        <TextBlock Text="0" FontSize="30" FontWeight="SemiBold" Margin="0,10,0,0" />
-                        <TextBlock Text="다음 단계에서 구현" FontSize="10"
+                        <TextBlock Text="{Binding BuildHistoryCount}" FontSize="30" FontWeight="SemiBold" Margin="0,10,0,0" />
+                        <TextBlock Text="선택 공명자 기준" FontSize="10"
                                    Foreground="{StaticResource MutedTextBrush}" Margin="0,4,0,0" />
                     </StackPanel>
                 </Border>
@@ -161,9 +161,9 @@
 
                 <Border Grid.Column="1" Background="{StaticResource PanelBrush}" CornerRadius="12"
                         Padding="22" Margin="12,0,0,0">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="EditorScrollViewer" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <TextBlock Text="공명자 관리" FontSize="17" FontWeight="SemiBold" />
+                            <TextBlock x:Name="ResonatorSection" Text="공명자 관리" FontSize="17" FontWeight="SemiBold" />
                             <TextBlock Text="새 항목을 등록하거나 목록에서 선택한 항목을 수정할 수 있습니다."
                                        FontSize="11" Foreground="{StaticResource MutedTextBrush}"
                                        Margin="0,6,0,18" TextWrapping="Wrap" />
@@ -196,6 +196,161 @@
                             <TextBlock Text="수정과 비활성화는 수동 등록 항목에만 적용됩니다. 비활성화해도 데이터베이스의 기록은 유지됩니다."
                                        FontSize="10" Foreground="{StaticResource MutedTextBrush}"
                                        Margin="0,14,0,0" TextWrapping="Wrap" />
+                            <Separator Margin="0,22,0,18" Background="#383C49" />
+                            <TextBlock Text="새 빌드 기록" FontSize="17" FontWeight="SemiBold" />
+                            <TextBlock Text="선택한 공명자의 임시 빌드와 스탯을 저장합니다."
+                                       FontSize="11" Foreground="{StaticResource MutedTextBrush}" Margin="0,6,0,14" TextWrapping="Wrap" />
+                            <TextBlock Text="게임 버전" FontSize="11" Margin="0,0,0,6" />
+                            <TextBox Text="{Binding BuildGameVersion, UpdateSourceTrigger=PropertyChanged}"
+                                     Background="#20232D" Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="9" />
+                            <UniformGrid Columns="3" Margin="0,10,0,0">
+                                <StackPanel Margin="0,0,5,0">
+                                    <TextBlock Text="레벨" FontSize="11" Margin="0,0,0,6" />
+                                    <TextBox Text="{Binding BuildLevel, UpdateSourceTrigger=PropertyChanged}" Background="#20232D" Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="8" />
+                                </StackPanel>
+                                <StackPanel Margin="3,0">
+                                    <TextBlock Text="돌파" FontSize="11" Margin="0,0,0,6" />
+                                    <TextBox Text="{Binding BuildAscension, UpdateSourceTrigger=PropertyChanged}" Background="#20232D" Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="8" />
+                                </StackPanel>
+                                <StackPanel Margin="5,0,0,0">
+                                    <TextBlock Text="공명 체인" FontSize="11" Margin="0,0,0,6" />
+                                    <TextBox Text="{Binding BuildResonanceChain, UpdateSourceTrigger=PropertyChanged}" Background="#20232D" Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="8" />
+                                </StackPanel>
+                            </UniformGrid>
+                            <TextBlock Text="스탯 (키 / 숫자 값 / 원본 값 / 단위)" FontSize="11" Margin="0,16,0,7" />
+                            <DataGrid ItemsSource="{Binding BuildStats}" AutoGenerateColumns="False" CanUserAddRows="False"
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" Height="150"
+                                      Background="#20232D" Foreground="{StaticResource TextBrush}"
+                                      RowBackground="#20232D" AlternatingRowBackground="#252936"
+                                      BorderBrush="#383C49" >
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="키" Binding="{Binding StatKey, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                    <DataGridTextColumn Header="숫자" Binding="{Binding NumericValue, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                    <DataGridTextColumn Header="원본" Binding="{Binding RawValue, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                    <DataGridTextColumn Header="단위" Binding="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Width="48" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Button Content="스탯 행 추가" Click="AddBuildStat_Click" Background="{StaticResource PanelLightBrush}" Margin="0,8,0,0" />
+                            <TextBlock Text="메모" FontSize="11" Margin="0,14,0,6" />
+                            <TextBox Text="{Binding BuildNote, UpdateSourceTrigger=PropertyChanged}" Background="#20232D"
+                                     Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="9"
+                                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="54" />
+                            <Button Content="임시 빌드 저장" Click="CreateBuild_Click"
+                                    IsEnabled="{Binding CanCreateBuild}" Background="{StaticResource AccentBrush}"
+                                    Foreground="#171820" FontWeight="SemiBold" Margin="0,14,0,0" />
+                            <TextBlock x:Name="BuildHistorySection" Text="선택 공명자의 빌드 기록" FontSize="14" FontWeight="SemiBold" Margin="0,22,0,8" />
+                            <ListBox ItemsSource="{Binding BuildHistory}" SelectedItem="{Binding SelectedBuild, Mode=TwoWay}"
+                                     Background="Transparent" BorderThickness="0" MaxHeight="180" Margin="0,0,0,10">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#20232D" CornerRadius="7" Padding="10" Margin="0,0,0,6">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding CapturedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" FontSize="11" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding Status}" Foreground="{StaticResource AccentBrush}" FontSize="10" Margin="0,3,0,0" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding Level}" FontSize="10" Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="선택한 빌드의 스탯" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,6" />
+                            <ItemsControl ItemsSource="{Binding SelectedBuildStats}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,3">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding StatKey}" FontSize="11" />
+                                            <TextBlock Grid.Column="1" Text="{Binding NumericValue}" FontSize="11" Foreground="{StaticResource AccentBrush}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding RawValue}" FontSize="10" Foreground="{StaticResource MutedTextBrush}" Margin="8,0,0,0" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Separator Margin="0,20,0,16" Background="#383C49" />
+                            <TextBlock x:Name="EchoSection" Text="에코 5슬롯 관리" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock Text="선택한 Draft 빌드의 슬롯별 에코와 옵션을 기록합니다." FontSize="10"
+                                       Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,12" TextWrapping="Wrap" />
+                            <TextBlock Text="슬롯 선택" FontSize="11" Margin="0,0,0,6" />
+                            <ComboBox ItemsSource="{Binding EchoSlotOptions}" SelectedItem="{Binding SelectedEchoSlotIndex, Mode=TwoWay}"
+                                      Background="#20232D" Foreground="{StaticResource TextBrush}" Padding="8">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding StringFormat={}{0}번 슬롯}" />
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Text="에코 이름" FontSize="11" Margin="0,12,0,6" />
+                            <TextBox Text="{Binding EchoName, UpdateSourceTrigger=PropertyChanged}" Background="#20232D"
+                                     Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="8" />
+                            <UniformGrid Columns="3" Margin="0,10,0,0">
+                                <StackPanel Margin="0,0,5,0">
+                                    <TextBlock Text="코스트 (0~4)" FontSize="10" Margin="0,0,0,5" />
+                                    <TextBox Text="{Binding EchoCost, UpdateSourceTrigger=PropertyChanged}" Background="#20232D"
+                                             Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="7" />
+                                </StackPanel>
+                                <StackPanel Margin="3,0">
+                                    <TextBlock Text="레벨" FontSize="10" Margin="0,0,0,5" />
+                                    <TextBox Text="{Binding EchoLevel, UpdateSourceTrigger=PropertyChanged}" Background="#20232D"
+                                             Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="7" />
+                                </StackPanel>
+                                <StackPanel Margin="5,0,0,0">
+                                    <TextBlock Text="세트 키" FontSize="10" Margin="0,0,0,5" />
+                                    <TextBox Text="{Binding EchoSetKey, UpdateSourceTrigger=PropertyChanged}" Background="#20232D"
+                                             Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="7" />
+                                </StackPanel>
+                            </UniformGrid>
+                            <TextBlock Text="주옵션" FontSize="11" Margin="0,14,0,6" />
+                            <UniformGrid Columns="2">
+                                <TextBox Text="{Binding EchoMainStatKey, UpdateSourceTrigger=PropertyChanged}" ToolTip="스탯 키"
+                                         Background="#20232D" Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="7" Margin="0,0,4,0" />
+                                <TextBox Text="{Binding EchoMainStatValue, UpdateSourceTrigger=PropertyChanged}" ToolTip="숫자 값"
+                                         Background="#20232D" Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="7" Margin="4,0,0,0" />
+                            </UniformGrid>
+                            <UniformGrid Columns="2" Margin="0,6,0,0">
+                                <TextBox Text="{Binding EchoMainStatRawValue, UpdateSourceTrigger=PropertyChanged}" ToolTip="원본 값"
+                                         Background="#20232D" Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="7" Margin="0,0,4,0" />
+                                <TextBox Text="{Binding EchoMainStatUnit, UpdateSourceTrigger=PropertyChanged}" ToolTip="단위"
+                                         Background="#20232D" Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="7" Margin="4,0,0,0" />
+                            </UniformGrid>
+                            <TextBlock Text="부옵션" FontSize="11" Margin="0,14,0,6" />
+                            <DataGrid ItemsSource="{Binding EchoSubStats}" AutoGenerateColumns="False" CanUserAddRows="False"
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal" Height="125"
+                                      Background="#20232D" Foreground="{StaticResource TextBrush}"
+                                      RowBackground="#20232D" AlternatingRowBackground="#252936" BorderBrush="#383C49">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="키" Binding="{Binding StatKey, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                    <DataGridTextColumn Header="숫자" Binding="{Binding NumericValue, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                    <DataGridTextColumn Header="원본" Binding="{Binding RawValue, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                    <DataGridTextColumn Header="단위" Binding="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Width="48" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Button Content="부옵션 행 추가" Click="AddEchoSubStat_Click" IsEnabled="{Binding CanEditSelectedBuild}"
+                                    Background="{StaticResource PanelLightBrush}" Margin="0,7,0,0" />
+                            <Button Content="선택 슬롯 에코 저장" Click="SaveEchoSlot_Click" IsEnabled="{Binding CanEditSelectedBuild}"
+                                    Background="{StaticResource AccentBrush}" Foreground="#171820" FontWeight="SemiBold" Margin="0,10,0,0" />
+                            <Button Content="선택 슬롯 에코 제거" Click="RemoveEchoSlot_Click" IsEnabled="{Binding CanEditSelectedBuild}"
+                                    Background="#3A2930" Foreground="#F0B7C0" Margin="0,7,0,0" />
+                            <TextBlock Text="저장된 슬롯" FontSize="11" FontWeight="SemiBold" Margin="0,14,0,6" />
+                            <ItemsControl ItemsSource="{Binding SelectedBuildEchoes}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#20232D" CornerRadius="6" Padding="8" Margin="0,0,0,5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding SlotIndex, StringFormat={}{0}번}" Foreground="{StaticResource AccentBrush}" FontSize="10" />
+                                                <TextBlock Grid.Column="1" Text="{Binding NameRaw}" Margin="10,0,0,0" FontSize="11" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Cost}" Foreground="{StaticResource MutedTextBrush}" FontSize="10" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Content="선택한 임시 빌드 확정 및 현재 빌드로 지정" Click="ConfirmBuild_Click"
+                                    IsEnabled="{Binding CanConfirmSelectedBuild}"
+                                    Background="{StaticResource PanelLightBrush}" Foreground="{StaticResource TextBrush}" Margin="0,10,0,0" />
                         </StackPanel>
                     </ScrollViewer>
                 </Border>

@@ -1,7 +1,7 @@
 using System.IO;
 using Microsoft.Data.Sqlite;
 
-namespace TheEndOfWandering.Wpf.Data;
+namespace TheEndOfWandering.Infrastructure.Data;
 
 public sealed class DatabaseInitializer
 {
@@ -9,19 +9,19 @@ public sealed class DatabaseInitializer
 
     public string DatabasePath { get; }
 
-    public DatabaseInitializer()
+    public DatabaseInitializer(string? databasePath = null)
     {
-        var folder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "TheEndOfWandering");
-
+        DatabasePath = string.IsNullOrWhiteSpace(databasePath)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TheEndOfWandering", "wandering.db")
+            : Path.GetFullPath(databasePath);
+        var folder = Path.GetDirectoryName(DatabasePath)!;
         Directory.CreateDirectory(folder);
-        DatabasePath = Path.Combine(folder, "wandering.db");
         _connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = DatabasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared
+            Cache = SqliteCacheMode.Shared,
+            ForeignKeys = true
         }.ToString();
     }
 
@@ -45,7 +45,7 @@ public sealed class DatabaseInitializer
 
         var version = await GetVersionAsync(connection, cancellationToken);
 
-        if (version > 2)
+        if (version > 4)
             throw new InvalidOperationException($"지원하지 않는 데이터베이스 버전입니다. 현재 버전: {version}");
 
         if (version == 0)
@@ -55,7 +55,19 @@ public sealed class DatabaseInitializer
         }
 
         if (version == 1)
+        {
             await ApplyBuildDataMigrationAsync(connection, cancellationToken);
+            version = 2;
+        }
+
+        if (version == 2)
+        {
+            await ApplyEchoIntegrityMigrationAsync(connection, cancellationToken);
+            version = 3;
+        }
+
+        if (version == 3)
+            await ApplyEchoDeleteCascadeMigrationAsync(connection, cancellationToken);
 
         await using var check = connection.CreateCommand();
         check.CommandText = "PRAGMA foreign_key_check;";
@@ -277,4 +289,121 @@ public sealed class DatabaseInitializer
         await command.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
+    private static async Task ApplyEchoIntegrityMigrationAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            CREATE TRIGGER TR_Echoes_DraftOnlyInsert
+            BEFORE INSERT ON Echoes
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds
+                    WHERE Id = NEW.BuildId AND Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echoes can only be added to editable builds') END;
+            END;
+
+            CREATE TRIGGER TR_Echoes_DraftOnlyUpdate
+            BEFORE UPDATE ON Echoes
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds
+                    WHERE Id = OLD.BuildId AND Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echoes in confirmed builds are immutable') END;
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds
+                    WHERE Id = NEW.BuildId AND Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echoes can only be moved to editable builds') END;
+            END;
+
+            CREATE TRIGGER TR_Echoes_DraftOnlyDelete
+            BEFORE DELETE ON Echoes
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds
+                    WHERE Id = OLD.BuildId AND Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echoes in confirmed builds are immutable') END;
+            END;
+
+            CREATE TRIGGER TR_EchoStats_DraftOnlyInsert
+            BEFORE INSERT ON EchoStats
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM Echoes e
+                    INNER JOIN ResonatorBuilds b ON b.Id = e.BuildId
+                    WHERE e.Id = NEW.EchoId AND b.Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echo stats can only be added to editable builds') END;
+            END;
+
+            CREATE TRIGGER TR_EchoStats_DraftOnlyUpdate
+            BEFORE UPDATE ON EchoStats
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM Echoes e
+                    INNER JOIN ResonatorBuilds b ON b.Id = e.BuildId
+                    WHERE e.Id = OLD.EchoId AND b.Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echo stats in confirmed builds are immutable') END;
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM Echoes e
+                    INNER JOIN ResonatorBuilds b ON b.Id = e.BuildId
+                    WHERE e.Id = NEW.EchoId AND b.Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echo stats can only be moved to editable builds') END;
+            END;
+
+            CREATE TRIGGER TR_EchoStats_DraftOnlyDelete
+            BEFORE DELETE ON EchoStats
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM Echoes e
+                    INNER JOIN ResonatorBuilds b ON b.Id = e.BuildId
+                    WHERE e.Id = OLD.EchoId AND b.Status IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echo stats in confirmed builds are immutable') END;
+            END;
+
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
+            VALUES (3, 'Protect echo snapshots for confirmed builds', $appliedAt);
+
+            PRAGMA user_version = 3;
+            """;
+        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task ApplyEchoDeleteCascadeMigrationAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            DROP TRIGGER IF EXISTS TR_EchoStats_DraftOnlyDelete;
+
+            CREATE TRIGGER TR_EchoStats_DraftOnlyDelete
+            BEFORE DELETE ON EchoStats
+            BEGIN
+                SELECT CASE WHEN EXISTS (
+                    SELECT 1
+                    FROM EchoStats es
+                    INNER JOIN Echoes e ON e.Id = es.EchoId
+                    INNER JOIN ResonatorBuilds b ON b.Id = e.BuildId
+                    WHERE es.Id = OLD.Id
+                      AND b.Status NOT IN ('Draft', 'NeedsReview')
+                ) THEN RAISE(ABORT, 'Echo stats in confirmed builds are immutable') END;
+            END;
+
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
+            VALUES (4, 'Allow cascade cleanup for editable echo slots', $appliedAt);
+
+            PRAGMA user_version = 4;
+            """;
+        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
 }
