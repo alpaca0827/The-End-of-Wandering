@@ -20,6 +20,8 @@ on:
       - "src/TheEndOfWandering.Application/**"
       - "src/TheEndOfWandering.Infrastructure/**"
       - "tests/TheEndOfWandering.Wpf.IntegrationTests/**"
+      - "src/WuwaScanner/**"
+      - "tests/WuwaScanner.SelfTest/**"
       - ".github/workflows/wpf-build.yml"
   workflow_dispatch:
 
