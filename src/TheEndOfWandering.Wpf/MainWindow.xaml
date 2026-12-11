@@ -26,19 +26,19 @@
                                Foreground="{StaticResource MutedTextBrush}" Margin="4,0,0,12" />
                     <Button Content="⌂   대시보드" HorizontalContentAlignment="Left"
                             Background="{StaticResource PanelLightBrush}" Margin="0,0,0,7" />
-                    <Button Content="✦   공명자" HorizontalContentAlignment="Left"
+                    <Button Content="✦   공명자" Click="ResonatorNavigation_Click" HorizontalContentAlignment="Left"
                             Background="Transparent" Margin="0,0,0,7" />
-                    <Button Content="◈   에코 보관함" HorizontalContentAlignment="Left"
+                    <Button Content="◈   에코 관리" Click="EchoNavigation_Click" HorizontalContentAlignment="Left"
                             Background="Transparent" Margin="0,0,0,7" />
-                    <Button Content="▤   빌드 기록" HorizontalContentAlignment="Left"
+                    <Button Content="▤   빌드 기록" Click="BuildHistoryNavigation_Click" HorizontalContentAlignment="Left"
                             Background="Transparent" Margin="0,0,0,7" />
-                    <Button Content="◎   스캔 센터" HorizontalContentAlignment="Left"
+                    <Button Content="◎   스캔 센터 · 준비 중" IsEnabled="False" HorizontalContentAlignment="Left"
                             Background="Transparent" Margin="0,0,0,7" />
                     <TextBlock Text="TOOLS" FontSize="10" FontWeight="Bold"
                                Foreground="{StaticResource MutedTextBrush}" Margin="4,28,0,12" />
-                    <Button Content="◇   파티 프리셋" HorizontalContentAlignment="Left"
+                    <Button Content="◇   파티 프리셋 · 준비 중" IsEnabled="False" HorizontalContentAlignment="Left"
                             Background="Transparent" Margin="0,0,0,7" />
-                    <Button Content="⚙   설정" HorizontalContentAlignment="Left"
+                    <Button Content="⚙   설정 · 준비 중" IsEnabled="False" HorizontalContentAlignment="Left"
                             Background="Transparent" Margin="0,0,0,7" />
                 </StackPanel>
                 <Border DockPanel.Dock="Bottom" BorderBrush="#30333E" BorderThickness="0,1,0,0"
@@ -161,9 +161,9 @@
 
                 <Border Grid.Column="1" Background="{StaticResource PanelBrush}" CornerRadius="12"
                         Padding="22" Margin="12,0,0,0">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer x:Name="EditorScrollViewer" VerticalScrollBarVisibility="Auto">
                         <StackPanel>
-                            <TextBlock Text="공명자 관리" FontSize="17" FontWeight="SemiBold" />
+                            <TextBlock x:Name="ResonatorSection" Text="공명자 관리" FontSize="17" FontWeight="SemiBold" />
                             <TextBlock Text="새 항목을 등록하거나 목록에서 선택한 항목을 수정할 수 있습니다."
                                        FontSize="11" Foreground="{StaticResource MutedTextBrush}"
                                        Margin="0,6,0,18" TextWrapping="Wrap" />
@@ -238,7 +238,7 @@
                             <Button Content="임시 빌드 저장" Click="CreateBuild_Click"
                                     IsEnabled="{Binding CanCreateBuild}" Background="{StaticResource AccentBrush}"
                                     Foreground="#171820" FontWeight="SemiBold" Margin="0,14,0,0" />
-                            <TextBlock Text="선택 공명자의 빌드 기록" FontSize="14" FontWeight="SemiBold" Margin="0,22,0,8" />
+                            <TextBlock x:Name="BuildHistorySection" Text="선택 공명자의 빌드 기록" FontSize="14" FontWeight="SemiBold" Margin="0,22,0,8" />
                             <ListBox ItemsSource="{Binding BuildHistory}" SelectedItem="{Binding SelectedBuild, Mode=TwoWay}"
                                      Background="Transparent" BorderThickness="0" MaxHeight="180" Margin="0,0,0,10">
                                 <ListBox.ItemTemplate>
@@ -270,7 +270,7 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                             <Separator Margin="0,20,0,16" Background="#383C49" />
-                            <TextBlock Text="에코 5슬롯 관리" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock x:Name="EchoSection" Text="에코 5슬롯 관리" FontSize="15" FontWeight="SemiBold" />
                             <TextBlock Text="선택한 Draft 빌드의 슬롯별 에코와 옵션을 기록합니다." FontSize="10"
                                        Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,12" TextWrapping="Wrap" />
                             <TextBlock Text="슬롯 선택" FontSize="11" Margin="0,0,0,6" />
