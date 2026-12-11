@@ -16,6 +16,21 @@ public partial class MainWindow : Window
         Loaded += async (_, _) => await _viewModel.LoadAsync();
     }
 
+    private void ResonatorNavigation_Click(object sender, RoutedEventArgs e)
+    {
+        ResonatorSection.BringIntoView();
+    }
+
+    private void BuildHistoryNavigation_Click(object sender, RoutedEventArgs e)
+    {
+        BuildHistorySection.BringIntoView();
+    }
+
+    private void EchoNavigation_Click(object sender, RoutedEventArgs e)
+    {
+        EchoSection.BringIntoView();
+    }
+
     private async void AddResonator_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.AddResonatorAsync();
