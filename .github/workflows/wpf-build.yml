@@ -1,4 +1,4 @@
-name: WPF Build
+name: WPF and WinForms Build
 
 on:
   push:
@@ -10,6 +10,8 @@ on:
       - "src/TheEndOfWandering.Application/**"
       - "src/TheEndOfWandering.Infrastructure/**"
       - "tests/TheEndOfWandering.Wpf.IntegrationTests/**"
+      - "src/WuwaScanner/**"
+      - "tests/WuwaScanner.SelfTest/**"
       - ".github/workflows/wpf-build.yml"
   pull_request:
     paths:
@@ -28,10 +30,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup .NET 10
+      - name: Setup .NET 8 and 10
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: |
+            8.0.x
+            10.0.x
 
       - name: Restore WPF project
         run: dotnet restore src/TheEndOfWandering.Wpf/TheEndOfWandering.Wpf.csproj
@@ -41,3 +45,18 @@ jobs:
 
       - name: Run SQLite integration tests
         run: dotnet run --project tests/TheEndOfWandering.Wpf.IntegrationTests/TheEndOfWandering.Wpf.IntegrationTests.csproj --configuration Release
+
+      - name: Restore WinForms project
+        run: dotnet restore src/WuwaScanner/WuwaScanner.csproj
+
+      - name: Build WinForms project
+        run: dotnet build src/WuwaScanner/WuwaScanner.csproj --configuration Release --no-restore
+
+      - name: Restore WinForms self-tests
+        run: dotnet restore tests/WuwaScanner.SelfTest/WuwaScanner.SelfTest.csproj
+
+      - name: Build WinForms self-tests
+        run: dotnet build tests/WuwaScanner.SelfTest/WuwaScanner.SelfTest.csproj --configuration Release --no-restore
+
+      - name: Run WinForms self-tests
+        run: dotnet run --project tests/WuwaScanner.SelfTest/WuwaScanner.SelfTest.csproj --configuration Release --no-build
