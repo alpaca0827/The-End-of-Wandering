@@ -41,7 +41,10 @@ public sealed class LegacyDatabaseImporter : ILegacyDatabaseImporter
         }
 
         await ValidateSourceAsync(source, cancellationToken);
+        var sourceResonators = await CountSourceResonatorsAsync(source, cancellationToken);
         var records = await ReadSourceAsync(source, cancellationToken);
+        var eligibleResonators = records.Count;
+        var ignoredResonators = sourceResonators - eligibleResonators;
 
         await using var target = _targetDatabase.CreateConnection();
         await target.OpenAsync(cancellationToken);
@@ -73,7 +76,17 @@ public sealed class LegacyDatabaseImporter : ILegacyDatabaseImporter
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return new LegacyImportSummary(importedResonators, skippedResonators, importedBuilds, importedStats);
+        return new LegacyImportSummary(sourceResonators, eligibleResonators, ignoredResonators,
+            importedResonators, skippedResonators, importedBuilds, importedStats);
+    }
+
+    private static async Task<int> CountSourceResonatorsAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM resonators;";
+        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 
     private static async Task ValidateSourceAsync(SqliteConnection connection, CancellationToken cancellationToken)
