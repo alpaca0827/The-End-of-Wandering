@@ -12,7 +12,7 @@ namespace TheEndOfWandering.Infrastructure.Ocr;
 public sealed partial class LabelValueScanFieldParser : IScanFieldParser
 {
     // 라벨 뒤에 오는 숫자 토큰(공백 포함 숫자, 구분 기호, 부호, 퍼센트)을 분리한다.
-    [GeneratedRegex(@"^(?<label>.*?[^\d\s.,+\-%％])\s*(?<value>[+\-]?\d[\d\s.,]*\s*[%％]?)$")]
+    [GeneratedRegex(@"^(?<label>.*?[^\d\s.,+\-%％/])\s*(?<value>[+\-]?\d[\d\s.,]*\s*[%％]?)$")]
     private static partial Regex LabelValuePattern();
 
     [GeneratedRegex(@"^[+\-]?\d[\d\s.,]*\s*[%％]?$")]

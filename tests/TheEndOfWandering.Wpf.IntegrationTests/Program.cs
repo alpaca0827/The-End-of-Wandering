@@ -749,6 +749,45 @@ static void RunDomainRuleTests()
     Assert(labelParser.Parse(ScanScreenType.Unknown, new[] { new OcrTextBlock { Text = "공격력 100" } }).Count == 0,
         "미확인 화면에서는 후보를 만들면 안 됩니다.");
 
+    // 샘플: 속성 상세정보 화면 (영상 자막 줄 포함)
+    var detailFields = labelParser.Parse(ScanScreenType.ResonatorDetails, new[]
+    {
+        new OcrTextBlock { Text = "속성 상세정보" },
+        new OcrTextBlock { Text = "Lv. 80/80" },
+        new OcrTextBlock { Text = "HP 17218" },
+        new OcrTextBlock { Text = "공격력 1683" },
+        new OcrTextBlock { Text = "방어력 1379" },
+        new OcrTextBlock { Text = "공명 효율 100.0%" },
+        new OcrTextBlock { Text = "크리티컬 65.8%" },
+        new OcrTextBlock { Text = "크리티컬 피해 242.6%" },
+        new OcrTextBlock { Text = "어떤 에코 세트가 필요한지" }
+    });
+    var detailKeys = detailFields.Select(f => OcrStatLabelRules.TryMapStatKey(f.FieldKey, f.Unit)).ToArray();
+    Assert(detailKeys.SequenceEqual(new[] { "HP", "ATK", "DEF", "ENERGY_REGEN", "CRIT_RATE", "CRIT_DMG" }),
+        "속성 상세정보 샘플의 6개 스탯을 매핑하고 자막/레벨 줄은 무시해야 합니다.");
+    Assert(detailFields[5].ParsedValue == 242.6, "크리티컬 피해 값 파싱 실패");
+
+    // 샘플: 에코 상세 (주옵션/부옵션)
+    var echoFields = labelParser.Parse(ScanScreenType.EchoDetails, new[]
+    {
+        new OcrTextBlock { Text = "COST 4" },
+        new OcrTextBlock { Text = "+25" },
+        new OcrTextBlock { Text = "크리티컬 피해 44.0%" },
+        new OcrTextBlock { Text = "공격력 150" },
+        new OcrTextBlock { Text = "방어력 60" },
+        new OcrTextBlock { Text = "크리티컬 9.3%" },
+        new OcrTextBlock { Text = "HP 10.1%" },
+        new OcrTextBlock { Text = "방어력 12.8%" },
+        new OcrTextBlock { Text = "강공격 피해 보너스 8.6%" }
+    });
+    var echoKeys = echoFields.Select(f => OcrStatLabelRules.TryMapStatKey(f.FieldKey, f.Unit)).ToArray();
+    Assert(echoKeys.SequenceEqual(new string?[] { null, "CRIT_DMG", "ATK", "DEF", "CRIT_RATE", "HP_PCT", "DEF_PCT", "HEAVY_ATK_DMG_BONUS" }),
+        "에코 샘플에서 고정값/백분율 키를 구분하고 COST는 스탯으로 매핑하지 않아야 합니다.");
+    Assert(OcrStatLabelRules.TryMapStatKey("용융 피해 보너스", "%") == "FUSION_DMG_BONUS" &&
+        OcrStatLabelRules.TryMapStatKey("크리티컬", "") is null &&
+        OcrStatLabelRules.TryMapStatKey("크리티컬 피해 증가", "%") is null,
+        "백분율 누락 및 부분 일치 라벨은 매핑하지 않아야 합니다.");
+
     Assert(BuildRules.ValidateDraft(1, 90, 6, 2, "Manual",
         new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 100 } }).Count == 1,
         "BuildRules 정상 입력 검증 실패");
