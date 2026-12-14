@@ -25,11 +25,36 @@ try
         await connection.OpenAsync();
         await using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 4, "스키마 버전은 4이어야 합니다.");
+        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 5, "스키마 버전은 5이어야 합니다.");
         await using var foreignKeys = connection.CreateCommand();
         foreignKeys.CommandText = "PRAGMA foreign_keys;";
         Assert(Convert.ToInt32(await foreignKeys.ExecuteScalarAsync()) == 1, "외래 키가 활성화되어야 합니다.");
     }
+
+
+    var legacyPath = Path.Combine(root, "legacy-winforms.db");
+    await CreateLegacyDatabaseAsync(legacyPath);
+    var legacyBytesBefore = await File.ReadAllBytesAsync(legacyPath);
+    var legacyImporter = new LegacyDatabaseImportUseCases(new LegacyDatabaseImporter(database));
+    var importResult = await legacyImporter.ImportAsync(legacyPath);
+    Assert(importResult.ImportedResonators == 1 && importResult.ImportedBuilds == 1 && importResult.ImportedStats == 2,
+        "기존 WinForms 공명자와 스탯을 WPF로 가져와야 합니다.");
+    var repeatedImport = await legacyImporter.ImportAsync(legacyPath);
+    Assert(repeatedImport.ImportedResonators == 0 && repeatedImport.SkippedResonators == 1,
+        "같은 원본 데이터베이스를 다시 가져오면 중복 생성하지 않아야 합니다.");
+    Assert((await File.ReadAllBytesAsync(legacyPath)).SequenceEqual(legacyBytesBefore),
+        "가져오기 과정에서 기존 WinForms 데이터베이스 파일을 변경하면 안 됩니다.");
+
+    var importedResonator = (await new ResonatorUseCases(new ResonatorRepository(database)).GetAllAsync())
+        .Single(x => x.Name == "Legacy Test Resonator");
+    var importedHistory = await new BuildRepository(database).GetHistoryAsync(importedResonator.Id);
+    Assert(importedHistory.Count == 1 && importedHistory[0].CollectionMethod == "Imported" &&
+        importedHistory[0].Status == "NeedsReview" && importedHistory[0].Level == 90,
+        "가져온 데이터는 Imported 및 NeedsReview 상태의 빌드로 저장되어야 합니다.");
+    var importedStats = await new BuildRepository(database).GetStatsAsync(importedHistory[0].Id);
+    Assert(importedStats.Count == 2 && importedStats.Any(x => x.StatKey == "ATK" && x.NumericValue == 1500) &&
+        importedStats.Any(x => x.StatKey == "CRIT_RATE" && x.NumericValue == 65.5),
+        "기존 WinForms 스탯 값이 보존되어야 합니다.");
 
     var resonators = new ResonatorRepository(database);
     var resonatorUseCases = new ResonatorUseCases(resonators);
@@ -236,6 +261,55 @@ finally
     try { Directory.Delete(root, recursive: true); } catch { }
 }
 
+
+
+static async Task CreateLegacyDatabaseAsync(string path)
+{
+    var builder = new SqliteConnectionStringBuilder { DataSource = path };
+    await using var connection = new SqliteConnection(builder.ToString());
+    await connection.OpenAsync();
+    await using var command = connection.CreateCommand();
+    command.CommandText = """
+        CREATE TABLE resonators (
+            id INTEGER PRIMARY KEY,
+            key TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            element TEXT,
+            weapon_type TEXT,
+            level INTEGER,
+            ascension INTEGER,
+            resonance_chain INTEGER,
+            portrait_path TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            last_scanned_at TEXT,
+            source TEXT NOT NULL DEFAULT 'ocr'
+        );
+        CREATE TABLE stats (
+            resonator_id INTEGER NOT NULL REFERENCES resonators(id) ON DELETE CASCADE,
+            key TEXT NOT NULL,
+            label TEXT NOT NULL,
+            numeric_value REAL,
+            raw_value TEXT,
+            unit TEXT NOT NULL DEFAULT '',
+            confidence REAL NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT 'ocr',
+            PRIMARY KEY (resonator_id, key)
+        );
+        INSERT INTO resonators
+            (id, key, name, element, weapon_type, level, ascension, resonance_chain,
+             created_at, updated_at, last_scanned_at, source)
+        VALUES
+            (7, 'legacy-test-resonator', 'Legacy Test Resonator', 'Aero', 'Sword', 90, 6, 2,
+             '2026-12-01T00:00:00.0000000Z', '2026-12-02T00:00:00.0000000Z',
+             '2026-12-02T00:00:00.0000000Z', 'ocr');
+        INSERT INTO stats (resonator_id, key, label, numeric_value, raw_value, unit)
+        VALUES
+            (7, 'ATK', '공격력', 1500, '1500', ''),
+            (7, 'CRIT_RATE', '치명타 확률', 65.5, '65.5', '%');
+        """;
+    await command.ExecuteNonQueryAsync();
+}
 
 static void RunDomainRuleTests()
 {
