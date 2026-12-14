@@ -6,6 +6,7 @@ using System.Text.Json;
 using TheEndOfWandering.Domain.Models;
 using TheEndOfWandering.Domain.Rules;
 using TheEndOfWandering.Wpf.ViewModels;
+using TheEndOfWandering.Infrastructure.Data;
 
 namespace TheEndOfWandering.Wpf;
 
