@@ -4,6 +4,36 @@
 게임 화면을 캡처해 OCR로 능력치를 읽고, 로컬 SQLite 데이터베이스에 저장합니다.
 게임 파일이나 메모리를 수정하지 않으며, 네트워크를 사용하지 않습니다.
 
+## 현재 개발 버전: WPF 전환
+
+현재 개발은 기존 WinForms 앱을 보존하면서 별도 WPF 앱으로 기능을 이전하는 방식으로 진행 중입니다. 실제 사용 및 화면 검증 전까지 WinForms 프로젝트와 원본 데이터는 삭제하지 않습니다.
+
+- WPF 프로젝트: `src/TheEndOfWandering.Wpf`
+- 대상 프레임워크: .NET 10 / Windows x64
+- 저장소: SQLite
+- 기본 DB 경로: `%LOCALAPPDATA%\\TheEndOfWandering\\wandering.db`
+- 전체 DB 백업 및 복원 UI가 포함되어 있습니다. 복원 전 현재 DB의 안전 백업을 만들며, 복원 완료 후 앱을 다시 실행해야 합니다.
+
+WPF 빌드 및 실행:
+
+```powershell
+dotnet restore .\\src\\TheEndOfWandering.Wpf\\TheEndOfWandering.Wpf.csproj
+dotnet build .\\src\\TheEndOfWandering.Wpf\\TheEndOfWandering.Wpf.csproj -c Release
+dotnet run --project .\\src\\TheEndOfWandering.Wpf\\TheEndOfWandering.Wpf.csproj
+```
+
+운영 DB와 분리된 테스트 DB로 실행하려면:
+
+```powershell
+dotnet run --project .\\src\\TheEndOfWandering.Wpf\\TheEndOfWandering.Wpf.csproj -- --database "$env:TEMP\\TheEndOfWandering-Test\\wandering.db"
+```
+
+`--database` 인자를 생략하면 기본 경로를 사용합니다. 복원 UI를 테스트할 때는 반드시 임시 DB 경로를 지정하고 테스트용 백업 파일을 사용하세요.
+
+WPF 수동 검증 항목은 [Windows 수동 검증 체크리스트](docs/WINDOWS_MANUAL_TEST_CHECKLIST.md), 구현 현황은 [MVP 구현 상태](docs/MVP_IMPLEMENTATION_STATUS.md)를 참고하세요.
+
+기존 WinForms 앱은 `src/WuwaScanner`에 유지되어 있습니다. 아래의 기존 사용 설명과 .NET 8 안내는 WinForms 버전에 대한 내용입니다.
+
 ## 주요 기능
 
 - **공명자 도감** — 스캔한 공명자를 카드로 확인하고, 카드를 열어 능력치를 직접 수정
