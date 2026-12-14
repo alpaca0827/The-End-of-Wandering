@@ -297,7 +297,6 @@ try
         "Application 유스케이스를 통해 생성한 빌드가 이력에 표시되어야 합니다.");
     Assert((await buildUseCases.GetStatsAsync(useCaseBuildId)).Single().StatKey == "DEF",
         "Application 유스케이스를 통해 빌드 스탯을 조회할 수 있어야 합니다.");
-    var echoUseCases = new EchoUseCases(echoes);
     await echoUseCases.SaveSlotAsync(useCaseBuildId, 2, "Use Case Echo", 3, "Moonlit Clouds", 20,
         new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" });
     Assert((await echoUseCases.GetSlotsAsync(useCaseBuildId)).Single().NameRaw == "Use Case Echo",
