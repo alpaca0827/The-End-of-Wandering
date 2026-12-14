@@ -224,6 +224,44 @@ try
     }), "일괄 복원에 잘못된 에코가 있으면 전체 입력을 거부해야 합니다.");
     Assert((await echoLibrary.GetAllAsync()).Count == beforeInvalidBatch,
         "일괄 복원 검증 실패 시 보관함 데이터가 일부만 추가되면 안 됩니다.");
+
+    var beforeFailedTransaction = (await echoLibrary.GetAllAsync()).Count;
+    await using (var triggerConnection = database.CreateConnection())
+    {
+        await triggerConnection.OpenAsync();
+        await using var createTrigger = triggerConnection.CreateCommand();
+        createTrigger.CommandText = """
+            CREATE TRIGGER FailEchoLibraryStatInsert
+            BEFORE INSERT ON EchoLibraryStats
+            WHEN NEW.StatKey = 'CRIT_DMG'
+            BEGIN
+                SELECT RAISE(ABORT, 'Simulated echo library restore failure');
+            END;
+            """;
+        await createTrigger.ExecuteNonQueryAsync();
+    }
+    await ExpectThrows<SqliteException>(() => echoLibrary.AddManyAsync(new[]
+    {
+        new EchoLibraryRecord
+        {
+            NameRaw = "Rollback Echo A",
+            MainStat = new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" }
+        },
+        new EchoLibraryRecord
+        {
+            NameRaw = "Rollback Echo B",
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" }
+        }
+    }), "복원 도중 DB 오류가 발생하면 예외가 전달되어야 합니다.");
+    await using (var triggerConnection = database.CreateConnection())
+    {
+        await triggerConnection.OpenAsync();
+        await using var dropTrigger = triggerConnection.CreateCommand();
+        dropTrigger.CommandText = "DROP TRIGGER FailEchoLibraryStatInsert;";
+        await dropTrigger.ExecuteNonQueryAsync();
+    }
+    Assert((await echoLibrary.GetAllAsync()).Count == beforeFailedTransaction,
+        "복원 도중 DB 오류가 발생하면 먼저 삽입된 에코까지 모두 롤백되어야 합니다.");
     var archivedEchoId = await echoLibrary.AddAsync("Library Echo", 4, "Sierra Gale", 25,
         new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
         new[] { new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 10, Unit = "%" } });
