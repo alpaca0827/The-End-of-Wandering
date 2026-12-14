@@ -77,8 +77,8 @@ public partial class MainWindow : Window
             return;
 
         var confirmation = MessageBox.Show(
-            "선택한 백업으로 현재 데이터베이스 전체를 교체합니다.\\n" +
-            "복원 전에 현재 데이터베이스의 안전 백업을 자동으로 생성합니다.\\n" +
+            "선택한 백업으로 현재 데이터베이스 전체를 교체합니다.\n" +
+            "복원 전에 현재 데이터베이스의 안전 백업을 자동으로 생성합니다.\n" +
             "복원이 완료되면 앱이 종료되며, 다시 실행해야 합니다. 계속할까요?",
             "전체 데이터베이스 복원",
             MessageBoxButton.YesNo,
@@ -91,7 +91,7 @@ public partial class MainWindow : Window
         {
             await _databaseRestoreService.RestoreAsync(dialog.FileName);
             MessageBox.Show(
-                "데이터베이스 복원이 완료되었습니다.\\n앱을 다시 실행하면 복원된 데이터가 적용됩니다.",
+                "데이터베이스 복원이 완료되었습니다.\n앱을 다시 실행하면 복원된 데이터가 적용됩니다.",
                 "복원 완료",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
@@ -100,7 +100,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(
-                $"데이터베이스 복원에 실패했습니다. 기존 데이터는 복구 절차를 거쳐 보존됩니다.\\n{ex.Message}",
+                $"데이터베이스 복원에 실패했습니다. 기존 데이터는 복구 절차를 거쳐 보존됩니다.\n{ex.Message}",
                 "복원 오류",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
