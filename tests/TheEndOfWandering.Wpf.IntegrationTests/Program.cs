@@ -467,6 +467,16 @@ static void RunDomainRuleTests()
     ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 3, 20,
         new EchoStatInput { StatKey = "ATK", NumericValue = 1 },
         new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = double.PositiveInfinity } }), "무한대 부옵션 검증 실패");
+    var metadataComparison = BuildMetadataComparisonRules.Compare(
+        new BuildRecord { GameVersion = "3.1", Level = 90, Ascension = 6, ResonanceChain = 2 },
+        new BuildRecord { GameVersion = "3.0", Level = 90, Ascension = 5, ResonanceChain = 2 });
+    Assert(metadataComparison.Count == 4, "빌드 메타데이터 비교는 네 항목을 모두 포함해야 합니다.");
+    Assert(metadataComparison.Single(x => x.Field == "게임 버전").Result == "값 차이" &&
+        metadataComparison.Single(x => x.Field == "레벨").Result == "일치" &&
+        metadataComparison.Single(x => x.Field == "돌파").Result == "값 차이" &&
+        metadataComparison.Single(x => x.Field == "공명 체인").Result == "일치",
+        "빌드 메타데이터 비교 결과가 올바르지 않습니다.");
+
     var comparison = BuildStatComparisonRules.Compare(
         new[]
         {
