@@ -141,6 +141,7 @@ try
     await resonatorUseCases.AddManualAsync("Integration Resonator", "Aero", "Sword");
     var resonator = (await resonatorUseCases.GetAllAsync()).Single(x => x.Name == "Integration Resonator");
     Assert(resonator.Name == "Integration Resonator", "Application 유스케이스를 통해 공명자를 등록하고 조회할 수 있어야 합니다.");
+    await RunScanPersistenceTestsAsync(database, resonator.Id);
 
     await resonatorUseCases.AddManualAsync("  Lifecycle Resonator  ", "  Aero  ", "  Sword  ");
     var lifecycleResonator = (await resonatorUseCases.GetAllAsync())
@@ -721,6 +722,61 @@ static async Task RunScanUseCaseTestsAsync()
         "OCR 엔진을 사용할 수 없으면 사용자에게 원인을 전달해야 합니다.");
 
     Console.WriteLine("PASS: Scan capture and OCR application use cases.");
+}
+
+static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, long resonatorId)
+{
+    var repository = new ScanSessionRepository(database);
+    var useCases = new ScanReviewUseCases(repository);
+    var fields = new[]
+    {
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "공격력", RawValue = "1500", ParsedValue = 1500, Unit = "", Confidence = 0.92
+        }, "ATK"),
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "치명타 확률", RawValue = "오인식", ParsedValue = null, Unit = "%",
+            ValidationMessages = new[] { "숫자로 변환할 수 없습니다." }
+        }, "CRIT_RATE"),
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "방어력", RawValue = "900", ParsedValue = 900, Unit = "", Confidence = null
+        }, "DEF")
+    };
+    var result = new ScanResult(true, null, null, Array.Empty<OcrTextBlock>(), fields);
+    var sessionId = await useCases.SaveAsync(resonatorId, ScanScreenType.ResonatorDetails, result);
+    var history = await useCases.GetRecentAsync();
+    var session = history.Single(x => x.Id == sessionId);
+    Assert(session.Status == "Completed" && session.FieldCount == 3 && session.PendingCount == 3,
+        "스캔 세션과 모든 OCR 필드는 Pending 상태로 함께 저장되어야 합니다.");
+
+    var stored = await useCases.GetFieldsAsync(sessionId);
+    Assert(stored.Count == 3 && stored.Single(x => x.FieldKey == "공격력").ParsedValue == 1500 &&
+        stored.Single(x => x.FieldKey == "치명타 확률").ParsedValue is null,
+        "OCR 원문, 정규화 값 및 신뢰도 누락 상태가 데이터베이스에 보존되어야 합니다.");
+
+    await ExpectThrows<InvalidOperationException>(() => useCases.AcceptAsync(stored[1].Id),
+        "숫자 파싱에 실패한 필드는 바로 승인할 수 없어야 합니다.");
+    await useCases.AcceptAsync(stored[0].Id);
+    await useCases.CorrectAsync(stored[1].Id, "65.5%");
+    await useCases.RejectAsync(stored[2].Id);
+
+    var reviewed = await useCases.GetFieldsAsync(sessionId);
+    Assert(reviewed.Single(x => x.Id == stored[0].Id).ReviewStatus == "Accepted" &&
+        reviewed.Single(x => x.Id == stored[1].Id).ReviewStatus == "Corrected" &&
+        reviewed.Single(x => x.Id == stored[1].Id).ParsedValue == 65.5 &&
+        reviewed.Single(x => x.Id == stored[1].Id).RawValue == "65.5%" &&
+        reviewed.Single(x => x.Id == stored[2].Id).ReviewStatus == "Rejected",
+        "필드별 승인·수정·거부가 각각 저장되고 수정 값이 정규화되어야 합니다.");
+
+    await ExpectThrows<InvalidOperationException>(() => useCases.RejectAsync(stored[2].Id),
+        "이미 검토한 필드는 다시 검토 처리할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => useCases.CorrectAsync(stored[1].Id, "not-a-number"),
+        "수정 값이 숫자가 아니면 저장하면 안 됩니다.");
+    var refreshed = (await useCases.GetRecentAsync()).Single(x => x.Id == sessionId);
+    Assert(refreshed.PendingCount == 0, "모든 필드 검토가 끝나면 대기 필드 수가 0이어야 합니다.");
+    Console.WriteLine("PASS: Scan session persistence and field review.");
 }
 
 static void RunDomainRuleTests()
