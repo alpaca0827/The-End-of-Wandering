@@ -52,9 +52,19 @@ public partial class MainWindow : Window
             var result = await _legacyImportUseCases.ImportAsync(dialog.FileName);
             await _viewModel.LoadAsync();
             MessageBox.Show(
-                $"가져오기 완료\n공명자: {result.ImportedResonators}명\n" +
-                $"빌드 기록: {result.ImportedBuilds}개\n스탯: {result.ImportedStats}개\n" +
-                $"이미 가져온 항목: {result.SkippedResonators}명",
+                $"가져오기 결과\n\n" +
+                $"[공명자]\n원본: {result.SourceResonators}명\n" +
+                $"가져오기 대상: {result.EligibleResonators}명\n" +
+                $"이번에 가져옴: {result.ImportedResonators}명\n" +
+                $"이미 가져온 항목: {result.SkippedResonators}명\n" +
+                $"이름이 비어 제외됨: {result.IgnoredResonators}명\n\n" +
+                $"[스탯]\n원본: {result.SourceStats}개\n" +
+                $"유효한 스탯: {result.EligibleStats}개\n" +
+                $"이번에 가져옴: {result.ImportedStats}개\n" +
+                $"중복 이관 대상: {result.SkippedStats}개\n" +
+                $"유효하지 않아 제외됨: {result.IgnoredStats}개\n\n" +
+                $"생성된 빌드: {result.ImportedBuilds}개\n" +
+                "가져온 빌드는 검토 필요 상태로 저장되었습니다.",
                 "WinForms 데이터 가져오기",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
