@@ -134,6 +134,11 @@ public partial class MainWindow : Window
         await _viewModel.SaveCurrentEchoToLibraryAsync();
     }
 
+    private async void UpdateLibraryEcho_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.UpdateSelectedLibraryEchoAsync();
+    }
+
     private async void EquipLibraryEcho_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.EquipSelectedLibraryEchoAsync();
