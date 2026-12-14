@@ -16,6 +16,7 @@ public interface IBuildRepository
         IReadOnlyCollection<BuildStatInput>? stats = null,
         CancellationToken cancellationToken = default);
 
+    Task<long> CloneDraftAsync(long sourceBuildId, CancellationToken cancellationToken = default);
     Task ConfirmDraftAsync(long buildId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BuildRecord>> GetHistoryAsync(long resonatorId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BuildStatInput>> GetStatsAsync(long buildId, CancellationToken cancellationToken = default);
