@@ -55,10 +55,10 @@ public sealed class ScanSessionRepository : IScanSessionRepository
             fieldCommand.CommandText = """
                 INSERT INTO ScanFieldResults
                     (ScanSessionId, EntityType, EntityKey, FieldKey, RawValue, ParsedValue,
-                     Confidence, Source, ReviewStatus)
+                     Confidence, Source, ReviewStatus, Unit)
                 VALUES
                     ($sessionId, $entityType, $entityKey, $fieldKey, $rawValue, $parsedValue,
-                     $confidence, 'Ocr', 'Pending');
+                     $confidence, 'Ocr', 'Pending', $unit);
                 """;
             fieldCommand.Parameters.AddWithValue("$sessionId", sessionId);
             fieldCommand.Parameters.AddWithValue("$entityType", entityType);
@@ -69,6 +69,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
                 ? candidate.ParsedValue.Value.ToString("R", CultureInfo.InvariantCulture)
                 : DBNull.Value);
             fieldCommand.Parameters.AddWithValue("$confidence", (object?)candidate.Confidence ?? DBNull.Value);
+            fieldCommand.Parameters.AddWithValue("$unit", (object?)Normalize(candidate.Unit) ?? DBNull.Value);
             await fieldCommand.ExecuteNonQueryAsync(cancellationToken);
         }
 
@@ -125,7 +126,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
         await using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT Id, ScanSessionId, EntityType, EntityKey, FieldKey, RawValue,
-                   ParsedValue, Confidence, Source, ReviewStatus, ReviewedAt
+                   ParsedValue, Confidence, Source, ReviewStatus, ReviewedAt, Unit
             FROM ScanFieldResults
             WHERE ScanSessionId = $sessionId
             ORDER BY Id;
@@ -145,7 +146,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
                 reader.IsDBNull(5) ? "" : reader.GetString(5), parsed,
                 reader.IsDBNull(7) ? null : reader.GetDouble(7), reader.GetString(8),
                 reader.GetString(9), reader.IsDBNull(10) ? null :
-                    DateTimeOffset.Parse(reader.GetString(10), CultureInfo.InvariantCulture), null));
+                    DateTimeOffset.Parse(reader.GetString(10), CultureInfo.InvariantCulture), reader.IsDBNull(11) ? null : reader.GetString(11)));
         }
         return records;
     }
