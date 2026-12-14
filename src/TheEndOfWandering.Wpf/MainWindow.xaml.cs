@@ -2,6 +2,9 @@ using System.Windows;
 using System.IO;
 using Microsoft.Win32;
 using TheEndOfWandering.Application.UseCases;
+using System.Text.Json;
+using TheEndOfWandering.Domain.Models;
+using TheEndOfWandering.Domain.Rules;
 using TheEndOfWandering.Wpf.ViewModels;
 
 namespace TheEndOfWandering.Wpf;
@@ -77,6 +80,120 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
+    }
+
+    private async void ExportEchoLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "에코 보관함 백업 저장",
+            Filter = "JSON 파일 (*.json)|*.json",
+            DefaultExt = ".json",
+            AddExtension = true,
+            FileName = $"echo-library-{DateTime.Now:yyyyMMdd-HHmmss}.json"
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var echoes = await _viewModel.GetEchoLibraryForBackupAsync();
+            var backup = new EchoLibraryBackup
+            {
+                Version = 1,
+                ExportedAt = DateTimeOffset.Now,
+                Echoes = echoes.Select(echo => new EchoLibraryBackupItem
+                {
+                    Name = echo.NameRaw,
+                    Cost = echo.Cost,
+                    SetKey = echo.SetKey,
+                    Level = echo.Level,
+                    MainStat = echo.MainStat,
+                    SubStats = echo.SubStats
+                }).ToList()
+            };
+            var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
+            await File.WriteAllTextAsync(dialog.FileName, json);
+            MessageBox.Show($"에코 {backup.Echoes.Count}개를 백업했습니다.", "에코 보관함 백업",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"백업 파일을 저장하지 못했습니다.\n{ex.Message}", "백업 오류",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void ImportEchoLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "에코 보관함 백업 선택",
+            Filter = "JSON 파일 (*.json)|*.json|모든 파일 (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var json = await File.ReadAllTextAsync(dialog.FileName);
+            var backup = JsonSerializer.Deserialize<EchoLibraryBackup>(json,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (backup is null || backup.Version != 1 || backup.Echoes is null ||
+                backup.Echoes.Count > 5000)
+                throw new InvalidDataException("지원하지 않는 백업 형식이거나 에코 개수가 올바르지 않습니다.");
+
+            foreach (var echo in backup.Echoes)
+            {
+                if (echo.MainStat is null || echo.SubStats is null)
+                    throw new InvalidDataException("주옵션 또는 부옵션 데이터가 누락된 항목이 있습니다.");
+
+                EchoRules.ValidateSlot(1, 1, echo.Name, echo.Cost, echo.Level, echo.MainStat, echo.SubStats);
+            }
+
+            var confirmation = MessageBox.Show(
+                $"백업에서 에코 {backup.Echoes.Count}개를 가져옵니다.\n" +
+                "기존 보관함 항목은 삭제하거나 덮어쓰지 않으며, 동일한 에코도 새 항목으로 추가됩니다. 계속할까요?",
+                "에코 보관함 복원", MessageBoxButton.YesNo, MessageBoxImage.Question);
+
+            if (confirmation != MessageBoxResult.Yes)
+                return;
+
+            foreach (var echo in backup.Echoes)
+                await _viewModel.ImportEchoLibraryItemAsync(echo.Name, echo.Cost, echo.SetKey,
+                    echo.Level, echo.MainStat, echo.SubStats);
+
+            await _viewModel.LoadAsync();
+            MessageBox.Show($"에코 {backup.Echoes.Count}개를 보관함에 복원했습니다.",
+                "에코 보관함 복원", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"백업을 복원하지 못했습니다.\n{ex.Message}", "복원 오류",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private sealed class EchoLibraryBackup
+    {
+        public int Version { get; set; }
+        public DateTimeOffset ExportedAt { get; set; }
+        public List<EchoLibraryBackupItem> Echoes { get; set; } = new();
+    }
+
+    private sealed class EchoLibraryBackupItem
+    {
+        public string Name { get; set; } = "";
+        public int? Cost { get; set; }
+        public string? SetKey { get; set; }
+        public int? Level { get; set; }
+        public EchoStatInput? MainStat { get; set; }
+        public List<EchoStatInput>? SubStats { get; set; }
     }
 
     private void ResonatorNavigation_Click(object sender, RoutedEventArgs e)
