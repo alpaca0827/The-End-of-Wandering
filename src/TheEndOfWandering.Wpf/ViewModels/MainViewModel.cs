@@ -120,6 +120,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool IsScanning { get => _isScanning; private set { if (SetField(ref _isScanning, value)) OnPropertyChanged(nameof(CanApplyScanResults)); } }
     public bool CanApplyScanResults => !IsScanning &&
         SelectedResonator is not null &&
+        SelectedScanSession?.TargetResonatorId == SelectedResonator.Id &&
         SelectedScanScreenType == ScanScreenType.ResonatorDetails &&
         ScanReviewFields.Any(x => x.EntityType == "Resonator" &&
             !string.IsNullOrWhiteSpace(x.EntityKey) &&
