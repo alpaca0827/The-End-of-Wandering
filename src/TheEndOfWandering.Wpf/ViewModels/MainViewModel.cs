@@ -63,7 +63,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<EchoStatInput> EchoSubStats { get; } = new();
     public ObservableCollection<BuildStatComparison> BuildStatComparisons { get; } = new();
     public ObservableCollection<BuildMetadataComparison> BuildMetadataComparisons { get; } = new();
-    public ObservableCollection<BuildEchoComparison> BuildEchoComparisons { get; } = new();
+    public ObservableCollection<TheEndOfWandering.Domain.Models.BuildEchoComparison> BuildEchoComparisons { get; } = new();
     public string ReviewComparisonMessage { get => _reviewComparisonMessage; private set => SetField(ref _reviewComparisonMessage, value); }
     public IReadOnlyList<EchoSlotRecord> SelectedBuildEchoes { get => _selectedBuildEchoes; private set { _selectedBuildEchoes = value; OnPropertyChanged(nameof(SelectedBuildEchoes)); } }
     public ObservableCollection<BuildStatInput> SelectedBuildStats { get; } = new();
