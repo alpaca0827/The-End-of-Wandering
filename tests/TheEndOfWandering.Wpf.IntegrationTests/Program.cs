@@ -686,6 +686,25 @@ static async Task CreateLegacyDatabaseAsync(string path)
 
 static void RunDomainRuleTests()
 {
+    var integerValue = OcrValueParsingRules.ParseNumericValue("1 500");
+    Assert(integerValue.Success && integerValue.NumericValue == 1500,
+        "OCR 숫자 파서는 공백이 포함된 정수 값을 정규화해야 합니다.");
+    var percentValue = OcrValueParsingRules.ParseNumericValue("65.5％");
+    Assert(percentValue.Success && percentValue.NumericValue == 65.5 && percentValue.Unit == "%",
+        "OCR 숫자 파서는 전각 퍼센트 기호를 정규화해야 합니다.");
+    var internationalValue = OcrValueParsingRules.ParseNumericValue("1.234,5");
+    Assert(internationalValue.Success && internationalValue.NumericValue == 1234.5,
+        "OCR 숫자 파서는 쉼표 소수점과 점 천 단위 형식을 지원해야 합니다.");
+    var invariantValue = OcrValueParsingRules.ParseNumericValue("1,234.5");
+    Assert(invariantValue.Success && invariantValue.NumericValue == 1234.5,
+        "OCR 숫자 파서는 점 소수점과 쉼표 천 단위 형식을 지원해야 합니다.");
+    var ambiguousValue = OcrValueParsingRules.ParseNumericValue("1,234");
+    Assert(!ambiguousValue.Success && ambiguousValue.NumericValue is null,
+        "OCR 숫자 파서는 소수점과 천 단위 구분이 모호한 값을 추측하면 안 됩니다.");
+    var invalidValue = OcrValueParsingRules.ParseNumericValue("65..5%");
+    Assert(!invalidValue.Success && invalidValue.Error is not null,
+        "OCR 숫자 파서는 잘못된 숫자 형식을 오류로 반환해야 합니다.");
+
     Assert(BuildRules.ValidateDraft(1, 90, 6, 2, "Manual",
         new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 100 } }).Count == 1,
         "BuildRules 정상 입력 검증 실패");
