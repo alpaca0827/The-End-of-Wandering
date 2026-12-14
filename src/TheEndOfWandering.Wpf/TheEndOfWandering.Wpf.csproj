@@ -19,7 +19,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
+    <ProjectReference Include="..\TheEndOfWandering.Domain\TheEndOfWandering.Domain.csproj" />
+    <ProjectReference Include="..\TheEndOfWandering.Application\TheEndOfWandering.Application.csproj" />
+    <ProjectReference Include="..\TheEndOfWandering.Infrastructure\TheEndOfWandering.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

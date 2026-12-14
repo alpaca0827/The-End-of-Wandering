@@ -1,0 +1,848 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
+using TheEndOfWandering.Infrastructure.Data;
+using TheEndOfWandering.Domain.Models;
+using TheEndOfWandering.Application.UseCases;
+using TheEndOfWandering.Domain.Rules;
+
+RunDomainRuleTests();
+
+var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.IntegrationTests", Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(root);
+var databasePath = Path.Combine(root, "integration.db");
+try
+{
+    var database = new DatabaseInitializer(databasePath);
+    await database.InitializeAsync();
+    var upgradeDatabasePath = Path.Combine(root, "upgrade.db");
+    var upgradeDatabase = new DatabaseInitializer(upgradeDatabasePath);
+    await upgradeDatabase.InitializeAsync();
+    await using (var upgradeConnection = upgradeDatabase.CreateConnection())
+    {
+        await upgradeConnection.OpenAsync();
+        await using var resetVersion = upgradeConnection.CreateCommand();
+        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6); DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+        await resetVersion.ExecuteNonQueryAsync();
+    }
+    await upgradeDatabase.InitializeAsync();
+    await using (var upgradeConnection = upgradeDatabase.CreateConnection())
+    {
+        await upgradeConnection.OpenAsync();
+        await using var upgradedVersion = upgradeConnection.CreateCommand();
+        upgradedVersion.CommandText = "PRAGMA user_version;";
+        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 6,
+            "기존 v4 데이터베이스는 v6 에코 보관함 스키마까지 업그레이드되어야 합니다.");
+        await using var mappingTable = upgradeConnection.CreateCommand();
+        mappingTable.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'LegacyImportMappings';";
+        Assert(Convert.ToInt32(await mappingTable.ExecuteScalarAsync()) == 1,
+            "v4에서 v5로 업그레이드할 때 이관 매핑 테이블이 생성되어야 합니다.");
+        await using var libraryTable = upgradeConnection.CreateCommand();
+        libraryTable.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'EchoLibrary';";
+        Assert(Convert.ToInt32(await libraryTable.ExecuteScalarAsync()) == 1,
+            "기존 DB 업그레이드 시 에코 보관함 테이블이 생성되어야 합니다.");
+    }
+    await database.InitializeAsync();
+    Assert(File.Exists(databasePath), "초기 실행 시 SQLite 파일이 생성되어야 합니다.");
+
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var version = connection.CreateCommand();
+        version.CommandText = "PRAGMA user_version;";
+        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 6, "스키마 버전은 6이어야 합니다.");
+        await using var foreignKeys = connection.CreateCommand();
+        foreignKeys.CommandText = "PRAGMA foreign_keys;";
+        Assert(Convert.ToInt32(await foreignKeys.ExecuteScalarAsync()) == 1, "외래 키가 활성화되어야 합니다.");
+    }
+
+
+    var legacyPath = Path.Combine(root, "legacy-winforms.db");
+    await CreateLegacyDatabaseAsync(legacyPath);
+    var legacyImporter = new LegacyDatabaseImportUseCases(new LegacyDatabaseImporter(database));
+    var importResult = await legacyImporter.ImportAsync(legacyPath);
+    Assert(importResult.SourceResonators == 2 && importResult.EligibleResonators == 1 &&
+        importResult.IgnoredResonators == 1 && importResult.ImportedResonators == 1 &&
+        importResult.ImportedBuilds == 1,
+        "원본 공명자 수, 이관 대상, 이름 누락으로 제외된 항목을 구분해야 합니다.");
+    Assert(importResult.SourceStats == 2 && importResult.EligibleStats == 2 &&
+        importResult.ImportedStats == 2 && importResult.SkippedStats == 0 && importResult.IgnoredStats == 0,
+        "원본 스탯 수와 실제 이관한 스탯 수를 구분해야 합니다.");
+    var repeatedImport = await legacyImporter.ImportAsync(legacyPath);
+    Assert(repeatedImport.ImportedResonators == 0 && repeatedImport.SkippedResonators == 1 &&
+        repeatedImport.SkippedStats == 2,
+        "같은 원본 데이터베이스를 다시 가져오면 공명자와 스탯을 중복 생성하지 않아야 합니다.");
+    await using (var sourceCheck = new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = legacyPath,
+        Mode = SqliteOpenMode.ReadOnly,
+        Pooling = false
+    }.ToString()))
+    {
+        await sourceCheck.OpenAsync();
+        await using var sourceRecord = sourceCheck.CreateCommand();
+        sourceRecord.CommandText = "SELECT COUNT(*) FROM resonators WHERE id = 7 AND name = 'Legacy Test Resonator';";
+        Assert(Convert.ToInt32(await sourceRecord.ExecuteScalarAsync()) == 1,
+            "가져오기 후에도 기존 WinForms 원본 데이터가 유지되어야 합니다.");
+    }
+
+    var importedResonator = (await new ResonatorUseCases(new ResonatorRepository(database)).GetAllAsync())
+        .Single(x => x.Name == "Legacy Test Resonator");
+    var importedHistory = await new BuildRepository(database).GetHistoryAsync(importedResonator.Id);
+    Assert(importedHistory.Count == 1 && importedHistory[0].CollectionMethod == "Imported" &&
+        importedHistory[0].Status == "NeedsReview" && importedHistory[0].Level == 90,
+        "가져온 데이터는 Imported 및 NeedsReview 상태의 빌드로 저장되어야 합니다.");
+    var importedStats = await new BuildRepository(database).GetStatsAsync(importedHistory[0].Id);
+    Assert(importedStats.Count == 2 && importedStats.Any(x => x.StatKey == "ATK" && x.NumericValue == 1500) &&
+        importedStats.Any(x => x.StatKey == "CRIT_RATE" && x.NumericValue == 65.5),
+        "기존 WinForms 스탯 값이 보존되어야 합니다.");
+    var buildUseCasesForImport = new BuildUseCases(new BuildRepository(database));
+    await buildUseCasesForImport.UpdateStatsAsync(importedHistory[0].Id, new[]
+    {
+        new BuildStatInput { StatKey = "ATK", NumericValue = 1550 },
+        new BuildStatInput { StatKey = "CRIT_RATE", NumericValue = 66, Unit = "%" },
+        new BuildStatInput { StatKey = "HP", NumericValue = 12000 }
+    });
+    var correctedImportedStats = await buildUseCasesForImport.GetStatsAsync(importedHistory[0].Id);
+    Assert(correctedImportedStats.Count == 3 &&
+        correctedImportedStats.Any(x => x.StatKey == "ATK" && x.NumericValue == 1550) &&
+        correctedImportedStats.Any(x => x.StatKey == "HP" && x.NumericValue == 12000),
+        "NeedsReview 이관 빌드의 스탯은 검토 중 수정하고 저장할 수 있어야 합니다.");
+
+    await ExpectThrows<InvalidOperationException>(() => legacyImporter.ImportAsync(databasePath),
+        "WPF 데이터베이스 자체를 기존 데이터베이스로 가져오면 안 됩니다.");
+    await ExpectThrows<FileNotFoundException>(() => legacyImporter.ImportAsync(Path.Combine(root, "missing.db")),
+        "존재하지 않는 기존 데이터베이스 파일은 거부되어야 합니다.");
+    using (var cancelled = new CancellationTokenSource())
+    {
+        cancelled.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => legacyImporter.ImportAsync(legacyPath, cancelled.Token),
+            "취소된 데이터 이관은 작업을 중단해야 합니다.");
+    }
+
+    var invalidLegacyPath = Path.Combine(root, "invalid-legacy.db");
+    await CreateInvalidLegacyDatabaseAsync(invalidLegacyPath);
+    var mappingCountBeforeInvalidImport = await ScalarIntAsync(database,
+        "SELECT COUNT(*) FROM LegacyImportMappings;");
+    await ExpectThrows<InvalidDataException>(() => legacyImporter.ImportAsync(invalidLegacyPath),
+        "필수 열이 누락된 기존 데이터베이스는 가져오면 안 됩니다.");
+    var mappingCountAfterInvalidImport = await ScalarIntAsync(database,
+        "SELECT COUNT(*) FROM LegacyImportMappings;");
+    Assert(mappingCountBeforeInvalidImport == mappingCountAfterInvalidImport,
+        "잘못된 원본 데이터베이스는 이관 기록을 남기면 안 됩니다.");
+
+    var resonators = new ResonatorRepository(database);
+    var resonatorUseCases = new ResonatorUseCases(resonators);
+    await resonatorUseCases.AddManualAsync("Integration Resonator", "Aero", "Sword");
+    var resonator = (await resonatorUseCases.GetAllAsync()).Single(x => x.Name == "Integration Resonator");
+    Assert(resonator.Name == "Integration Resonator", "Application 유스케이스를 통해 공명자를 등록하고 조회할 수 있어야 합니다.");
+
+    await resonatorUseCases.AddManualAsync("  Lifecycle Resonator  ", "  Aero  ", "  Sword  ");
+    var lifecycleResonator = (await resonatorUseCases.GetAllAsync())
+        .Single(x => x.Name == "Lifecycle Resonator");
+    Assert(lifecycleResonator.ElementKey == "Aero" && lifecycleResonator.WeaponTypeKey == "Sword",
+        "공명자 등록 시 이름과 분류 값의 공백이 정리되어야 합니다.");
+    await resonatorUseCases.UpdateManualAsync(lifecycleResonator.Id, "  Updated Resonator  ", "  Glacio  ", "  Broadblade  ");
+    var updatedResonator = (await resonatorUseCases.GetAllAsync())
+        .Single(x => x.Id == lifecycleResonator.Id);
+    Assert(updatedResonator.Name == "Updated Resonator" &&
+        updatedResonator.ElementKey == "Glacio" &&
+        updatedResonator.WeaponTypeKey == "Broadblade",
+        "Application 유스케이스를 통해 수동 공명자 정보를 수정할 수 있어야 합니다.");
+    await resonatorUseCases.DeactivateAsync(lifecycleResonator.Id);
+    Assert((await resonatorUseCases.GetAllAsync()).All(x => x.Id != lifecycleResonator.Id),
+        "비활성화된 공명자는 기본 목록에서 제외되어야 합니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => resonatorUseCases.UpdateManualAsync(lifecycleResonator.Id, "Unavailable", null, null),
+        "비활성화된 공명자는 수정할 수 없어야 합니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => resonatorUseCases.DeactivateAsync(lifecycleResonator.Id),
+        "이미 비활성화된 공명자는 다시 비활성화할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => resonatorUseCases.UpdateManualAsync(0, "Invalid", null, null),
+        "Application 계층은 잘못된 공명자 수정 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => resonatorUseCases.DeactivateAsync(0),
+        "Application 계층은 잘못된 공명자 비활성화 ID를 거부해야 합니다.");
+    var builds = new BuildRepository(database);
+    var buildId = await builds.CreateDraftAsync(resonator.Id, gameVersion: "3.0", level: 90, ascension: 6, resonanceChain: 2,
+        userNote: "integration test", stats: new[]
+        {
+            new BuildStatInput { StatKey = "ATK", NumericValue = 1500 },
+            new BuildStatInput { StatKey = "CRIT_RATE", NumericValue = 65.5, Unit = "%" }
+        });
+
+    var history = await builds.GetHistoryAsync(resonator.Id);
+    Assert(history.Count == 1 && history[0].Id == buildId && history[0].Status == "Draft", "Draft 빌드가 이력에 저장되어야 합니다.");
+    var stats = await builds.GetStatsAsync(buildId);
+    Assert(stats.Count == 2 && stats.Any(x => x.StatKey == "ATK" && x.NumericValue == 1500), "빌드 스탯이 저장되어야 합니다.");
+
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT IsVerified FROM ResonatorStats WHERE BuildId = $id AND StatKey = 'ATK';";
+        command.Parameters.AddWithValue("$id", buildId);
+        Assert(Convert.ToInt32(await command.ExecuteScalarAsync()) == 0, "Draft 스탯은 확정 전까지 미검증이어야 합니다.");
+    }
+
+
+    var echoes = new EchoRepository(database);
+    var echoUseCases = new EchoUseCases(echoes);
+    var echoLibrary = new EchoLibraryUseCases(new EchoLibraryRepository(database), echoUseCases);
+    var batchItems = new[]
+    {
+        new EchoLibraryRecord
+        {
+            NameRaw = "Batch Echo A",
+            Cost = 3,
+            Level = 20,
+            MainStat = new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" },
+            SubStats = new List<EchoStatInput> { new() { StatKey = "CRIT_RATE", NumericValue = 5, Unit = "%" } }
+        },
+        new EchoLibraryRecord
+        {
+            NameRaw = "Batch Echo B",
+            Cost = 4,
+            Level = 25,
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+            SubStats = new List<EchoStatInput>()
+        }
+    };
+    await echoLibrary.AddManyAsync(batchItems);
+    var batchSaved = (await echoLibrary.GetAllAsync()).Where(x => x.NameRaw.StartsWith("Batch Echo")).ToList();
+    Assert(batchSaved.Count == 2 && batchSaved.All(x => x.MainStat.StatKey.Length > 0),
+        "에코 보관함 일괄 복원은 여러 에코와 옵션을 함께 저장해야 합니다.");
+    var beforeInvalidBatch = (await echoLibrary.GetAllAsync()).Count;
+    await ExpectThrows<ArgumentException>(() => echoLibrary.AddManyAsync(new[]
+    {
+        batchItems[0],
+        new EchoLibraryRecord { NameRaw = "", MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 1 } }
+    }), "일괄 복원에 잘못된 에코가 있으면 전체 입력을 거부해야 합니다.");
+    Assert((await echoLibrary.GetAllAsync()).Count == beforeInvalidBatch,
+        "일괄 복원 검증 실패 시 보관함 데이터가 일부만 추가되면 안 됩니다.");
+
+    var beforeFailedTransaction = (await echoLibrary.GetAllAsync()).Count;
+    await using (var triggerConnection = database.CreateConnection())
+    {
+        await triggerConnection.OpenAsync();
+        await using var createTrigger = triggerConnection.CreateCommand();
+        createTrigger.CommandText = """
+            CREATE TRIGGER FailEchoLibraryStatInsert
+            BEFORE INSERT ON EchoLibraryStats
+            WHEN NEW.StatKey = 'CRIT_DMG'
+            BEGIN
+                SELECT RAISE(ABORT, 'Simulated echo library restore failure');
+            END;
+            """;
+        await createTrigger.ExecuteNonQueryAsync();
+    }
+    await ExpectThrows<SqliteException>(() => echoLibrary.AddManyAsync(new[]
+    {
+        new EchoLibraryRecord
+        {
+            NameRaw = "Rollback Echo A",
+            MainStat = new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" }
+        },
+        new EchoLibraryRecord
+        {
+            NameRaw = "Rollback Echo B",
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" }
+        }
+    }), "복원 도중 DB 오류가 발생하면 예외가 전달되어야 합니다.");
+    await using (var triggerConnection = database.CreateConnection())
+    {
+        await triggerConnection.OpenAsync();
+        await using var dropTrigger = triggerConnection.CreateCommand();
+        dropTrigger.CommandText = "DROP TRIGGER FailEchoLibraryStatInsert;";
+        await dropTrigger.ExecuteNonQueryAsync();
+    }
+    Assert((await echoLibrary.GetAllAsync()).Count == beforeFailedTransaction,
+        "복원 도중 DB 오류가 발생하면 먼저 삽입된 에코까지 모두 롤백되어야 합니다.");
+    var archivedEchoId = await echoLibrary.AddAsync("Library Echo", 4, "Sierra Gale", 25,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 10, Unit = "%" } });
+    var archivedEcho = (await echoLibrary.GetAllAsync()).Single(x => x.Id == archivedEchoId);
+    Assert(archivedEcho.NameRaw == "Library Echo" && archivedEcho.MainStat.StatKey == "CRIT_DMG" &&
+        archivedEcho.SubStats.Count == 1 && archivedEcho.SubStats[0].StatKey == "ATK_PERCENT",
+        "에코 보관함은 에코 정보와 주옵션/부옵션을 저장하고 다시 조회해야 합니다.");
+    await echoLibrary.EquipAsync(archivedEchoId, buildId, 2);
+    var equippedEchoes = await echoes.GetSlotsAsync(buildId);
+    Assert(equippedEchoes.Any(x => x.SlotIndex == 2 && x.NameRaw == "Library Echo" &&
+        x.SubStats.Any(s => s.StatKey == "ATK_PERCENT")),
+        "보관함 에코를 선택한 빌드 슬롯에 옵션과 함께 적용할 수 있어야 합니다.");
+    await echoLibrary.UpdateAsync(archivedEchoId, "Updated Library Echo", 4, "Moonlit Clouds", 24,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 45, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 7, Unit = "%" } });
+    archivedEcho = (await echoLibrary.GetAllAsync()).Single(x => x.Id == archivedEchoId);
+    Assert(archivedEcho.NameRaw == "Updated Library Echo" && archivedEcho.Level == 24 &&
+        archivedEcho.MainStat.NumericValue == 45 && archivedEcho.SubStats.Single().StatKey == "CRIT_RATE",
+        "보관함 에코 수정은 메타데이터와 주옵션/부옵션을 함께 갱신해야 합니다.");
+    equippedEchoes = await echoes.GetSlotsAsync(buildId);
+    Assert(equippedEchoes.Single(x => x.SlotIndex == 2).NameRaw == "Library Echo",
+        "보관함의 에코를 수정해도 이미 빌드에 복사된 스냅샷은 변경되면 안 됩니다.");
+    await echoLibrary.EquipAsync(archivedEchoId, buildId, 2);
+    equippedEchoes = await echoes.GetSlotsAsync(buildId);
+    Assert(equippedEchoes.Any(x => x.SlotIndex == 2 && x.NameRaw == "Updated Library Echo" &&
+        x.SubStats.Any(s => s.StatKey == "CRIT_RATE")),
+        "수정된 보관함 에코를 다시 적용하면 최신 옵션이 빌드 슬롯에 복사되어야 합니다.");
+    await echoes.RemoveSlotAsync(buildId, 2);
+    await echoLibrary.DeleteAsync(archivedEchoId);
+    Assert((await echoLibrary.GetAllAsync()).All(x => x.Id != archivedEchoId),
+        "보관함 에코 삭제는 보관함에서만 해당 항목을 제거해야 합니다.");
+    await echoes.SaveSlotAsync(buildId, 1, "Feilian Beringal", 4, "Sierra Gale", 25,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+        new[]
+        {
+            new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 10, Unit = "%" },
+            new EchoStatInput { StatKey = "HP", NumericValue = 100 }
+        });
+    var savedEchoes = await echoes.GetSlotsAsync(buildId);
+    Assert(savedEchoes.Count == 1 && savedEchoes[0].SlotIndex == 1, "에코 슬롯이 저장되어야 합니다.");
+    Assert(savedEchoes[0].MainStat?.StatKey == "CRIT_DMG" && savedEchoes[0].SubStats.Count == 2,
+        "에코 주옵션과 부옵션이 저장되어야 합니다.");
+    await echoes.SaveSlotAsync(buildId, 1, "Another Echo", 3, "Moonlit Clouds", 20,
+        new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 5, Unit = "%" } });
+    savedEchoes = await echoes.GetSlotsAsync(buildId);
+    Assert(savedEchoes.Count == 1 && savedEchoes[0].NameRaw == "Another Echo",
+        "같은 슬롯 저장은 기존 에코를 교체해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => echoes.SaveSlotAsync(buildId, 6, "Invalid", 3, null, 0,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }), "6번 슬롯은 허용되지 않아야 합니다.");
+
+    await builds.ConfirmDraftAsync(buildId);
+    history = await builds.GetHistoryAsync(resonator.Id);
+    Assert(history.Single().Status == "Confirmed", "확정 후 빌드 상태가 Confirmed여야 합니다.");
+
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var current = connection.CreateCommand();
+        current.CommandText = "SELECT BuildId FROM CurrentBuilds WHERE ResonatorId = $resonatorId;";
+        current.Parameters.AddWithValue("$resonatorId", resonator.Id);
+        Assert(Convert.ToInt64(await current.ExecuteScalarAsync()) == buildId, "확정 빌드가 현재 빌드로 연결되어야 합니다.");
+        await using var verified = connection.CreateCommand();
+        verified.CommandText = "SELECT COUNT(*) FROM ResonatorStats WHERE BuildId = $id AND IsVerified = 1 AND VerifiedAt IS NOT NULL;";
+        verified.Parameters.AddWithValue("$id", buildId);
+        Assert(Convert.ToInt32(await verified.ExecuteScalarAsync()) == 2, "확정 시 모든 스탯이 검증 처리되어야 합니다.");
+    }
+
+    await ExpectThrows<InvalidOperationException>(() => builds.ConfirmDraftAsync(buildId), "이미 확정된 빌드는 다시 확정할 수 없어야 합니다.");
+    await ExpectThrows<InvalidOperationException>(() => echoes.SaveSlotAsync(buildId, 1, "Blocked", 4, null, 25,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }), "확정된 빌드의 에코는 수정할 수 없어야 합니다.");
+    await ExpectThrows<SqliteException>(async () =>
+    {
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Echoes SET NameRaw = 'Tampered' WHERE BuildId = $id;";
+        command.Parameters.AddWithValue("$id", buildId);
+        await command.ExecuteNonQueryAsync();
+    }, "SQLite trigger가 확정된 빌드의 에코 직접 수정을 차단해야 합니다.");
+    await ExpectThrows<SqliteException>(async () =>
+    {
+        await using var connection = database.CreateConnection();
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM EchoStats WHERE EchoId IN (SELECT Id FROM Echoes WHERE BuildId = $id);";
+        command.Parameters.AddWithValue("$id", buildId);
+        await command.ExecuteNonQueryAsync();
+    }, "SQLite trigger가 확정된 빌드의 에코 옵션 직접 삭제를 차단해야 합니다.");
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM Echoes e INNER JOIN EchoStats s ON s.EchoId = e.Id WHERE e.BuildId = $id AND e.IsVerified = 1 AND s.IsVerified = 1;";
+        command.Parameters.AddWithValue("$id", buildId);
+        Assert(Convert.ToInt32(await command.ExecuteScalarAsync()) == 2, "확정 시 에코의 주옵션과 부옵션이 검증 처리되어야 합니다.");
+    }
+    await ExpectThrows<ArgumentException>(() => builds.CreateDraftAsync(resonator.Id, stats: new[]
+    {
+        new BuildStatInput { StatKey = "ATK", NumericValue = 1 },
+        new BuildStatInput { StatKey = "atk", NumericValue = 2 }
+    }), "중복 스탯 키는 거부되어야 합니다.");
+    await ExpectThrows<InvalidOperationException>(() => builds.CreateDraftAsync(long.MaxValue), "존재하지 않는 공명자의 빌드는 거부되어야 합니다.");
+    Assert((await builds.GetHistoryAsync(resonator.Id)).Count == 1, "실패한 저장은 기존 이력을 변경하면 안 됩니다.");
+
+    var buildUseCases = new BuildUseCases(builds);
+    var useCaseBuildId = await buildUseCases.CreateDraftAsync(resonator.Id, gameVersion: "3.1",
+        stats: new[] { new BuildStatInput { StatKey = "DEF", NumericValue = 500 } });
+    Assert((await buildUseCases.GetHistoryAsync(resonator.Id)).Any(x => x.Id == useCaseBuildId),
+        "Application 유스케이스를 통해 생성한 빌드가 이력에 표시되어야 합니다.");
+    Assert((await buildUseCases.GetStatsAsync(useCaseBuildId)).Single().StatKey == "DEF",
+        "Application 유스케이스를 통해 빌드 스탯을 조회할 수 있어야 합니다.");
+    await echoUseCases.SaveSlotAsync(useCaseBuildId, 2, "Use Case Echo", 3, "Moonlit Clouds", 20,
+        new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" });
+    Assert((await echoUseCases.GetSlotsAsync(useCaseBuildId)).Single().NameRaw == "Use Case Echo",
+        "Application 유스케이스를 통해 에코 슬롯을 저장하고 조회할 수 있어야 합니다.");
+    await echoUseCases.RemoveSlotAsync(useCaseBuildId, 2);
+    Assert((await echoUseCases.GetSlotsAsync(useCaseBuildId)).Count == 0,
+        "Application 유스케이스를 통해 에코 슬롯을 제거할 수 있어야 합니다.");
+    await buildUseCases.UpdateMetadataAsync(useCaseBuildId, "3.1.1", 90, 6, 2, "메타데이터 수정 테스트");
+    var editedBuild = (await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == useCaseBuildId);
+    Assert(editedBuild.GameVersion == "3.1.1" && editedBuild.Level == 90 && editedBuild.Ascension == 6 &&
+        editedBuild.ResonanceChain == 2 && editedBuild.UserNote == "메타데이터 수정 테스트",
+        "Draft 빌드의 메타데이터를 수정하고 다시 조회할 수 있어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => buildUseCases.UpdateMetadataAsync(useCaseBuildId, "3.1", 0, null, null, null),
+        "Application 계층은 잘못된 빌드 레벨을 거부해야 합니다.");
+    await buildUseCases.ConfirmAsync(useCaseBuildId);
+    Assert((await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == useCaseBuildId).Status == "Confirmed",
+        "Application 유스케이스를 통해 빌드를 확정할 수 있어야 합니다.");
+
+    var clonedBuildId = await buildUseCases.CloneDraftAsync(buildId);
+    var clonedBuild = (await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == clonedBuildId);
+    Assert(clonedBuild.Status == "Draft" && !clonedBuild.IsCurrent &&
+        clonedBuild.GameVersion == "3.0" && clonedBuild.Level == 90 &&
+        clonedBuild.Ascension == 6 && clonedBuild.ResonanceChain == 2,
+        "기존 빌드 복사는 메타데이터를 유지한 새 Draft를 만들고 현재 빌드를 변경하지 않아야 합니다.");
+    var clonedStats = await buildUseCases.GetStatsAsync(clonedBuildId);
+    Assert(clonedStats.Count == 2 && clonedStats.Any(x => x.StatKey == "ATK" && x.NumericValue == 1500),
+        "기존 빌드 복사 시 공명자 스탯이 복사되어야 합니다.");
+    var clonedEchoes = await echoes.GetSlotsAsync(clonedBuildId);
+    Assert(clonedEchoes.Count == 1 && clonedEchoes[0].NameRaw == "Another Echo" &&
+        clonedEchoes[0].MainStat?.StatKey == "ATK_PERCENT" &&
+        clonedEchoes[0].SubStats.Count == 1 && clonedEchoes[0].SubStats[0].StatKey == "CRIT_RATE",
+        "기존 빌드 복사 시 에코 슬롯과 주옵션이 복사되어야 합니다.");
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT
+                (SELECT COUNT(*) FROM ResonatorStats WHERE BuildId = $buildId AND IsVerified = 1) +
+                (SELECT COUNT(*) FROM Echoes WHERE BuildId = $buildId AND IsVerified = 1) +
+                (SELECT COUNT(*) FROM EchoStats WHERE EchoId IN (SELECT Id FROM Echoes WHERE BuildId = $buildId) AND IsVerified = 1);
+            """;
+        command.Parameters.AddWithValue("$buildId", clonedBuildId);
+        Assert(Convert.ToInt32(await command.ExecuteScalarAsync()) == 0,
+            "복사된 스탯과 에코는 모두 미검증 상태로 시작해야 합니다.");
+    }
+    Assert((await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == buildId).Status == "Confirmed",
+        "빌드 복사는 원본 확정 기록을 변경하면 안 됩니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => buildUseCases.UpdateStatsAsync(useCaseBuildId, new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 1 } }),
+        "확정된 빌드의 스탯은 수정할 수 없어야 합니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => buildUseCases.UpdateMetadataAsync(useCaseBuildId, "3.2", 90, 6, 6, "변경 시도"),
+        "확정된 빌드의 메타데이터는 수정할 수 없어야 합니다.");
+
+    await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.CloneDraftAsync(0),
+        "Application 계층은 잘못된 원본 빌드 복사 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.ConfirmAsync(0),
+        "Application 계층은 잘못된 빌드 확정 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.GetHistoryAsync(0),
+        "Application 계층은 잘못된 공명자 이력 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.GetStatsAsync(0),
+        "Application 계층은 잘못된 빌드 스탯 조회 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => buildUseCases.UpdateStatsAsync(0, Array.Empty<BuildStatInput>()),
+        "Application 계층은 잘못된 빌드 스탯 수정 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => echoUseCases.GetSlotsAsync(0),
+        "Application 계층은 잘못된 에코 조회 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => echoUseCases.RemoveSlotAsync(useCaseBuildId, 0),
+        "Application 계층은 잘못된 에코 삭제 슬롯을 거부해야 합니다.");
+    await ExpectThrows<ArgumentException>(() => resonatorUseCases.AddManualAsync(" ", null, null),
+        "공백 공명자 이름은 Application 계층에서 거부되어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.CreateDraftAsync(resonator.Id, level: 0),
+        "잘못된 레벨은 Application 계층에서 거부되어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => buildUseCases.CreateDraftAsync(resonator.Id, stats: new[]
+    {
+        new BuildStatInput { StatKey = "ATK", NumericValue = double.NaN }
+    }), "유효하지 않은 숫자 스탯은 Application 계층에서 거부되어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(() => echoUseCases.SaveSlotAsync(useCaseBuildId, 6,
+        "Invalid Slot", 3, null, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }),
+        "잘못된 에코 슬롯 번호는 Application 계층에서 거부되어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => echoUseCases.SaveSlotAsync(useCaseBuildId, 3,
+        "Null Substat", 3, null, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 },
+        new EchoStatInput[] { null! }),
+        "null 부옵션 항목은 Application 계층에서 거부되어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => echoUseCases.SaveSlotAsync(useCaseBuildId, 3,
+        "Duplicate Substats", 3, null, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 },
+        new[]
+        {
+            new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 5 },
+            new EchoStatInput { StatKey = "crit_rate", NumericValue = 6 }
+        }),
+        "중복 에코 부옵션 키는 Application 계층에서 거부되어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => buildUseCases.CreateDraftAsync(resonator.Id,
+        collectionMethod: "Unknown"),
+        "지원하지 않는 빌드 수집 방식은 Application 계층에서 거부되어야 합니다.");
+
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var check = connection.CreateCommand();
+        check.CommandText = "PRAGMA foreign_key_check;";
+        await using var reader = await check.ExecuteReaderAsync();
+        Assert(!await reader.ReadAsync(), "외래 키 무결성 검사가 통과해야 합니다.");
+    }
+
+    var firstCurrentHistory = await builds.GetHistoryAsync(resonator.Id);
+    Assert(firstCurrentHistory.Single(x => x.Id == useCaseBuildId).IsCurrent,
+        "빌드 이력은 CurrentBuilds에 연결된 확정 빌드를 현재 빌드로 표시해야 합니다.");
+
+    var replacementBuildId = await builds.CreateDraftAsync(resonator.Id, gameVersion: "3.2");
+    var historyWithDraft = await builds.GetHistoryAsync(resonator.Id);
+    Assert(historyWithDraft.Single(x => x.Id == useCaseBuildId).IsCurrent &&
+        !historyWithDraft.Single(x => x.Id == replacementBuildId).IsCurrent,
+        "새 Draft는 기존 현재 빌드 상태를 바꾸면 안 됩니다.");
+    await builds.ConfirmDraftAsync(replacementBuildId);
+    var replacedHistory = await builds.GetHistoryAsync(resonator.Id);
+    Assert(replacedHistory.Single(x => x.Id == replacementBuildId).IsCurrent &&
+        !replacedHistory.Single(x => x.Id == useCaseBuildId).IsCurrent,
+        "같은 공명자의 새 빌드를 확정하면 이전 현재 빌드는 과거 기록으로 남아야 합니다.");
+
+    await resonatorUseCases.AddManualAsync("Independent Current Resonator", "Fusion", "Pistols");
+    var independentResonator = (await resonatorUseCases.GetAllAsync())
+        .Single(x => x.Name == "Independent Current Resonator");
+    var independentBuildId = await builds.CreateDraftAsync(independentResonator.Id);
+    await builds.ConfirmDraftAsync(independentBuildId);
+    Assert((await builds.GetHistoryAsync(independentResonator.Id)).Single().IsCurrent &&
+        (await builds.GetHistoryAsync(resonator.Id)).Single(x => x.Id == replacementBuildId).IsCurrent,
+        "서로 다른 공명자의 현재 빌드는 독립적으로 유지되어야 합니다.");
+
+    var backupPath = Path.Combine(root, "backups", "wandering-backup.db");
+    var backupService = new DatabaseBackupService(database);
+    await backupService.CreateBackupAsync(backupPath);
+    Assert(File.Exists(backupPath), "전체 데이터베이스 백업 파일이 생성되어야 합니다.");
+    await using (var backupConnection = new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = backupPath,
+        Mode = SqliteOpenMode.ReadOnly,
+        Pooling = false
+    }.ToString()))
+    {
+        await backupConnection.OpenAsync();
+        await using var backupIntegrity = backupConnection.CreateCommand();
+        backupIntegrity.CommandText = "PRAGMA integrity_check;";
+        Assert(Convert.ToString(await backupIntegrity.ExecuteScalarAsync()) == "ok",
+            "생성된 전체 백업은 SQLite 무결성 검사를 통과해야 합니다.");
+        await using var backupVersion = backupConnection.CreateCommand();
+        backupVersion.CommandText = "PRAGMA user_version;";
+        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 6,
+            "백업에는 현재 데이터베이스 스키마 버전이 보존되어야 합니다.");
+        await using var backupEchoCount = backupConnection.CreateCommand();
+        backupEchoCount.CommandText = "SELECT COUNT(*) FROM EchoLibrary;";
+        Assert(Convert.ToInt32(await backupEchoCount.ExecuteScalarAsync()) > 0,
+            "전체 데이터베이스 백업에는 에코 보관함 데이터가 포함되어야 합니다.");
+    }
+    await ExpectThrows<InvalidOperationException>(
+        () => backupService.CreateBackupAsync(databasePath),
+        "현재 사용 중인 데이터베이스를 백업 대상으로 덮어쓰면 안 됩니다.");
+
+    var restoreDatabasePath = Path.Combine(root, "restore-target", "wandering.db");
+    var restoreDatabase = new DatabaseInitializer(restoreDatabasePath);
+    await restoreDatabase.InitializeAsync();
+    var restoreResonators = new ResonatorUseCases(new ResonatorRepository(restoreDatabase));
+    await restoreResonators.AddManualAsync("Temporary Target Only", "Aero", "Sword");
+
+    var restoreService = new DatabaseRestoreService(restoreDatabase);
+    await restoreService.RestoreAsync(backupPath);
+    var restoredResonators = await restoreResonators.GetAllAsync();
+    Assert(restoredResonators.Any(x => x.Name == "Independent Current Resonator") &&
+        !restoredResonators.Any(x => x.Name == "Temporary Target Only"),
+        "복원은 백업의 데이터를 적용하고 기존 대상 데이터베이스 내용을 교체해야 합니다.");
+    Assert(Directory.GetFiles(Path.GetDirectoryName(restoreDatabasePath)!, "wandering-before-restore-*.db").Length == 1,
+        "복원 전 기존 데이터베이스의 안전 백업을 보존해야 합니다.");
+
+    var invalidBackupPath = Path.Combine(root, "invalid-backup.db");
+    await File.WriteAllTextAsync(invalidBackupPath, "not a SQLite database");
+    await ExpectThrows<Exception>(
+        () => restoreService.RestoreAsync(invalidBackupPath),
+        "손상되거나 SQLite가 아닌 백업은 복원 전에 거부해야 합니다.");
+    var afterRejectedRestore = await restoreResonators.GetAllAsync();
+    Assert(afterRejectedRestore.Any(x => x.Name == "Independent Current Resonator") &&
+        !afterRejectedRestore.Any(x => x.Name == "Temporary Target Only"),
+        "잘못된 백업을 거부한 뒤 현재 데이터베이스는 변경되지 않아야 합니다.");
+
+    var invalidSchemaBackupPath = Path.Combine(root, "invalid-schema.db");
+    await using (var invalidSchemaConnection = new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = invalidSchemaBackupPath,
+        Mode = SqliteOpenMode.ReadWriteCreate,
+        Pooling = false
+    }.ToString()))
+    {
+        await invalidSchemaConnection.OpenAsync();
+        await using var invalidSchemaCommand = invalidSchemaConnection.CreateCommand();
+        invalidSchemaCommand.CommandText = "CREATE TABLE NotTheApplicationSchema (Id INTEGER PRIMARY KEY); PRAGMA user_version = 6;";
+        await invalidSchemaCommand.ExecuteNonQueryAsync();
+    }
+    await ExpectThrows<InvalidDataException>(
+        () => restoreService.RestoreAsync(invalidSchemaBackupPath),
+        "스키마 버전만 맞고 필수 테이블이 누락된 백업은 거부해야 합니다.");
+    var afterInvalidSchemaRestore = await restoreResonators.GetAllAsync();
+    Assert(afterInvalidSchemaRestore.Any(x => x.Name == "Independent Current Resonator"),
+        "필수 테이블이 누락된 백업을 거부한 뒤 기존 데이터가 유지되어야 합니다.");
+
+    var migrationFailureBackupPath = Path.Combine(root, "migration-failure.db");
+    await using (var migrationFailureConnection = new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = migrationFailureBackupPath,
+        Mode = SqliteOpenMode.ReadWriteCreate,
+        Pooling = false
+    }.ToString()))
+    {
+        await migrationFailureConnection.OpenAsync();
+        await using var migrationFailureCommand = migrationFailureConnection.CreateCommand();
+        migrationFailureCommand.CommandText = "CREATE TABLE SchemaMigrations (Version INTEGER PRIMARY KEY); CREATE TABLE GameResonators (Id INTEGER PRIMARY KEY); PRAGMA user_version = 1;";
+        await migrationFailureCommand.ExecuteNonQueryAsync();
+    }
+    await ExpectThrows<Exception>(
+        () => restoreService.RestoreAsync(migrationFailureBackupPath),
+        "복원한 DB의 마이그레이션이 실패하면 전체 복원을 중단해야 합니다.");
+    var afterRollback = await restoreResonators.GetAllAsync();
+    Assert(afterRollback.Any(x => x.Name == "Independent Current Resonator") &&
+        !afterRollback.Any(x => x.Name == "Temporary Target Only"),
+        "마이그레이션 실패 후 원래 DB가 롤백되어야 합니다.");
+
+    Console.WriteLine("PASS: SQLite initialization, resonator/build/echo application use cases, persistence, confirmation, verification, validation, and foreign keys.");
+}
+finally
+{
+    try { Directory.Delete(root, recursive: true); } catch { }
+}
+
+
+
+static async Task CreateInvalidLegacyDatabaseAsync(string path)
+{
+    var builder = new SqliteConnectionStringBuilder { DataSource = path };
+    await using var connection = new SqliteConnection(builder.ToString());
+    await connection.OpenAsync();
+    await using var command = connection.CreateCommand();
+    command.CommandText = """
+        CREATE TABLE resonators (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE stats (resonator_id INTEGER NOT NULL, key TEXT NOT NULL);
+        """;
+    await command.ExecuteNonQueryAsync();
+}
+
+static async Task<int> ScalarIntAsync(DatabaseInitializer database, string sql)
+{
+    await using var connection = database.CreateConnection();
+    await connection.OpenAsync();
+    await using var command = connection.CreateCommand();
+    command.CommandText = sql;
+    return Convert.ToInt32(await command.ExecuteScalarAsync());
+}
+
+static async Task CreateLegacyDatabaseAsync(string path)
+{
+    var builder = new SqliteConnectionStringBuilder { DataSource = path };
+    await using var connection = new SqliteConnection(builder.ToString());
+    await connection.OpenAsync();
+    await using var command = connection.CreateCommand();
+    command.CommandText = """
+        CREATE TABLE resonators (
+            id INTEGER PRIMARY KEY,
+            key TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            element TEXT,
+            weapon_type TEXT,
+            level INTEGER,
+            ascension INTEGER,
+            resonance_chain INTEGER,
+            portrait_path TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            last_scanned_at TEXT,
+            source TEXT NOT NULL DEFAULT 'ocr'
+        );
+        CREATE TABLE stats (
+            resonator_id INTEGER NOT NULL REFERENCES resonators(id) ON DELETE CASCADE,
+            key TEXT NOT NULL,
+            label TEXT NOT NULL,
+            numeric_value REAL,
+            raw_value TEXT,
+            unit TEXT NOT NULL DEFAULT '',
+            confidence REAL NOT NULL DEFAULT 0,
+            source TEXT NOT NULL DEFAULT 'ocr',
+            PRIMARY KEY (resonator_id, key)
+        );
+        INSERT INTO resonators
+            (id, key, name, element, weapon_type, level, ascension, resonance_chain,
+             created_at, updated_at, last_scanned_at, source)
+        VALUES
+            (7, 'legacy-test-resonator', 'Legacy Test Resonator', 'Aero', 'Sword', 90, 6, 2,
+             '2026-12-01T00:00:00.0000000Z', '2026-12-02T00:00:00.0000000Z',
+             '2026-12-02T00:00:00.0000000Z', 'ocr'),
+            (8, 'legacy-empty-name', '   ', NULL, NULL, NULL, NULL, NULL,
+             '2026-12-01T00:00:00.0000000Z', '2026-12-02T00:00:00.0000000Z', NULL, 'ocr');
+        INSERT INTO stats (resonator_id, key, label, numeric_value, raw_value, unit)
+        VALUES
+            (7, 'ATK', '공격력', 1500, '1500', ''),
+            (7, 'CRIT_RATE', '치명타 확률', 65.5, '65.5', '%');
+        """;
+    await command.ExecuteNonQueryAsync();
+}
+
+static void RunDomainRuleTests()
+{
+    var ocrBlock = new OcrTextBlock
+    {
+        Text = "공격력 1,500",
+        Bounds = new TextBounds(10, 20, 120, 24)
+    };
+    var scanCandidate = new ScanFieldCandidate
+    {
+        FieldKey = "ATK",
+        RawValue = "1,500",
+        Bounds = ocrBlock.Bounds,
+        Confidence = ocrBlock.Confidence
+    };
+    Assert(ocrBlock.Confidence is null && scanCandidate.Confidence is null &&
+        scanCandidate.Bounds == new TextBounds(10, 20, 120, 24),
+        "OCR 엔진이 신뢰도를 제공하지 않으면 모델에서 임의의 점수나 영역 정보를 만들어내면 안 됩니다.");
+    Assert((int)ScanScreenType.Unknown == 0 &&
+        Enum.IsDefined(ScanScreenType.ResonatorDetails) &&
+        Enum.IsDefined(ScanScreenType.EchoDetails) &&
+        Enum.IsDefined(ScanScreenType.EchoLoadout),
+        "스캔 화면 유형은 미확인 화면을 포함한 명시적인 값으로 구분되어야 합니다.");
+    var integerValue = OcrValueParsingRules.ParseNumericValue("1 500");
+    Assert(integerValue.Success && integerValue.NumericValue == 1500,
+        "OCR 숫자 파서는 공백이 포함된 정수 값을 정규화해야 합니다.");
+    var percentValue = OcrValueParsingRules.ParseNumericValue("65.5％");
+    Assert(percentValue.Success && percentValue.NumericValue == 65.5 && percentValue.Unit == "%",
+        "OCR 숫자 파서는 전각 퍼센트 기호를 정규화해야 합니다.");
+    var internationalValue = OcrValueParsingRules.ParseNumericValue("1.234,5");
+    Assert(internationalValue.Success && internationalValue.NumericValue == 1234.5,
+        "OCR 숫자 파서는 쉼표 소수점과 점 천 단위 형식을 지원해야 합니다.");
+    var invariantValue = OcrValueParsingRules.ParseNumericValue("1,234.5");
+    Assert(invariantValue.Success && invariantValue.NumericValue == 1234.5,
+        "OCR 숫자 파서는 점 소수점과 쉼표 천 단위 형식을 지원해야 합니다.");
+    var ambiguousValue = OcrValueParsingRules.ParseNumericValue("1,234");
+    Assert(!ambiguousValue.Success && ambiguousValue.NumericValue is null,
+        "OCR 숫자 파서는 소수점과 천 단위 구분이 모호한 값을 추측하면 안 됩니다.");
+    var invalidValue = OcrValueParsingRules.ParseNumericValue("65..5%");
+    Assert(!invalidValue.Success && invalidValue.Error is not null,
+        "OCR 숫자 파서는 잘못된 숫자 형식을 오류로 반환해야 합니다.");
+
+    Assert(BuildRules.ValidateDraft(1, 90, 6, 2, "Manual",
+        new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 100 } }).Count == 1,
+        "BuildRules 정상 입력 검증 실패");
+    Assert(BuildRules.ValidateDraft(1, null, null, null, "Imported", null).Count == 0,
+        "BuildRules 빈 스탯 검증 실패");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildRules.ValidateDraft(0, 90, 6, 2, "Manual", null), "공명자 ID 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => BuildRules.ValidateDraft(1, 90, 6, 2, "Unknown", null), "수집 방식 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => BuildRules.ValidateDraft(1, 90, 6, 2, "Manual", new[]
+    {
+        new BuildStatInput { StatKey = "ATK", NumericValue = 1 },
+        new BuildStatInput { StatKey = "atk", NumericValue = 2 }
+    }), "중복 빌드 스탯 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => BuildRules.ValidateDraft(1, 90, 6, 2, "Manual",
+        new[] { new BuildStatInput { StatKey = "ATK", NumericValue = double.NaN } }), "NaN 빌드 스탯 검증 실패");
+
+    Assert(EchoRules.ValidateSlot(1, 1, "  Echo  ", 4, 25,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44 }, null) == "Echo",
+        "EchoRules 이름 정리 검증 실패");
+    Assert(EchoRules.ValidateSlot(1, 5, "Last", 0, 0,
+        new EchoStatInput { StatKey = "ATK", RawValue = "100" }, null) == "Last",
+        "EchoRules 경계 슬롯 검증 실패");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => EchoRules.ValidateSlot(1, 0, "Echo", 3, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }, null), "슬롯 하한 검증 실패");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => EchoRules.ValidateSlot(1, 6, "Echo", 3, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }, null), "슬롯 상한 검증 실패");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 5, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }, null), "코스트 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 3, 20, null!, null), "주옵션 null 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 3, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }, new EchoStatInput[] { null! }), "부옵션 null 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 3, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 }, new[]
+        {
+            new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 5 },
+            new EchoStatInput { StatKey = "crit_rate", NumericValue = 6 }
+        }), "중복 부옵션 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 3, 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 },
+        new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = double.PositiveInfinity } }), "무한대 부옵션 검증 실패");
+    var metadataComparison = BuildMetadataComparisonRules.Compare(
+        new BuildRecord { GameVersion = "3.1", Level = 90, Ascension = 6, ResonanceChain = 2 },
+        new BuildRecord { GameVersion = "3.0", Level = 90, Ascension = 5, ResonanceChain = 2 });
+    Assert(metadataComparison.Count == 4, "빌드 메타데이터 비교는 네 항목을 모두 포함해야 합니다.");
+    Assert(metadataComparison.Single(x => x.Field == "게임 버전").Result == "값 차이" &&
+        metadataComparison.Single(x => x.Field == "레벨").Result == "일치" &&
+        metadataComparison.Single(x => x.Field == "돌파").Result == "값 차이" &&
+        metadataComparison.Single(x => x.Field == "공명 체인").Result == "일치",
+        "빌드 메타데이터 비교 결과가 올바르지 않습니다.");
+
+    var echoComparison = BuildEchoComparisonRules.Compare(
+        new[]
+        {
+            new EchoSlotRecord
+            {
+                SlotIndex = 1, NameRaw = "Echo A", Cost = 4, SetKey = "Sierra", Level = 25,
+                MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+                SubStats = new List<EchoStatInput> { new() { StatKey = "ATK", NumericValue = 10, DisplayOrder = 0 } }
+            }
+        },
+        new[]
+        {
+            new EchoSlotRecord
+            {
+                SlotIndex = 1, NameRaw = "Echo A", Cost = 4, SetKey = "Sierra", Level = 25,
+                MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+                SubStats = new List<EchoStatInput> { new() { StatKey = "ATK", NumericValue = 10, DisplayOrder = 0 } }
+            },
+            new EchoSlotRecord { SlotIndex = 2, NameRaw = "Echo B", Cost = 3 }
+        });
+    Assert(echoComparison.Count == 5 && echoComparison[0].Result == "일치" &&
+        echoComparison[1].Result == "비교 빌드에만 존재" &&
+        echoComparison[2].Result == "비어 있음",
+        "에코 비교는 5개 슬롯의 일치/한쪽 존재/빈 슬롯을 구분해야 합니다.");
+    var changedEchoComparison = BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo A", Cost = 4 } },
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo A", Cost = 3 } });
+    Assert(changedEchoComparison[0].Result == "값 차이",
+        "에코의 코스트가 다르면 값 차이로 표시해야 합니다.");
+
+    var comparison = BuildStatComparisonRules.Compare(
+        new[]
+        {
+            new BuildStatInput { StatKey = "ATK", NumericValue = 1500 },
+            new BuildStatInput { StatKey = "CRIT_RATE", NumericValue = 65.5, Unit = "%" },
+            new BuildStatInput { StatKey = "HP", NumericValue = 1000 }
+        },
+        new[]
+        {
+            new BuildStatInput { StatKey = "ATK", NumericValue = 1600 },
+            new BuildStatInput { StatKey = "CRIT_RATE", NumericValue = 65.5, Unit = "%" },
+            new BuildStatInput { StatKey = "DEF", NumericValue = 500 }
+        });
+    Assert(comparison.Count == 4, "스탯 비교는 양쪽 기록의 모든 키를 포함해야 합니다.");
+    Assert(comparison.Single(x => x.StatKey == "ATK").Result == "값 차이",
+        "서로 다른 숫자 스탯은 값 차이로 표시해야 합니다.");
+    Assert(comparison.Single(x => x.StatKey == "CRIT_RATE").Result == "일치",
+        "같은 숫자와 단위의 스탯은 일치로 표시해야 합니다.");
+    Assert(comparison.Single(x => x.StatKey == "HP").Result == "확정 빌드에 없음" &&
+        comparison.Single(x => x.StatKey == "DEF").Result == "가져온 기록에 없음",
+        "한쪽에만 존재하는 스탯은 각각 구분해야 합니다.");
+    Console.WriteLine("PASS: Domain BuildRules and EchoRules validation.");
+}
+
+static void ExpectThrowsSync<TException>(Action action, string message) where TException : Exception
+{
+    try { action(); }
+    catch (TException) { return; }
+    throw new InvalidOperationException(message);
+}
+
+static void Assert(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+static async Task ExpectThrows<TException>(Func<Task> action, string message) where TException : Exception
+{
+    try { await action(); }
+    catch (TException) { return; }
+    throw new InvalidOperationException(message);
+}

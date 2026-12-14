@@ -1,19 +1,308 @@
 using System.Windows;
-using TheEndOfWandering.Wpf.Data;
+using System.IO;
+using Microsoft.Win32;
+using TheEndOfWandering.Application.UseCases;
+using System.Text.Json;
+using TheEndOfWandering.Domain.Models;
+using TheEndOfWandering.Domain.Rules;
 using TheEndOfWandering.Wpf.ViewModels;
+using TheEndOfWandering.Infrastructure.Data;
 
 namespace TheEndOfWandering.Wpf;
 
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly LegacyDatabaseImportUseCases _legacyImportUseCases;
+    private readonly DatabaseBackupService _databaseBackupService;
+    private readonly DatabaseRestoreService _databaseRestoreService;
 
-    public MainWindow(ResonatorRepository repository)
+    public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases,
+        EchoLibraryUseCases echoLibraryUseCases, LegacyDatabaseImportUseCases legacyImportUseCases,
+        DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService)
     {
         InitializeComponent();
-        _viewModel = new MainViewModel(repository);
+        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases);
+        _legacyImportUseCases = legacyImportUseCases;
+        _databaseBackupService = databaseBackupService;
+        _databaseRestoreService = databaseRestoreService;
         DataContext = _viewModel;
         Loaded += async (_, _) => await _viewModel.LoadAsync();
+    }
+
+    private async void BackupDatabase_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "전체 데이터베이스 백업 저장",
+            Filter = "SQLite 데이터베이스 (*.db)|*.db|모든 파일 (*.*)|*.*",
+            DefaultExt = ".db",
+            AddExtension = true,
+            FileName = $"wandering-backup-{DateTime.Now:yyyyMMdd-HHmmss}.db"
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            await _databaseBackupService.CreateBackupAsync(dialog.FileName);
+            MessageBox.Show(
+                "공명자, 빌드 이력, 스탯, 에코 슬롯 및 에코 보관함을 포함한 전체 데이터베이스를 백업했습니다.",
+                "데이터베이스 백업",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"데이터베이스 백업에 실패했습니다.\n{ex.Message}",
+                "백업 오류",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private async void RestoreDatabase_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "전체 데이터베이스 백업 선택",
+            Filter = "SQLite 데이터베이스 (*.db)|*.db|모든 파일 (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        var confirmation = MessageBox.Show(
+            "선택한 백업으로 현재 데이터베이스 전체를 교체합니다.\n" +
+            "복원 전에 현재 데이터베이스의 안전 백업을 자동으로 생성합니다.\n" +
+            "복원이 완료되면 앱이 종료되며, 다시 실행해야 합니다. 계속할까요?",
+            "전체 데이터베이스 복원",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (confirmation != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            await _databaseRestoreService.RestoreAsync(dialog.FileName);
+            MessageBox.Show(
+                "데이터베이스 복원이 완료되었습니다.\n앱을 다시 실행하면 복원된 데이터가 적용됩니다.",
+                "복원 완료",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            System.Windows.Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"데이터베이스 복원에 실패했습니다. 기존 데이터베이스를 롤백하도록 시도했습니다.\n{ex.Message}",
+                "복원 오류",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private async void ImportLegacyDatabase_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "기존 WinForms 데이터베이스 선택",
+            Filter = "SQLite 데이터베이스 (*.db;*.sqlite)|*.db;*.sqlite|모든 파일 (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false,
+            InitialDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TheEndOfWandering"),
+            FileName = "wuwa-scanner.db"
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        var confirmation = MessageBox.Show(
+            "선택한 파일에서 공명자 정보와 현재 스탯만 가져옵니다.\n" +
+            "원본 파일은 읽기 전용으로 열며 수정하거나 삭제하지 않습니다.\n" +
+            "가져온 빌드는 검토 필요 상태로 저장됩니다. 계속할까요?",
+            "WinForms 데이터 가져오기",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirmation != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            var result = await _legacyImportUseCases.ImportAsync(dialog.FileName);
+            await _viewModel.LoadAsync();
+            MessageBox.Show(
+                $"가져오기 결과\n\n" +
+                $"[공명자]\n원본: {result.SourceResonators}명\n" +
+                $"가져오기 대상: {result.EligibleResonators}명\n" +
+                $"이번에 가져옴: {result.ImportedResonators}명\n" +
+                $"이미 가져온 항목: {result.SkippedResonators}명\n" +
+                $"이름이 비어 제외됨: {result.IgnoredResonators}명\n\n" +
+                $"[스탯]\n원본: {result.SourceStats}개\n" +
+                $"유효한 스탯: {result.EligibleStats}개\n" +
+                $"이번에 가져옴: {result.ImportedStats}개\n" +
+                $"중복 이관 대상: {result.SkippedStats}개\n" +
+                $"유효하지 않아 제외됨: {result.IgnoredStats}개\n\n" +
+                $"생성된 빌드: {result.ImportedBuilds}개\n" +
+                "가져온 빌드는 검토 필요 상태로 저장되었습니다.",
+                "WinForms 데이터 가져오기",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"데이터를 가져오지 못했습니다.\n{ex.Message}",
+                "WinForms 데이터 가져오기",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private async void ExportEchoLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "에코 보관함 백업 저장",
+            Filter = "JSON 파일 (*.json)|*.json",
+            DefaultExt = ".json",
+            AddExtension = true,
+            FileName = $"echo-library-{DateTime.Now:yyyyMMdd-HHmmss}.json"
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var echoes = await _viewModel.GetEchoLibraryForBackupAsync();
+            var backup = new EchoLibraryBackup
+            {
+                Version = 1,
+                ExportedAt = DateTimeOffset.Now,
+                Echoes = echoes.Select(echo => new EchoLibraryBackupItem
+                {
+                    Name = echo.NameRaw,
+                    Cost = echo.Cost,
+                    SetKey = echo.SetKey,
+                    Level = echo.Level,
+                    MainStat = echo.MainStat,
+                    SubStats = echo.SubStats
+                }).ToList()
+            };
+            var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
+            await File.WriteAllTextAsync(dialog.FileName, json);
+            MessageBox.Show($"에코 {backup.Echoes.Count}개를 백업했습니다.", "에코 보관함 백업",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"백업 파일을 저장하지 못했습니다.\n{ex.Message}", "백업 오류",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void ImportEchoLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "에코 보관함 백업 선택",
+            Filter = "JSON 파일 (*.json)|*.json|모든 파일 (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var json = await File.ReadAllTextAsync(dialog.FileName);
+            var backup = JsonSerializer.Deserialize<EchoLibraryBackup>(json,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+            if (backup is null || backup.Version != 1 || backup.Echoes is null ||
+                backup.Echoes.Count > 5000)
+                throw new InvalidDataException("지원하지 않는 백업 형식이거나 에코 개수가 올바르지 않습니다.");
+
+            foreach (var echo in backup.Echoes)
+            {
+                if (echo.MainStat is null || echo.SubStats is null)
+                    throw new InvalidDataException("주옵션 또는 부옵션 데이터가 누락된 항목이 있습니다.");
+
+                EchoRules.ValidateSlot(1, 1, echo.Name, echo.Cost, echo.Level, echo.MainStat, echo.SubStats);
+            }
+
+            var confirmation = MessageBox.Show(
+                $"백업에서 에코 {backup.Echoes.Count}개를 가져옵니다.\n" +
+                "기존 보관함 항목은 삭제하거나 덮어쓰지 않으며, 동일한 에코도 새 항목으로 추가됩니다. 계속할까요?",
+                "에코 보관함 복원", MessageBoxButton.YesNo, MessageBoxImage.Question);
+
+            if (confirmation != MessageBoxResult.Yes)
+                return;
+
+            var importItems = backup.Echoes.Select(echo => new EchoLibraryRecord
+            {
+                NameRaw = echo.Name,
+                Cost = echo.Cost,
+                SetKey = echo.SetKey,
+                Level = echo.Level,
+                MainStat = echo.MainStat!,
+                SubStats = echo.SubStats!
+            }).ToList();
+
+            await _viewModel.ImportEchoLibraryItemsAsync(importItems);
+            await _viewModel.RefreshEchoLibraryAsync();
+            MessageBox.Show($"에코 {backup.Echoes.Count}개를 보관함에 복원했습니다.",
+                "에코 보관함 복원", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"백업을 복원하지 못했습니다.\n{ex.Message}", "복원 오류",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private sealed class EchoLibraryBackup
+    {
+        public EchoLibraryBackup() { }
+
+        public int Version { get; set; }
+        public DateTimeOffset ExportedAt { get; set; }
+        public List<EchoLibraryBackupItem> Echoes { get; set; } = new();
+    }
+
+    private sealed class EchoLibraryBackupItem
+    {
+        public EchoLibraryBackupItem() { }
+
+        public string Name { get; set; } = "";
+        public int? Cost { get; set; }
+        public string? SetKey { get; set; }
+        public int? Level { get; set; }
+        public EchoStatInput? MainStat { get; set; }
+        public List<EchoStatInput>? SubStats { get; set; }
+    }
+
+    private void ResonatorNavigation_Click(object sender, RoutedEventArgs e)
+    {
+        ResonatorSection.BringIntoView();
+    }
+
+    private void BuildHistoryNavigation_Click(object sender, RoutedEventArgs e)
+    {
+        BuildHistorySection.BringIntoView();
+    }
+
+    private void EchoNavigation_Click(object sender, RoutedEventArgs e)
+    {
+        EchoSection.BringIntoView();
     }
 
     private async void AddResonator_Click(object sender, RoutedEventArgs e)
@@ -34,5 +323,75 @@ public partial class MainWindow : Window
     private void ClearEditor_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.ClearEditor();
+    }
+
+    private void AddEchoSubStat_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.AddEchoSubStat();
+    }
+
+    private async void SaveEchoSlot_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.SaveEchoSlotAsync();
+    }
+
+    private async void RemoveEchoSlot_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.RemoveEchoSlotAsync();
+    }
+
+    private void ResetEchoLibraryFilters_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.ResetEchoLibraryFilters();
+    }
+
+    private async void SaveEchoToLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.SaveCurrentEchoToLibraryAsync();
+    }
+
+    private async void UpdateLibraryEcho_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.UpdateSelectedLibraryEchoAsync();
+    }
+
+    private async void EquipLibraryEcho_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.EquipSelectedLibraryEchoAsync();
+    }
+
+    private async void DeleteLibraryEcho_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.DeleteSelectedLibraryEchoAsync();
+    }
+
+    private async void SaveBuildMetadata_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.SaveSelectedBuildMetadataAsync();
+    }
+
+    private async void SaveBuildStats_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.SaveSelectedBuildStatsAsync();
+    }
+
+    private async void CloneBuild_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.CloneSelectedBuildAsync();
+    }
+
+    private async void ConfirmBuild_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.ConfirmSelectedBuildAsync();
+    }
+
+    private void AddBuildStat_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.AddBuildStat();
+    }
+
+    private async void CreateBuild_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.CreateBuildAsync();
     }
 }

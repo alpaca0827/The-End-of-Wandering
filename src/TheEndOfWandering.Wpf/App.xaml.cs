@@ -1,11 +1,45 @@
 using System.Windows;
-using TheEndOfWandering.Wpf.Data;
+using System.IO;
+using TheEndOfWandering.Infrastructure.Data;
+using TheEndOfWandering.Application.UseCases;
 
 namespace TheEndOfWandering.Wpf;
 
-public partial class App : Application
+public partial class App : System.Windows.Application
 {
-    public DatabaseInitializer Database { get; } = new();
+    public DatabaseInitializer Database { get; private set; } = null!;
+
+    private static string? ResolveDatabasePath(string[] args)
+    {
+        string? databasePath = null;
+
+        for (var index = 0; index < args.Length; index++)
+        {
+            string? value = null;
+            if (string.Equals(args[index], "--database", StringComparison.OrdinalIgnoreCase))
+            {
+                if (index + 1 >= args.Length || string.IsNullOrWhiteSpace(args[index + 1]))
+                    throw new ArgumentException("--database 옵션 뒤에 DB 파일 경로를 지정해야 합니다.");
+                value = args[++index];
+            }
+            else if (args[index].StartsWith("--database=", StringComparison.OrdinalIgnoreCase))
+            {
+                value = args[index]["--database=".Length..];
+                if (string.IsNullOrWhiteSpace(value))
+                    throw new ArgumentException("--database 옵션 뒤에 DB 파일 경로를 지정해야 합니다.");
+            }
+
+            if (value is null)
+                continue;
+
+            if (databasePath is not null)
+                throw new ArgumentException("--database 옵션은 한 번만 지정할 수 있습니다.");
+
+            databasePath = Path.GetFullPath(value);
+        }
+
+        return databasePath;
+    }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -13,8 +47,16 @@ public partial class App : Application
 
         try
         {
+            Database = new DatabaseInitializer(ResolveDatabasePath(e.Args));
             await Database.InitializeAsync();
-            var window = new MainWindow(new ResonatorRepository(Database));
+            var resonatorUseCases = new ResonatorUseCases(new ResonatorRepository(Database));
+            var buildUseCases = new BuildUseCases(new BuildRepository(Database));
+            var echoUseCases = new EchoUseCases(new EchoRepository(Database));
+            var echoLibraryUseCases = new EchoLibraryUseCases(new EchoLibraryRepository(Database), echoUseCases);
+            var legacyImportUseCases = new LegacyDatabaseImportUseCases(new LegacyDatabaseImporter(Database));
+            var databaseBackupService = new DatabaseBackupService(Database);
+            var databaseRestoreService = new DatabaseRestoreService(Database);
+            var window = new MainWindow(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, legacyImportUseCases, databaseBackupService, databaseRestoreService);
             MainWindow = window;
             window.Show();
         }

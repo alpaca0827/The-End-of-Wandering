@@ -1,4 +1,4 @@
-namespace TheEndOfWandering.Wpf.Models;
+namespace TheEndOfWandering.Domain.Models;
 
 public sealed class BuildRecord
 {
@@ -13,4 +13,6 @@ public sealed class BuildRecord
     public string CollectionMethod { get; init; } = "";
     public string Status { get; init; } = "";
     public string? UserNote { get; init; }
+    public bool IsCurrent { get; init; }
+    public string CurrentLabel => IsCurrent ? "현재 빌드" : "과거 기록";
 }

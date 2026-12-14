@@ -19,9 +19,9 @@
 - [ ] Windows에서 WPF 솔루션 빌드 및 실행 검증
 - [ ] SQLite 통합 테스트 작성/실행
 - [ ] 빌드/스탯/에코/스캔 테이블 추가 마이그레이션
-- [ ] Domain/Application/Infrastructure 분리
+- [x] Domain/Application/Infrastructure 프로젝트 분리 및 SQLite 저장소 구현 이동
 
-현재 WPF에는 공명자 수동 등록 수직 기능이 반영되어 있다. 실제 코드의 첫 마이그레이션은 SchemaMigrations와 GameResonators 테이블만 생성하며, 빌드/에코/스캔 스키마는 아직 구현되지 않았다. 이 환경에서는 Windows 빌드를 실행하지 않았으므로 컴파일 성공으로 간주하지 않는다. 상세 범위는 docs/MVP_IMPLEMENTATION_STATUS.md를 기준으로 한다.
+WPF에는 공명자 수동 등록, 빌드/스탯/에코 입력 및 SQLite 저장 기반이 반영되어 있다. Domain/Application/Infrastructure 프로젝트가 분리되었으며, Windows CI와 사용자의 로컬 WPF 시작 검증을 통해 실행 기반을 확인했다. 상세 범위는 docs/MVP_IMPLEMENTATION_STATUS.md를 기준으로 한다.
 
 ---
 
@@ -46,12 +46,12 @@
 
 ## Milestone 1 — 솔루션 구조 및 WPF 진입점
 
-- [ ] `src/TheEndOfWandering.Domain` 생성
-- [ ] `src/TheEndOfWandering.Application` 생성
-- [ ] `src/TheEndOfWandering.Infrastructure` 생성
+- [x] `src/TheEndOfWandering.Domain` 생성
+- [x] `src/TheEndOfWandering.Application` 생성
+- [x] `src/TheEndOfWandering.Infrastructure` 생성
 - [ ] `src/TheEndOfWandering.App` WPF 프로젝트 생성
-- [ ] `tests` 프로젝트 구성
-- [ ] 프로젝트 참조 방향 검증
+- [x] `tests` 프로젝트 구성
+- [x] 프로젝트 참조 방향 1차 구성 (Domain → Application → Infrastructure/WPF)
 - [ ] 기본 WPF 창과 다크 테마 리소스 추가
 - [ ] Debug/Release 빌드 검증
 
@@ -147,4 +147,4 @@
 
 ## 바로 다음 작업
 
-Milestone 0부터 시작한다. 우선 현재 저장소의 프로젝트/테스트/DB 구조를 다시 확인하고, 기존 WinForms 앱의 빌드 가능 상태를 기준선으로 기록한다. 그 결과를 바탕으로 WPF 프로젝트를 추가하되 기존 앱을 먼저 삭제하거나 덮어쓰지 않는다.
+다음 작업은 Application 유스케이스/DTO를 추가하고 ViewModel의 저장소 직접 호출을 유스케이스 호출로 전환하는 것이다. 기존 WinForms 앱과 데이터는 계속 보존한다.

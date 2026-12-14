@@ -168,6 +168,16 @@ TheEndOfWandering/
 - App은 Application의 유스케이스를 호출하고 ViewModel을 통해 화면에 결과를 표시한다.
 - 화면 코드비하인드에는 UI 동작 외의 데이터 처리나 DB 쿼리를 넣지 않는다.
 
+### 6.2 현재 적용 상태 (2026-12-10)
+
+- `TheEndOfWandering.Domain` 프로젝트를 `net10.0`으로 생성했다.
+- 공명자/빌드/에코 데이터 모델을 Domain 프로젝트로 이동했으며, Domain은 WPF 및 SQLite 패키지를 참조하지 않는다.
+- `TheEndOfWandering.Application` 프로젝트를 추가하고 Domain만 참조하도록 구성했다.
+- Application에 공명자/빌드/에코 저장소 추상 인터페이스를 정의했다.
+- WPF ViewModel과 MainWindow는 Application 인터페이스에 의존하고, 기존 SQLite Repository가 해당 인터페이스를 구현한다.
+- SQLite 구현은 아직 WPF 프로젝트에 남아 있다. 다음 단계에서 Infrastructure로 이동하고 Application 유스케이스를 분리한다.
+- 기존 WPF 화면과 저장 동작은 유지하며, 계층 이동마다 Windows CI로 회귀 검증한다.
+
 ## 7. 데이터 수집 설계
 
 ### 7.1 전체 파이프라인
