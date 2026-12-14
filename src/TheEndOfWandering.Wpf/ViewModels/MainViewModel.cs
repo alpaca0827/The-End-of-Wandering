@@ -53,12 +53,30 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _selectedEchoLibrarySet = "전체";
     private string _selectedEchoLibrarySort = "최근 저장순";
     private readonly ScanUseCases _scanUseCases;
+    private readonly ScanReviewUseCases _scanReviewUseCases;
+    private ScanSessionRecord? _selectedScanSession;
+    private ScanFieldRecord? _selectedScanReviewField;
+    private string _scanCorrectionValue = "";
     private ScanScreenType _selectedScanScreenType = ScanScreenType.ResonatorDetails;
     private string _scanResultMessage = "게임을 실행하고 공명자 속성 상세 화면을 연 뒤 캡처를 시작하세요.";
     private bool _isScanning;
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<ScanFieldResult> ScanFields { get; } = new();
+    public ObservableCollection<ScanSessionRecord> ScanSessions { get; } = new();
+    public ObservableCollection<ScanFieldRecord> ScanReviewFields { get; } = new();
+    public ScanSessionRecord? SelectedScanSession
+    {
+        get => _selectedScanSession;
+        set { if (SetField(ref _selectedScanSession, value) && value is not null) _ = LoadScanReviewFieldsAsync(value.Id); }
+    }
+    public ScanFieldRecord? SelectedScanReviewField
+    {
+        get => _selectedScanReviewField;
+        set { if (SetField(ref _selectedScanReviewField, value)) { ScanCorrectionValue = value?.ParsedValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""; OnPropertyChanged(nameof(CanReviewScanField)); } }
+    }
+    public string ScanCorrectionValue { get => _scanCorrectionValue; set => SetField(ref _scanCorrectionValue, value); }
+    public bool CanReviewScanField => SelectedScanReviewField?.ReviewStatus == "Pending";
     public ObservableCollection<ScanScreenOption> ScanScreenOptions { get; } = new()
     {
         new("공명자 속성 상세", ScanScreenType.ResonatorDetails),
@@ -220,13 +238,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int ResonatorCount => Resonators.Count;
     public int BuildHistoryCount => BuildHistory.Count;
 
-    public MainViewModel(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases, EchoLibraryUseCases echoLibraryUseCases, ScanUseCases scanUseCases)
+    public MainViewModel(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases, EchoLibraryUseCases echoLibraryUseCases, ScanUseCases scanUseCases, ScanReviewUseCases scanReviewUseCases)
     {
         _resonatorUseCases = resonatorUseCases;
         _buildUseCases = buildUseCases;
         _echoUseCases = echoUseCases;
         _echoLibraryUseCases = echoLibraryUseCases;
         _scanUseCases = scanUseCases;
+        _scanReviewUseCases = scanReviewUseCases;
         Resonators.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ResonatorCount));
         BuildHistory.CollectionChanged += (_, _) => OnPropertyChanged(nameof(BuildHistoryCount));
         BuildHistoryView = CollectionViewSource.GetDefaultView(BuildHistory);
@@ -272,6 +291,62 @@ public sealed class MainViewModel : INotifyPropertyChanged
             IsScanning = false;
             OnPropertyChanged(nameof(CanApplyScanResults));
         }
+    }
+
+
+    public async Task LoadScanHistoryAsync(long? selectSessionId = null)
+    {
+        var sessions = await _scanReviewUseCases.GetRecentAsync();
+        ScanSessions.Clear();
+        foreach (var session in sessions) ScanSessions.Add(session);
+        SelectedScanSession = selectSessionId.HasValue
+            ? ScanSessions.FirstOrDefault(x => x.Id == selectSessionId.Value)
+            : ScanSessions.FirstOrDefault();
+    }
+
+    private async Task LoadScanReviewFieldsAsync(long sessionId)
+    {
+        var fields = await _scanReviewUseCases.GetFieldsAsync(sessionId);
+        if (SelectedScanSession?.Id != sessionId) return;
+        ScanReviewFields.Clear();
+        foreach (var field in fields) ScanReviewFields.Add(field);
+        SelectedScanReviewField = null;
+    }
+
+    public async Task AcceptSelectedScanFieldAsync()
+    {
+        if (!CanReviewScanField || SelectedScanReviewField is null) return;
+        try
+        {
+            await _scanReviewUseCases.AcceptAsync(SelectedScanReviewField.Id);
+            await LoadScanReviewFieldsAsync(SelectedScanSession!.Id);
+            await LoadScanHistoryAsync(SelectedScanSession.Id);
+        }
+        catch (Exception ex) { ShowError("OCR 필드를 승인하지 못했습니다.", ex); }
+    }
+
+    public async Task CorrectSelectedScanFieldAsync()
+    {
+        if (!CanReviewScanField || SelectedScanReviewField is null) return;
+        try
+        {
+            await _scanReviewUseCases.CorrectAsync(SelectedScanReviewField.Id, ScanCorrectionValue);
+            await LoadScanReviewFieldsAsync(SelectedScanSession!.Id);
+            await LoadScanHistoryAsync(SelectedScanSession.Id);
+        }
+        catch (Exception ex) { ShowError("OCR 필드를 수정하지 못했습니다.", ex); }
+    }
+
+    public async Task RejectSelectedScanFieldAsync()
+    {
+        if (!CanReviewScanField || SelectedScanReviewField is null) return;
+        try
+        {
+            await _scanReviewUseCases.RejectAsync(SelectedScanReviewField.Id);
+            await LoadScanReviewFieldsAsync(SelectedScanSession!.Id);
+            await LoadScanHistoryAsync(SelectedScanSession.Id);
+        }
+        catch (Exception ex) { ShowError("OCR 필드를 거부하지 못했습니다.", ex); }
     }
 
     public async Task ApplyScanResultsToDraftAsync()
