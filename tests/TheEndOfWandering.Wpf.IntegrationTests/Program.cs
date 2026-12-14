@@ -537,6 +537,31 @@ try
         () => backupService.CreateBackupAsync(databasePath),
         "현재 사용 중인 데이터베이스를 백업 대상으로 덮어쓰면 안 됩니다.");
 
+    var restoreDatabasePath = Path.Combine(root, "restore-target", "wandering.db");
+    var restoreDatabase = new DatabaseInitializer(restoreDatabasePath);
+    await restoreDatabase.InitializeAsync();
+    var restoreResonators = new ResonatorUseCases(new ResonatorRepository(restoreDatabase));
+    await restoreResonators.AddManualAsync("Temporary Target Only", "Aero", "Sword");
+
+    var restoreService = new DatabaseRestoreService(restoreDatabase);
+    await restoreService.RestoreAsync(backupPath);
+    var restoredResonators = await restoreResonators.GetAllAsync();
+    Assert(restoredResonators.Any(x => x.Name == "Independent Current Resonator") &&
+        !restoredResonators.Any(x => x.Name == "Temporary Target Only"),
+        "복원은 백업의 데이터를 적용하고 기존 대상 데이터베이스 내용을 교체해야 합니다.");
+    Assert(Directory.GetFiles(Path.GetDirectoryName(restoreDatabasePath)!, "wandering-before-restore-*.db").Length == 1,
+        "복원 전 기존 데이터베이스의 안전 백업을 보존해야 합니다.");
+
+    var invalidBackupPath = Path.Combine(root, "invalid-backup.db");
+    await File.WriteAllTextAsync(invalidBackupPath, "not a SQLite database");
+    await ExpectThrows<Exception>(
+        () => restoreService.RestoreAsync(invalidBackupPath),
+        "손상되거나 SQLite가 아닌 백업은 복원 전에 거부해야 합니다.");
+    var afterRejectedRestore = await restoreResonators.GetAllAsync();
+    Assert(afterRejectedRestore.Any(x => x.Name == "Independent Current Resonator") &&
+        !afterRejectedRestore.Any(x => x.Name == "Temporary Target Only"),
+        "잘못된 백업을 거부한 뒤 현재 데이터베이스는 변경되지 않아야 합니다.");
+
     Console.WriteLine("PASS: SQLite initialization, resonator/build/echo application use cases, persistence, confirmation, verification, validation, and foreign keys.");
 }
 finally
