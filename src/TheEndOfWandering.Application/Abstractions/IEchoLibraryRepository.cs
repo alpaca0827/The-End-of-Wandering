@@ -21,6 +21,7 @@ public interface IEchoLibraryRepository
         EchoStatInput mainStat,
         IReadOnlyCollection<EchoStatInput>? subStats = null,
         CancellationToken cancellationToken = default);
+    Task AddManyAsync(IReadOnlyCollection<EchoLibraryRecord> echoes, CancellationToken cancellationToken = default);
     Task DeleteAsync(long echoId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<EchoLibraryRecord>> GetAllAsync(CancellationToken cancellationToken = default);
 }
