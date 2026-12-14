@@ -87,8 +87,6 @@ public sealed class DatabaseRestoreService
         {
             if (File.Exists(stagedPath))
                 File.Delete(stagedPath);
-            if (File.Exists(rollbackPath))
-                File.Delete(rollbackPath);
         }
     }
 
@@ -156,6 +154,23 @@ public sealed class DatabaseRestoreService
         var schemaVersion = Convert.ToInt32(await version.ExecuteScalarAsync(cancellationToken));
         if (schemaVersion is < 1 or > 6)
             throw new InvalidDataException($"지원하지 않는 데이터베이스 스키마 버전입니다: {schemaVersion}");
+
+        var requiredTables = new List<string> { "SchemaMigrations", "GameResonators" };
+        if (schemaVersion >= 2)
+            requiredTables.AddRange(new[] { "GameEchoes", "ResonatorBuilds", "CurrentBuilds", "ResonatorStats", "Echoes", "EchoStats", "ScanSessions", "ScanFieldResults" });
+        if (schemaVersion >= 5)
+            requiredTables.Add("LegacyImportMappings");
+        if (schemaVersion >= 6)
+            requiredTables.AddRange(new[] { "EchoLibrary", "EchoLibraryStats" });
+
+        foreach (var table in requiredTables)
+        {
+            await using var tableCheck = connection.CreateCommand();
+            tableCheck.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = $name;";
+            tableCheck.Parameters.AddWithValue("$name", table);
+            if (Convert.ToInt32(await tableCheck.ExecuteScalarAsync(cancellationToken)) != 1)
+                throw new InvalidDataException($"백업 파일에 필수 테이블이 없습니다: {table}");
+        }
     }
 
     private static void DeleteSidecarFiles(string databasePath)
