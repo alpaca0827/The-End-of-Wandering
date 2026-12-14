@@ -453,7 +453,21 @@
                             <TextBlock Text="보관한 에코를 다시 선택한 빌드의 슬롯에 적용할 수 있습니다."
                                        FontSize="10" Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,9"
                                        TextWrapping="Wrap" />
-                            <ListBox ItemsSource="{Binding EchoLibrary}" SelectedItem="{Binding SelectedLibraryEcho, Mode=TwoWay}"
+                            <TextBox Text="{Binding EchoLibrarySearchText, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="에코 이름, 세트 또는 주옵션 검색" Background="#20232D"
+                                     Foreground="{StaticResource TextBrush}" BorderBrush="#383C49"
+                                     Padding="8" Margin="0,0,0,7" />
+                            <UniformGrid Columns="2" Margin="0,0,0,7">
+                                <ComboBox ItemsSource="{Binding EchoLibraryCostOptions}" SelectedItem="{Binding SelectedEchoLibraryCost, Mode=TwoWay}"
+                                          Background="#20232D" Foreground="{StaticResource TextBrush}" BorderBrush="#383C49"
+                                          Padding="7" Margin="0,0,4,0" ToolTip="코스트 필터" />
+                                <ComboBox ItemsSource="{Binding EchoLibrarySetOptions}" SelectedItem="{Binding SelectedEchoLibrarySet, Mode=TwoWay}"
+                                          Background="#20232D" Foreground="{StaticResource TextBrush}" BorderBrush="#383C49"
+                                          Padding="7" Margin="4,0,0,0" ToolTip="세트 필터" />
+                            </UniformGrid>
+                            <TextBlock Text="{Binding EchoLibraryView.Count, StringFormat=검색 결과 {0}개}" FontSize="9"
+                                       Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,6" />
+                            <ListBox ItemsSource="{Binding EchoLibraryView}" SelectedItem="{Binding SelectedLibraryEcho, Mode=TwoWay}"
                                      Background="Transparent" BorderThickness="0" MaxHeight="220">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
