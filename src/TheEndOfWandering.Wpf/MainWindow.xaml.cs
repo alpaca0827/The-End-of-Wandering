@@ -15,15 +15,17 @@ public partial class MainWindow : Window
     private readonly MainViewModel _viewModel;
     private readonly LegacyDatabaseImportUseCases _legacyImportUseCases;
     private readonly DatabaseBackupService _databaseBackupService;
+    private readonly DatabaseRestoreService _databaseRestoreService;
 
     public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases,
         EchoLibraryUseCases echoLibraryUseCases, LegacyDatabaseImportUseCases legacyImportUseCases,
-        DatabaseBackupService databaseBackupService)
+        DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService)
     {
         InitializeComponent();
         _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases);
         _legacyImportUseCases = legacyImportUseCases;
         _databaseBackupService = databaseBackupService;
+        _databaseRestoreService = databaseRestoreService;
         DataContext = _viewModel;
         Loaded += async (_, _) => await _viewModel.LoadAsync();
     }
@@ -56,6 +58,50 @@ public partial class MainWindow : Window
             MessageBox.Show(
                 $"데이터베이스 백업에 실패했습니다.\n{ex.Message}",
                 "백업 오류",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+    }
+
+    private async void RestoreDatabase_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "전체 데이터베이스 백업 선택",
+            Filter = "SQLite 데이터베이스 (*.db)|*.db|모든 파일 (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        var confirmation = MessageBox.Show(
+            "선택한 백업으로 현재 데이터베이스 전체를 교체합니다.\\n" +
+            "복원 전에 현재 데이터베이스의 안전 백업을 자동으로 생성합니다.\\n" +
+            "복원이 완료되면 앱이 종료되며, 다시 실행해야 합니다. 계속할까요?",
+            "전체 데이터베이스 복원",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+
+        if (confirmation != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            await _databaseRestoreService.RestoreAsync(dialog.FileName);
+            MessageBox.Show(
+                "데이터베이스 복원이 완료되었습니다.\\n앱을 다시 실행하면 복원된 데이터가 적용됩니다.",
+                "복원 완료",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"데이터베이스 복원에 실패했습니다. 기존 데이터는 복구 절차를 거쳐 보존됩니다.\\n{ex.Message}",
+                "복원 오류",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
