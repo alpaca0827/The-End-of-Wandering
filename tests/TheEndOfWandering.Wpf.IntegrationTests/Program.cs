@@ -902,6 +902,40 @@ static void RunDomainRuleTests()
     Assert(realMapped.GetValueOrDefault("HP") == 7525 && realMapped.GetValueOrDefault("ATK") == 756 &&
         realMapped.GetValueOrDefault("CRIT_RATE") == 36.3 && realMapped.GetValueOrDefault("ENERGY_REGEN") == 47.9,
         "좌표 기준으로 같은 행의 라벨/값을 짝짓고, 아이콘 블록보다 가까운 실제 라벨에 값을 붙여야 합니다.");
+    // 사용자 제공 919x513 에코 장착 화면 캡처의 오른쪽 스탯 패널(2026-12-14).
+    // 라벨과 값은 서로 떨어진 OCR 블록으로 들어오며, 메인 옵션과 부옵션이 세로로 이어진다.
+    var equippedEchoPanel = labelParser.Parse(ScanScreenType.EchoDetails, new[]
+    {
+        new OcrTextBlock { Text = "COST 4", Bounds = new TextBounds(716, 100, 48, 14) },
+        new OcrTextBlock { Text = "+25", Bounds = new TextBounds(716, 109, 20, 13) },
+        new OcrTextBlock { Text = "방어력", Bounds = new TextBounds(716, 118, 30, 14) },
+        new OcrTextBlock { Text = "41.8%", Bounds = new TextBounds(856, 120, 34, 11) },
+        new OcrTextBlock { Text = "공격력", Bounds = new TextBounds(716, 137, 30, 12) },
+        new OcrTextBlock { Text = "150", Bounds = new TextBounds(870, 138, 20, 11) },
+        new OcrTextBlock { Text = "크리티컬 피해", Bounds = new TextBounds(709, 157, 80, 13) },
+        new OcrTextBlock { Text = "12.6%", Bounds = new TextBounds(858, 158, 32, 10) },
+        new OcrTextBlock { Text = "HP", Bounds = new TextBounds(710, 174, 20, 10) },
+        new OcrTextBlock { Text = "8.6%", Bounds = new TextBounds(863, 174, 27, 10) },
+        new OcrTextBlock { Text = "공격력", Bounds = new TextBounds(709, 190, 29, 11) },
+        new OcrTextBlock { Text = "7.9%", Bounds = new TextBounds(864, 190, 26, 10) },
+        new OcrTextBlock { Text = "방어력", Bounds = new TextBounds(709, 205, 29, 11) },
+        new OcrTextBlock { Text = "9.0%", Bounds = new TextBounds(862, 205, 28, 10) },
+        new OcrTextBlock { Text = "공명 효율", Bounds = new TextBounds(709, 221, 42, 12) },
+        new OcrTextBlock { Text = "12.4%", Bounds = new TextBounds(858, 221, 32, 10) },
+        new OcrTextBlock { Text = "에코 어빌리티", Bounds = new TextBounds(709, 245, 70, 14) }
+    });
+    var equippedEchoKeys = equippedEchoPanel
+        .Select(f => (Key: OcrStatLabelRules.TryMapStatKey(f.FieldKey, f.Unit), f.ParsedValue))
+        .ToArray();
+    Assert(equippedEchoKeys.Length == 7 &&
+        equippedEchoKeys[0] == ("DEF_PCT", 41.8) &&
+        equippedEchoKeys[1] == ("ATK", 150) &&
+        equippedEchoKeys[2] == ("CRIT_DMG", 12.6) &&
+        equippedEchoKeys[3] == ("HP_PCT", 8.6) &&
+        equippedEchoKeys[4] == ("ATK_PCT", 7.9) &&
+        equippedEchoKeys[5] == ("DEF_PCT", 9.0) &&
+        equippedEchoKeys[6] == ("ENERGY_REGEN", 12.4),
+        "사용자 제공 에코 장착 화면의 메인 옵션 1개와 부옵션 6개를 각각 올바른 값으로 파싱해야 합니다.");
     var competingPairs = labelParser.Parse(ScanScreenType.EchoDetails, new[]
     {
         new OcrTextBlock { Text = "첫 번째 라벨", Bounds = new TextBounds(0, 0, 10, 10) },
