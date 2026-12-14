@@ -163,7 +163,7 @@ WPF에는 공명자 수동 등록, 빌드/스탯/에코 입력 및 SQLite 저장
 - [ ] Windows CI 결과 확인
 - [ ] 실제 Windows 게임 창 캡처 및 OCR UI 수동 검증
 - [ ] ScanSession/ScanFieldResults 저장소 연결 및 스캔 이력 UI
-- [x] 필드별 승인·수정·거부 처리 (스캔 이력 저장 및 WPF 검토 UI 연결; Windows CI 검증 대기)와 검토 결과 반영
+- [ ] 필드별 승인·수정·거부 처리 (구현 완료, Windows CI 검증 대기)와 검토 결과 반영
 - [ ] 에코 상세/장착 화면의 영역 기반 파싱 및 보관함 연결
 
 PR: https://github.com/alpaca0827/The-End-of-Wandering/pull/3
