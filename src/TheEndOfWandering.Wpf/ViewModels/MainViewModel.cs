@@ -475,7 +475,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 };
                 BuildStatComparisons.Add(new BuildStatComparison(item.StatKey, item.ImportedValue, item.ConfirmedValue, result));
             }
-            foreach (var item in CompareEchoSlots(selectedEchoes, comparisonEchoes))
+            foreach (var item in BuildEchoComparisonRules.Compare(selectedEchoes, comparisonEchoes))
                 BuildEchoComparisons.Add(item);
 
             ReviewComparisonMessage = $"빌드 #{selected.Id}와 #{comparison.Id}의 메타데이터, 스탯, 에코 5슬롯을 비교한 결과입니다.";
@@ -486,36 +486,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    private static IReadOnlyList<BuildEchoComparison> CompareEchoSlots(
-        IReadOnlyCollection<EchoSlotRecord> selected,
-        IReadOnlyCollection<EchoSlotRecord> comparison)
-    {
-        var left = selected.ToDictionary(x => x.SlotIndex);
-        var right = comparison.ToDictionary(x => x.SlotIndex);
-        return Enumerable.Range(1, 5).Select(slot =>
-        {
-            left.TryGetValue(slot, out var a);
-            right.TryGetValue(slot, out var b);
-            var leftText = FormatEcho(a);
-            var rightText = FormatEcho(b);
-            var result = a is null ? (b is null ? "비어 있음" : "비교 빌드에만 존재")
-                : b is null ? "선택 빌드에만 존재"
-                : string.Equals(leftText, rightText, StringComparison.Ordinal) ? "일치" : "값 차이";
-            return new BuildEchoComparison(slot, leftText, rightText, result);
-        }).ToArray();
-    }
-
-    private static string FormatEcho(EchoSlotRecord? echo)
-    {
-        if (echo is null) return "—";
-        var main = echo.MainStat is null ? "주옵션 없음"
-            : $"{echo.MainStat.StatKey}: {echo.MainStat.NumericValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? echo.MainStat.RawValue}{echo.MainStat.Unit}";
-        var sub = string.Join(", ", echo.SubStats.OrderBy(x => x.DisplayOrder)
-            .Select(x => $"{x.StatKey}: {x.NumericValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? x.RawValue}{x.Unit}"));
-        return $"{echo.NameRaw} | 코스트 {echo.Cost?.ToString() ?? "—"} | {echo.SetKey ?? "세트 없음"} | Lv.{echo.Level?.ToString() ?? "—"} | {main} | 부옵션: {(string.IsNullOrWhiteSpace(sub) ? "없음" : sub)}";
-    }
-
-    private async Task LoadSelectedBuildStatsAsync(BuildRecord selected)
+        private async Task LoadSelectedBuildStatsAsync(BuildRecord selected)
     {
         try
         {
