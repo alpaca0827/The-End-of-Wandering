@@ -480,26 +480,56 @@
                             <TextBlock Text="{Binding EchoLibraryView.Count, StringFormat=검색 결과 {0}개}" FontSize="9"
                                        Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,6" />
                             <ListBox ItemsSource="{Binding EchoLibraryView}" SelectedItem="{Binding SelectedLibraryEcho, Mode=TwoWay}"
-                                     Background="Transparent" BorderThickness="0" MaxHeight="220">
+                                     Background="Transparent" BorderThickness="0" MaxHeight="260">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <Border Background="#20232D" CornerRadius="7" Padding="9" Margin="0,0,0,5">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding NameRaw}" FontSize="11" FontWeight="SemiBold" />
-                                                    <TextBlock Text="{Binding SetKey}" FontSize="9"
-                                                               Foreground="{StaticResource MutedTextBrush}" Margin="0,3,0,0" />
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding NameRaw}" FontSize="11" FontWeight="SemiBold"
+                                                               VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                                        <TextBlock Text="{Binding Cost, StringFormat=C{0}}"
+                                                                   FontSize="9" Foreground="{StaticResource AccentBrush}"
+                                                                   Margin="0,0,8,0" />
+                                                        <TextBlock Text="{Binding Level, StringFormat=Lv.{0}}"
+                                                                   FontSize="9" Foreground="{StaticResource MutedTextBrush}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <TextBlock Text="{Binding SetKey}" FontSize="9"
+                                                           Foreground="{StaticResource MutedTextBrush}" Margin="0,3,0,0" />
+                                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                                     <TextBlock Text="{Binding MainStat.StatKey}" FontSize="9"
-                                                               Foreground="{StaticResource AccentBrush}" Margin="0,3,0,0" />
+                                                               Foreground="{StaticResource AccentBrush}" />
+                                                    <TextBlock Text="{Binding MainStat.NumericValue, StringFormat=  {0:0.##}}"
+                                                               FontSize="9" Foreground="{StaticResource AccentBrush}" />
+                                                    <TextBlock Text="{Binding MainStat.Unit}" FontSize="9"
+                                                               Foreground="{StaticResource AccentBrush}" />
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="1" Text="{Binding Cost}"
-                                                           FontSize="10" Foreground="{StaticResource MutedTextBrush}"
-                                                           VerticalAlignment="Center" />
-                                            </Grid>
+                                                <ItemsControl ItemsSource="{Binding SubStats}" Margin="0,3,0,0">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <UniformGrid Columns="2" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <StackPanel Orientation="Horizontal" Margin="0,1,6,1">
+                                                                <TextBlock Text="{Binding StatKey}" FontSize="8"
+                                                                           Foreground="{StaticResource MutedTextBrush}" />
+                                                                <TextBlock Text="{Binding NumericValue, StringFormat=  {0:0.##}}"
+                                                                           FontSize="8" Foreground="{StaticResource MutedTextBrush}" />
+                                                                <TextBlock Text="{Binding Unit}" FontSize="8"
+                                                                           Foreground="{StaticResource MutedTextBrush}" />
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
                                         </Border>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
