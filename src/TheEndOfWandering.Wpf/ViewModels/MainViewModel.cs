@@ -272,11 +272,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             var result = await _scanUseCases.ScanGameWindowAsync(SelectedScanScreenType, CancellationToken.None);
+            var sessionId = await _scanReviewUseCases.SaveAsync(SelectedResonator?.Id, SelectedScanScreenType, result);
+            await LoadScanHistoryAsync(sessionId);
             foreach (var field in result.Fields)
                 ScanFields.Add(field);
 
             ScanResultMessage = result.Success
-                ? $"인식 완료 · {ScanFields.Count}개 후보 · 매핑된 스탯 {ScanFields.Count(x => x.StatKey is not null)}개"
+                ? $"인식 완료 · 세션 #{sessionId} · {ScanFields.Count}개 후보 · 매핑된 스탯 {ScanFields.Count(x => x.StatKey is not null)}개"
                 : result.FailureReason ?? "인식된 스탯이 없습니다.";
             OnPropertyChanged(nameof(CanApplyScanResults));
             StatusMessage = ScanResultMessage;
