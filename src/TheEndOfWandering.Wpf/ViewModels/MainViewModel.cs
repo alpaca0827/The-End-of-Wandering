@@ -426,11 +426,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public Task RefreshEchoLibraryAsync() => LoadEchoLibraryAsync();
 
-    public async Task ImportEchoLibraryItemAsync(string name, int? cost, string? setKey, int? level,
-        EchoStatInput mainStat, IReadOnlyCollection<EchoStatInput> subStats)
-    {
-        await _echoLibraryUseCases.AddAsync(name, cost, setKey, level, mainStat, subStats);
-    }
+    public Task ImportEchoLibraryItemsAsync(IReadOnlyCollection<EchoLibraryRecord> echoes) =>
+        _echoLibraryUseCases.AddManyAsync(echoes);
 
     private async Task LoadEchoLibraryAsync()
     {
