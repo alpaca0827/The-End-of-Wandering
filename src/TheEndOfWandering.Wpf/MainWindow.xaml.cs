@@ -100,7 +100,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             MessageBox.Show(
-                $"데이터베이스 복원에 실패했습니다. 기존 데이터는 복구 절차를 거쳐 보존됩니다.\n{ex.Message}",
+                $"데이터베이스 복원에 실패했습니다. 기존 데이터베이스를 롤백하도록 시도했습니다.\n{ex.Message}",
                 "복원 오류",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
