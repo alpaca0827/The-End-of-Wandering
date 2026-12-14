@@ -34,6 +34,26 @@ public sealed class EchoLibraryUseCases
         return _repository.UpdateAsync(echoId, normalizedName, cost, setKey, level, mainStat, subStats, cancellationToken);
     }
 
+    public Task AddManyAsync(IReadOnlyCollection<EchoLibraryRecord> echoes, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(echoes);
+        if (echoes.Count > 5000) throw new ArgumentOutOfRangeException(nameof(echoes));
+        var validated = echoes.Select(echo =>
+        {
+            var name = EchoRules.ValidateSlot(1, 1, echo.NameRaw, echo.Cost, echo.Level, echo.MainStat, echo.SubStats);
+            return new EchoLibraryRecord
+            {
+                NameRaw = name,
+                Cost = echo.Cost,
+                SetKey = echo.SetKey,
+                Level = echo.Level,
+                MainStat = echo.MainStat,
+                SubStats = echo.SubStats
+            };
+        }).ToList();
+        return _repository.AddManyAsync(validated, cancellationToken);
+    }
+
     public Task DeleteAsync(long echoId, CancellationToken cancellationToken = default)
     {
         if (echoId <= 0) throw new ArgumentOutOfRangeException(nameof(echoId));
