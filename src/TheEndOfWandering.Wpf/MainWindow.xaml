@@ -342,8 +342,8 @@
                                       BorderBrush="#383C49">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="항목" Binding="{Binding Field}" Width="*" />
-                                    <DataGridTextColumn Header="가져온 값" Binding="{Binding ImportedValue}" Width="*" />
-                                    <DataGridTextColumn Header="확정 값" Binding="{Binding ConfirmedValue}" Width="*" />
+                                    <DataGridTextColumn Header="선택 빌드" Binding="{Binding ImportedValue}" Width="*" />
+                                    <DataGridTextColumn Header="비교 빌드" Binding="{Binding ConfirmedValue}" Width="*" />
                                     <DataGridTextColumn Header="결과" Binding="{Binding Result}" Width="Auto" />
                                 </DataGrid.Columns>
                             </DataGrid>
