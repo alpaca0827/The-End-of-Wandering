@@ -49,6 +49,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _echoLibrarySearchText = "";
     private string _selectedEchoLibraryCost = "전체";
     private string _selectedEchoLibrarySet = "전체";
+    private string _selectedEchoLibrarySort = "최근 저장순";
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<BuildStatInput> BuildStats { get; } = new();
@@ -70,9 +71,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICollectionView EchoLibraryView { get; }
     public ObservableCollection<string> EchoLibraryCostOptions { get; } = new() { "전체", "0", "1", "2", "3", "4" };
     public ObservableCollection<string> EchoLibrarySetOptions { get; } = new() { "전체" };
+    public ObservableCollection<string> EchoLibrarySortOptions { get; } = new() { "최근 저장순", "이름순", "코스트 높은순", "코스트 낮은순" };
     public string EchoLibrarySearchText { get => _echoLibrarySearchText; set { if (SetField(ref _echoLibrarySearchText, value)) EchoLibraryView.Refresh(); } }
     public string SelectedEchoLibraryCost { get => _selectedEchoLibraryCost; set { if (SetField(ref _selectedEchoLibraryCost, value)) EchoLibraryView.Refresh(); } }
     public string SelectedEchoLibrarySet { get => _selectedEchoLibrarySet; set { if (SetField(ref _selectedEchoLibrarySet, value)) EchoLibraryView.Refresh(); } }
+    public string SelectedEchoLibrarySort { get => _selectedEchoLibrarySort; set { if (SetField(ref _selectedEchoLibrarySort, value)) ApplyEchoLibrarySort(); } }
     public EchoLibraryRecord? SelectedLibraryEcho { get => _selectedLibraryEcho; set { if (SetField(ref _selectedLibraryEcho, value) && value is not null) LoadLibraryEchoIntoEditor(value); } }
     public ObservableCollection<BuildStatComparison> BuildStatComparisons { get; } = new();
     public ObservableCollection<BuildMetadataComparison> BuildMetadataComparisons { get; } = new();
@@ -201,6 +204,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         EchoLibraryView = CollectionViewSource.GetDefaultView(EchoLibrary);
         EchoLibraryView.Filter = FilterEchoLibrary;
         EchoLibrary.CollectionChanged += (_, _) => EchoLibraryView.Refresh();
+        ApplyEchoLibrarySort();
         BuildHistoryView.SortDescriptions.Add(new SortDescription(nameof(BuildRecord.CapturedAt), ListSortDirection.Descending));
         BuildStats.Add(new BuildStatInput { StatKey = "ATK" });
         BuildStats.Add(new BuildStatInput { StatKey = "HP" });
@@ -381,6 +385,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     public void AddEchoSubStat() => EchoSubStats.Add(new EchoStatInput { DisplayOrder = EchoSubStats.Count });
+
+    private void ApplyEchoLibrarySort()
+    {
+        EchoLibraryView.SortDescriptions.Clear();
+        var sort = SelectedEchoLibrarySort switch
+        {
+            "이름순" => new SortDescription(nameof(EchoLibraryRecord.NameRaw), ListSortDirection.Ascending),
+            "코스트 높은순" => new SortDescription(nameof(EchoLibraryRecord.Cost), ListSortDirection.Descending),
+            "코스트 낮은순" => new SortDescription(nameof(EchoLibraryRecord.Cost), ListSortDirection.Ascending),
+            _ => new SortDescription(nameof(EchoLibraryRecord.SavedAt), ListSortDirection.Descending)
+        };
+        EchoLibraryView.SortDescriptions.Add(sort);
+        EchoLibraryView.Refresh();
+    }
 
     private bool FilterEchoLibrary(object item)
     {
