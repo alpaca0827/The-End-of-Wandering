@@ -13,15 +13,51 @@ public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
     private readonly LegacyDatabaseImportUseCases _legacyImportUseCases;
+    private readonly DatabaseBackupService _databaseBackupService;
 
     public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases,
-        EchoLibraryUseCases echoLibraryUseCases, LegacyDatabaseImportUseCases legacyImportUseCases)
+        EchoLibraryUseCases echoLibraryUseCases, LegacyDatabaseImportUseCases legacyImportUseCases,
+        DatabaseBackupService databaseBackupService)
     {
         InitializeComponent();
         _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases);
         _legacyImportUseCases = legacyImportUseCases;
+        _databaseBackupService = databaseBackupService;
         DataContext = _viewModel;
         Loaded += async (_, _) => await _viewModel.LoadAsync();
+    }
+
+    private async void BackupDatabase_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "전체 데이터베이스 백업 저장",
+            Filter = "SQLite 데이터베이스 (*.db)|*.db|모든 파일 (*.*)|*.*",
+            DefaultExt = ".db",
+            AddExtension = true,
+            FileName = $"wandering-backup-{DateTime.Now:yyyyMMdd-HHmmss}.db"
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            await _databaseBackupService.CreateBackupAsync(dialog.FileName);
+            MessageBox.Show(
+                "공명자, 빌드 이력, 스탯, 에코 슬롯 및 에코 보관함을 포함한 전체 데이터베이스를 백업했습니다.",
+                "데이터베이스 백업",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"데이터베이스 백업에 실패했습니다.\n{ex.Message}",
+                "백업 오류",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private async void ImportLegacyDatabase_Click(object sender, RoutedEventArgs e)
