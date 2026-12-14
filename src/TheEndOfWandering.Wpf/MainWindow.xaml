@@ -471,6 +471,12 @@
                             <Button Content="검색 및 필터 초기화" Click="ResetEchoLibraryFilters_Click"
                                     Background="{StaticResource PanelLightBrush}" Foreground="{StaticResource TextBrush}"
                                     HorizontalAlignment="Stretch" Padding="8,6" Margin="0,0,0,7" />
+                            <UniformGrid Columns="2" Margin="0,0,0,7">
+                                <Button Content="보관함 백업 내보내기" Click="ExportEchoLibrary_Click"
+                                        Background="{StaticResource PanelLightBrush}" Padding="7,6" Margin="0,0,4,0" />
+                                <Button Content="백업에서 복원" Click="ImportEchoLibrary_Click"
+                                        Background="{StaticResource PanelLightBrush}" Padding="7,6" Margin="4,0,0,0" />
+                            </UniformGrid>
                             <TextBlock Text="{Binding EchoLibraryView.Count, StringFormat=검색 결과 {0}개}" FontSize="9"
                                        Foreground="{StaticResource MutedTextBrush}" Margin="0,0,0,6" />
                             <ListBox ItemsSource="{Binding EchoLibraryView}" SelectedItem="{Binding SelectedLibraryEcho, Mode=TwoWay}"
