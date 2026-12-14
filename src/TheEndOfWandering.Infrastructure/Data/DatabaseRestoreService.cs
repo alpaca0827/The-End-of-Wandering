@@ -125,7 +125,9 @@ public sealed class DatabaseRestoreService
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE);";
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (await reader.ReadAsync(cancellationToken) && reader.GetInt32(0) != 0)
+            throw new IOException("다른 연결이 데이터베이스를 사용 중이어서 안전하게 복원할 수 없습니다. 다른 프로그램을 닫고 다시 시도해주세요.");
     }
 
     private static async Task ValidateDatabaseAsync(
