@@ -1,4 +1,5 @@
 using TheEndOfWandering.Domain.Models;
+using TheEndOfWandering.Application.UseCases;
 
 namespace TheEndOfWandering.Application.Abstractions;
 
