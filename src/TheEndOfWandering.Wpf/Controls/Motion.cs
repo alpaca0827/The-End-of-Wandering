@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Media.Effects;
 
 namespace TheEndOfWandering.Wpf.Controls;
 
@@ -26,7 +25,7 @@ public static class Motion
     private static readonly TimeSpan StaggerStep = TimeSpan.FromMilliseconds(55);
     private static readonly TimeSpan MaxStagger = TimeSpan.FromMilliseconds(520);
 
-    /// <summary>Cross-dissolves two pages: the old one drifts away into haze, the new one glides in from the opposite side.</summary>
+    /// <summary>Cross-dissolves two pages: the old one drifts away and dims, the new one glides in from the opposite side.</summary>
     public static void HandOff(FrameworkElement? outgoing, FrameworkElement incoming, int direction)
     {
         direction = direction == 0 ? 1 : Math.Sign(direction);
@@ -34,8 +33,6 @@ public static class Motion
         if (outgoing is not null && !ReferenceEquals(outgoing, incoming))
         {
             var outShift = EnsureTranslate(outgoing);
-            var outBlur = new BlurEffect { Radius = 0, KernelType = KernelType.Gaussian };
-            outgoing.Effect = outBlur;
             outgoing.IsHitTestVisible = false;
 
             var duration = TimeSpan.FromMilliseconds(380);
@@ -47,13 +44,11 @@ public static class Motion
                 {
                     outgoing.Visibility = Visibility.Collapsed;
                 }
-                outgoing.Effect = null;
                 outgoing.IsHitTestVisible = true;
             };
             outgoing.BeginAnimation(UIElement.OpacityProperty, fade);
             outShift.BeginAnimation(TranslateTransform.XProperty, Animate(-70 * direction, duration, TimeSpan.Zero, Leave));
             outShift.BeginAnimation(TranslateTransform.YProperty, Animate(-8, duration, TimeSpan.Zero, Leave));
-            outBlur.BeginAnimation(BlurEffect.RadiusProperty, Animate(14, duration, TimeSpan.Zero, Leave));
             outgoing.Tag = "leaving";
         }
 
@@ -63,17 +58,13 @@ public static class Motion
         if (outgoing is not null) Panel.SetZIndex(outgoing, 1);
 
         var inShift = EnsureTranslate(incoming);
-        var inBlur = new BlurEffect { Radius = 12, KernelType = KernelType.Gaussian };
-        incoming.Effect = inBlur;
 
         var delay = TimeSpan.FromMilliseconds(140);
         var inDuration = TimeSpan.FromMilliseconds(820);
         var appear = Animate(1, inDuration, delay, Glide, from: 0);
-        appear.Completed += (_, _) => { if (incoming.Tag as string == "active") incoming.Effect = null; };
         incoming.BeginAnimation(UIElement.OpacityProperty, appear);
         inShift.BeginAnimation(TranslateTransform.XProperty, Animate(0, inDuration, delay, Glide, from: 90 * direction));
         inShift.BeginAnimation(TranslateTransform.YProperty, Animate(0, inDuration, delay, Glide, from: 0));
-        inBlur.BeginAnimation(BlurEffect.RadiusProperty, Animate(0, TimeSpan.FromMilliseconds(560), delay, Settle, from: 12));
 
         PlayReveal(incoming, delay + TimeSpan.FromMilliseconds(80));
     }

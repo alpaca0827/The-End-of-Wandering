@@ -323,15 +323,19 @@ public sealed class SkyBackdrop : FrameworkElement
     private RenderTargetBitmap? _vignetteLayer;
     private Size _bakedSize;
     private double _bakedPan = double.NaN;
-    private double _bakedDawn = double.NaN;
-    private double _bakedSunPan = double.NaN;
 
-    private void EnsureLayers(double w, double h, double pan, double dawn)
+    private double _previousPan = double.NaN;
+
+    // Layers that move with the camera are baked wider than the window. While the camera pans they are only
+    // slid on the GPU; they are re-baked once the pan comes to rest, never mid-animation (that caused lag).
+    private const double BleedRatio = 0.12;
+
+    private void EnsureLayers(double w, double h, double pan)
     {
         var size = new Size(w, h);
         var dpi = VisualTreeHelper.GetDpi(this);
-        // render at most at 1x device pixels for the soft layers: they are all gradients, upscaling is invisible
         var resized = size != _bakedSize;
+        var bleed = w * BleedRatio;
         if (resized)
         {
             _bakedSize = size;
@@ -339,20 +343,24 @@ public sealed class SkyBackdrop : FrameworkElement
             _vignetteLayer = Bake(w, h, dpi, dc => dc.DrawRectangle(_vignetteBrush, null, new Rect(0, 0, w, h)));
         }
 
-        // sub-pixel pan changes are invisible; only re-bake when something moves by ~a pixel
-        var worldShift = Math.Abs(pan - _bakedPan) * w * 0.045;
-        if (resized || double.IsNaN(_bakedPan) || worldShift > 0.8 || Math.Abs(dawn - _bakedDawn) > 0.03)
+        var settled = !double.IsNaN(_previousPan) && Math.Abs(pan - _previousPan) < 1e-4;
+        _previousPan = pan;
+
+        if (resized || double.IsNaN(_bakedPan) || (settled && Math.Abs(pan - _bakedPan) * w * 0.03 > 0.5))
         {
             _bakedPan = pan;
-            _bakedDawn = dawn;
-            _worldLayer = Bake(w, h, dpi, dc => DrawWorld(dc, w, h, pan, dawn));
-        }
-
-        if (resized || double.IsNaN(_bakedSunPan) || Math.Abs(pan - _bakedSunPan) * w * 0.03 > 0.8)
-        {
-            _bakedSunPan = pan;
-            _sunLayer = Bake(w, h, dpi, dc => DrawSun(dc, w, h, pan));
-            // opacity baked into pre-made brushes: avoids an off-screen layer per frame
+            _worldLayer = Bake(w + bleed * 2, h, dpi, dc =>
+            {
+                dc.PushTransform(new TranslateTransform(bleed, 0));
+                DrawWorld(dc, w, h, pan, bleed);
+                dc.Pop();
+            });
+            _sunLayer = Bake(w + bleed * 2, h, dpi, dc =>
+            {
+                dc.PushTransform(new TranslateTransform(bleed, 0));
+                DrawSun(dc, w, h, pan);
+                dc.Pop();
+            });
             _sunBrushes = new ImageBrush[AlphaLevels];
             for (var i = 0; i < AlphaLevels; i++)
             {
@@ -406,16 +414,16 @@ public sealed class SkyBackdrop : FrameworkElement
         dc.DrawEllipse(_sunCoreBrush, null, new Point(sunX, horizon), w * 0.05, h * 0.045);
     }
 
-    private void DrawWorld(DrawingContext dc, double w, double h, double pan, double dawn)
+    private void DrawWorld(DrawingContext dc, double w, double h, double pan, double bleed)
     {
         var horizon = h * HorizonRatio;
         var sunX = w * (0.5 - pan * 0.03);
         var waterBottom = h * 0.78;
-        dc.DrawRectangle(_waterBrush, null, new Rect(0, horizon, w, waterBottom - horizon + 1));
+        dc.DrawRectangle(_waterBrush, null, new Rect(-bleed, horizon, w + bleed * 2, waterBottom - horizon + 1));
 
         foreach (var m in _monoliths)
         {
-            var cx = Wrap((m.X - pan * 0.045 * m.Depth) * w, -w * 0.12, w * 1.12);
+            var cx = Wrap((m.X - pan * 0.045 * m.Depth) * w, -w * 0.2, w * 1.2);
             var mw = m.Width * w;
             var mh = m.Height * h;
             var left = cx - mw / 2;
@@ -431,7 +439,7 @@ public sealed class SkyBackdrop : FrameworkElement
             foreach (var (wx, wy) in m.Windows)
                 dc.DrawRectangle(Ramp(_glintBrushes, 0.3), null, new Rect(left + wx * mw, top + wy * mh, mw * 0.16, mh * 0.08));
             var rimLeft = cx < sunX;
-            dc.DrawRectangle(Ramp(_glintBrushes, 0.35 * dawn), null,
+            dc.DrawRectangle(Ramp(_glintBrushes, 0.35), null,
                 new Rect(rimLeft ? left + mw - 1.2 : left, top + mh * 0.1, 1.2, mh * 0.9));
             dc.Pop();
 
@@ -440,9 +448,8 @@ public sealed class SkyBackdrop : FrameworkElement
             dc.Pop();
         }
 
-        dc.DrawRectangle(Ramp(_glintBrushes, 0.25 + 0.5 * dawn), null, new Rect(0, horizon - 0.5, w, 1));
         var fieldTop = h * 0.70;
-        dc.DrawRectangle(_fieldBrush, null, new Rect(0, fieldTop, w, h - fieldTop));
+        dc.DrawRectangle(_fieldBrush, null, new Rect(-bleed, fieldTop, w + bleed * 2, h - fieldTop));
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -458,7 +465,9 @@ public sealed class SkyBackdrop : FrameworkElement
         var surge = Math.Clamp(Surge, 0, 1);
         var full = new Rect(0, 0, w, h);
 
-        EnsureLayers(w, h, pan, dawn);
+        EnsureLayers(w, h, pan);
+        var bleed = w * BleedRatio;
+        var worldRect = new Rect(-bleed - (pan - _bakedPan) * w * 0.03, 0, w + bleed * 2, h);
 
         dc.DrawImage(_skyLayer, full);
 
@@ -496,9 +505,10 @@ public sealed class SkyBackdrop : FrameworkElement
         // ---- sun: one textured blit whose opacity breathes
         var pulse = 0.88 + 0.12 * Math.Sin(t * 0.55);
         var sunAlpha = Math.Clamp((0.25 + 0.75 * dawn) * pulse + surge * 0.35, 0, 1);
-        dc.DrawRectangle(_sunBrushes![(int)Math.Round(sunAlpha * (AlphaLevels - 1))], null, full);
+        dc.DrawRectangle(_sunBrushes![(int)Math.Round(sunAlpha * (AlphaLevels - 1))], null, worldRect);
 
-        dc.DrawImage(_worldLayer, full);
+        dc.DrawImage(_worldLayer, worldRect);
+        dc.DrawRectangle(Ramp(_glintBrushes, 0.25 + 0.5 * dawn), null, new Rect(0, horizon - 0.5, w, 1));
 
         // ---- sun's path on the water
         var sunX = w * (0.5 - pan * 0.03);
