@@ -337,7 +337,7 @@ public sealed class LegacyDatabaseImporter : ILegacyDatabaseImporter
         ParseDate(ReadNullableString(reader, ordinal));
 
     private static DateTimeOffset? ParseDate(string? value) =>
-        DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed)
+        DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
             ? parsed
             : null;
 
