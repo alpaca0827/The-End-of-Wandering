@@ -211,3 +211,15 @@
 - WPF에 DB 복원 버튼을 추가했습니다. 성공 후 앱을 종료해 다음 실행부터 복원된 데이터가 로드되도록 합니다.
 - 통합 테스트에서 데이터 교체, 복원 전 안전 백업 보존, 손상된 파일/필수 테이블 누락 거부, 마이그레이션 실패 후 실제 롤백 및 기존 데이터 유지 여부를 확인합니다.
 - 실제 Windows UI 동작과 파일 잠금 상황은 수동 확인이 필요합니다.
+
+
+## Windows 격리 테스트용 데이터베이스 경로
+
+- WPF 앱 시작 인자 `--database <경로>` 또는 `--database=<경로>`를 지원합니다.
+- 인자를 생략하면 기존 기본 경로(`%LOCALAPPDATA%\\TheEndOfWandering\\wandering.db`)를 사용합니다.
+- 테스트 경로를 지정하면 운영/개인 DB와 분리된 SQLite 파일을 생성하므로 백업·복원 UI를 안전하게 확인할 수 있습니다.
+- `--database`를 여러 번 지정하거나 경로를 생략하면 앱 초기화 오류로 안내합니다.
+- 권장 테스트 실행:
+  ```powershell
+  dotnet run --project .\\src\\TheEndOfWandering.Wpf\\TheEndOfWandering.Wpf.csproj -- --database "$env:TEMP\\TheEndOfWandering-Test\\wandering.db"
+  ```
