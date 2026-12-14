@@ -438,6 +438,27 @@ static void RunDomainRuleTests()
     ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 3, 20,
         new EchoStatInput { StatKey = "ATK", NumericValue = 1 },
         new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = double.PositiveInfinity } }), "무한대 부옵션 검증 실패");
+    var comparison = BuildStatComparisonRules.Compare(
+        new[]
+        {
+            new BuildStatInput { StatKey = "ATK", NumericValue = 1500 },
+            new BuildStatInput { StatKey = "CRIT_RATE", NumericValue = 65.5, Unit = "%" },
+            new BuildStatInput { StatKey = "HP", NumericValue = 1000 }
+        },
+        new[]
+        {
+            new BuildStatInput { StatKey = "ATK", NumericValue = 1600 },
+            new BuildStatInput { StatKey = "CRIT_RATE", NumericValue = 65.5, Unit = "%" },
+            new BuildStatInput { StatKey = "DEF", NumericValue = 500 }
+        });
+    Assert(comparison.Count == 4, "스탯 비교는 양쪽 기록의 모든 키를 포함해야 합니다.");
+    Assert(comparison.Single(x => x.StatKey == "ATK").Result == "값 차이",
+        "서로 다른 숫자 스탯은 값 차이로 표시해야 합니다.");
+    Assert(comparison.Single(x => x.StatKey == "CRIT_RATE").Result == "일치",
+        "같은 숫자와 단위의 스탯은 일치로 표시해야 합니다.");
+    Assert(comparison.Single(x => x.StatKey == "HP").Result == "확정 빌드에 없음" &&
+        comparison.Single(x => x.StatKey == "DEF").Result == "가져온 기록에 없음",
+        "한쪽에만 존재하는 스탯은 각각 구분해야 합니다.");
     Console.WriteLine("PASS: Domain BuildRules and EchoRules validation.");
 }
 
