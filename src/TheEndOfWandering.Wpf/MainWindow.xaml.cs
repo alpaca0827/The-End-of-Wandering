@@ -1,4 +1,5 @@
 using System.Windows;
+using Microsoft.Win32;
 using TheEndOfWandering.Application.UseCases;
 using TheEndOfWandering.Wpf.ViewModels;
 
@@ -7,13 +8,62 @@ namespace TheEndOfWandering.Wpf;
 public partial class MainWindow : Window
 {
     private readonly MainViewModel _viewModel;
+    private readonly LegacyDatabaseImportUseCases _legacyImportUseCases;
 
-    public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases)
+    public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases,
+        LegacyDatabaseImportUseCases legacyImportUseCases)
     {
         InitializeComponent();
         _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases);
+        _legacyImportUseCases = legacyImportUseCases;
         DataContext = _viewModel;
         Loaded += async (_, _) => await _viewModel.LoadAsync();
+    }
+
+    private async void ImportLegacyDatabase_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "기존 WinForms 데이터베이스 선택",
+            Filter = "SQLite 데이터베이스 (*.db;*.sqlite)|*.db;*.sqlite|모든 파일 (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        var confirmation = MessageBox.Show(
+            "선택한 파일에서 공명자 정보와 현재 스탯만 가져옵니다.\n" +
+            "원본 파일은 읽기 전용으로 열며 수정하거나 삭제하지 않습니다.\n" +
+            "가져온 빌드는 검토 필요 상태로 저장됩니다. 계속할까요?",
+            "WinForms 데이터 가져오기",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (confirmation != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            var result = await _legacyImportUseCases.ImportAsync(dialog.FileName);
+            await _viewModel.LoadAsync();
+            MessageBox.Show(
+                $"가져오기 완료\n공명자: {result.ImportedResonators}명\n" +
+                $"빌드 기록: {result.ImportedBuilds}개\n스탯: {result.ImportedStats}개\n" +
+                $"이미 가져온 항목: {result.SkippedResonators}명",
+                "WinForms 데이터 가져오기",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(
+                $"데이터를 가져오지 못했습니다.\n{ex.Message}",
+                "WinForms 데이터 가져오기",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
     }
 
     private void ResonatorNavigation_Click(object sender, RoutedEventArgs e)
