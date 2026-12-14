@@ -479,6 +479,8 @@
                                 </ListBox.ItemTemplate>
                             </ListBox>
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="보관함 에코 수정" Click="UpdateLibraryEcho_Click"
+                                        Background="{StaticResource PanelLightBrush}" Padding="12,7" />
                                 <Button Content="선택 에코 적용" Click="EquipLibraryEcho_Click"
                                         IsEnabled="{Binding CanEditSelectedBuild}" Background="{StaticResource AccentBrush}"
                                         Foreground="#171820" FontWeight="SemiBold" Padding="12,7" />
