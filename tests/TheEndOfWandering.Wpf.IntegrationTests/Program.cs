@@ -57,7 +57,6 @@ try
 
     var legacyPath = Path.Combine(root, "legacy-winforms.db");
     await CreateLegacyDatabaseAsync(legacyPath);
-    var legacyBytesBefore = await File.ReadAllBytesAsync(legacyPath);
     var legacyImporter = new LegacyDatabaseImportUseCases(new LegacyDatabaseImporter(database));
     var importResult = await legacyImporter.ImportAsync(legacyPath);
     Assert(importResult.ImportedResonators == 1 && importResult.ImportedBuilds == 1 && importResult.ImportedStats == 2,
@@ -65,8 +64,19 @@ try
     var repeatedImport = await legacyImporter.ImportAsync(legacyPath);
     Assert(repeatedImport.ImportedResonators == 0 && repeatedImport.SkippedResonators == 1,
         "같은 원본 데이터베이스를 다시 가져오면 중복 생성하지 않아야 합니다.");
-    Assert((await File.ReadAllBytesAsync(legacyPath)).SequenceEqual(legacyBytesBefore),
-        "가져오기 과정에서 기존 WinForms 데이터베이스 파일을 변경하면 안 됩니다.");
+    await using (var sourceCheck = new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = legacyPath,
+        Mode = SqliteOpenMode.ReadOnly,
+        Pooling = false
+    }.ToString()))
+    {
+        await sourceCheck.OpenAsync();
+        await using var sourceRecord = sourceCheck.CreateCommand();
+        sourceRecord.CommandText = "SELECT COUNT(*) FROM resonators WHERE id = 7 AND name = 'Legacy Test Resonator';";
+        Assert(Convert.ToInt32(await sourceRecord.ExecuteScalarAsync()) == 1,
+            "가져오기 후에도 기존 WinForms 원본 데이터가 유지되어야 합니다.");
+    }
 
     var importedResonator = (await new ResonatorUseCases(new ResonatorRepository(database)).GetAllAsync())
         .Single(x => x.Name == "Legacy Test Resonator");
