@@ -1,4 +1,5 @@
 using System.Windows;
+using System.IO;
 using TheEndOfWandering.Infrastructure.Data;
 using TheEndOfWandering.Application.UseCases;
 
@@ -6,7 +7,39 @@ namespace TheEndOfWandering.Wpf;
 
 public partial class App : System.Windows.Application
 {
-    public DatabaseInitializer Database { get; } = new();
+    public DatabaseInitializer Database { get; private set; } = null!;
+
+    private static string? ResolveDatabasePath(string[] args)
+    {
+        string? databasePath = null;
+
+        for (var index = 0; index < args.Length; index++)
+        {
+            string? value = null;
+            if (string.Equals(args[index], "--database", StringComparison.OrdinalIgnoreCase))
+            {
+                if (index + 1 >= args.Length || string.IsNullOrWhiteSpace(args[index + 1]))
+                    throw new ArgumentException("--database 옵션 뒤에 DB 파일 경로를 지정해야 합니다.");
+                value = args[++index];
+            }
+            else if (args[index].StartsWith("--database=", StringComparison.OrdinalIgnoreCase))
+            {
+                value = args[index]["--database=".Length..];
+                if (string.IsNullOrWhiteSpace(value))
+                    throw new ArgumentException("--database 옵션 뒤에 DB 파일 경로를 지정해야 합니다.");
+            }
+
+            if (value is null)
+                continue;
+
+            if (databasePath is not null)
+                throw new ArgumentException("--database 옵션은 한 번만 지정할 수 있습니다.");
+
+            databasePath = Path.GetFullPath(value);
+        }
+
+        return databasePath;
+    }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -14,6 +47,7 @@ public partial class App : System.Windows.Application
 
         try
         {
+            Database = new DatabaseInitializer(ResolveDatabasePath(e.Args));
             await Database.InitializeAsync();
             var resonatorUseCases = new ResonatorUseCases(new ResonatorRepository(Database));
             var buildUseCases = new BuildUseCases(new BuildRepository(Database));
