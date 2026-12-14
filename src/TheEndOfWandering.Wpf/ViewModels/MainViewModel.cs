@@ -424,6 +424,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public Task<IReadOnlyList<EchoLibraryRecord>> GetEchoLibraryForBackupAsync() =>
         _echoLibraryUseCases.GetAllAsync();
 
+    public Task RefreshEchoLibraryAsync() => LoadEchoLibraryAsync();
+
     public async Task ImportEchoLibraryItemAsync(string name, int? cost, string? setKey, int? level,
         EchoStatInput mainStat, IReadOnlyCollection<EchoStatInput> subStats)
     {
