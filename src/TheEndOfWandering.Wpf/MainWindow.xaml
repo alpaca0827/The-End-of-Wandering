@@ -69,6 +69,8 @@
                                FontSize="13" Foreground="{StaticResource MutedTextBrush}" Margin="0,7,0,0" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Content="전체 DB 백업" Click="BackupDatabase_Click"
+                            Margin="0,0,10,0" Padding="14,9" />
                     <Button Content="WinForms 데이터 가져오기" Click="ImportLegacyDatabase_Click"
                             Margin="0,0,10,0" Padding="14,9" />
                     <Border Background="{StaticResource PanelBrush}" CornerRadius="9" Padding="14,9">
