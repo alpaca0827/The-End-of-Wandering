@@ -686,6 +686,45 @@ static async Task CreateLegacyDatabaseAsync(string path)
 
 static void RunDomainRuleTests()
 {
+    var ocrBlock = new OcrTextBlock
+    {
+        Text = "공격력 1,500",
+        Bounds = new TextBounds(10, 20, 120, 24)
+    };
+    var scanCandidate = new ScanFieldCandidate
+    {
+        FieldKey = "ATK",
+        RawValue = "1,500",
+        Bounds = ocrBlock.Bounds,
+        Confidence = ocrBlock.Confidence
+    };
+    Assert(ocrBlock.Confidence is null && scanCandidate.Confidence is null &&
+        scanCandidate.Bounds == new TextBounds(10, 20, 120, 24),
+        "OCR 엔진이 신뢰도를 제공하지 않으면 모델에서 임의의 점수나 영역 정보를 만들어내면 안 됩니다.");
+    Assert((int)ScanScreenType.Unknown == 0 &&
+        Enum.IsDefined(ScanScreenType.ResonatorDetails) &&
+        Enum.IsDefined(ScanScreenType.EchoDetails) &&
+        Enum.IsDefined(ScanScreenType.EchoLoadout),
+        "스캔 화면 유형은 미확인 화면을 포함한 명시적인 값으로 구분되어야 합니다.");
+    var integerValue = OcrValueParsingRules.ParseNumericValue("1 500");
+    Assert(integerValue.Success && integerValue.NumericValue == 1500,
+        "OCR 숫자 파서는 공백이 포함된 정수 값을 정규화해야 합니다.");
+    var percentValue = OcrValueParsingRules.ParseNumericValue("65.5％");
+    Assert(percentValue.Success && percentValue.NumericValue == 65.5 && percentValue.Unit == "%",
+        "OCR 숫자 파서는 전각 퍼센트 기호를 정규화해야 합니다.");
+    var internationalValue = OcrValueParsingRules.ParseNumericValue("1.234,5");
+    Assert(internationalValue.Success && internationalValue.NumericValue == 1234.5,
+        "OCR 숫자 파서는 쉼표 소수점과 점 천 단위 형식을 지원해야 합니다.");
+    var invariantValue = OcrValueParsingRules.ParseNumericValue("1,234.5");
+    Assert(invariantValue.Success && invariantValue.NumericValue == 1234.5,
+        "OCR 숫자 파서는 점 소수점과 쉼표 천 단위 형식을 지원해야 합니다.");
+    var ambiguousValue = OcrValueParsingRules.ParseNumericValue("1,234");
+    Assert(!ambiguousValue.Success && ambiguousValue.NumericValue is null,
+        "OCR 숫자 파서는 소수점과 천 단위 구분이 모호한 값을 추측하면 안 됩니다.");
+    var invalidValue = OcrValueParsingRules.ParseNumericValue("65..5%");
+    Assert(!invalidValue.Success && invalidValue.Error is not null,
+        "OCR 숫자 파서는 잘못된 숫자 형식을 오류로 반환해야 합니다.");
+
     Assert(BuildRules.ValidateDraft(1, 90, 6, 2, "Manual",
         new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 100 } }).Count == 1,
         "BuildRules 정상 입력 검증 실패");
