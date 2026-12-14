@@ -493,10 +493,10 @@
                                                     <TextBlock Text="{Binding NameRaw}" FontSize="11" FontWeight="SemiBold"
                                                                VerticalAlignment="Center" />
                                                     <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                                        <TextBlock Text="{Binding Cost, StringFormat='C{0}'}"
+                                                        <TextBlock Text="{Binding Cost, StringFormat='Cost {0}'}"
                                                                    FontSize="9" Foreground="{StaticResource AccentBrush}"
                                                                    Margin="0,0,8,0" />
-                                                        <TextBlock Text="{Binding Level, StringFormat='Lv.{0}'}"
+                                                        <TextBlock Text="{Binding Level, StringFormat='Lv. {0}'}"
                                                                    FontSize="9" Foreground="{StaticResource MutedTextBrush}" />
                                                     </StackPanel>
                                                 </Grid>
@@ -521,7 +521,7 @@
                                                             <StackPanel Orientation="Horizontal" Margin="0,1,6,1">
                                                                 <TextBlock Text="{Binding StatKey}" FontSize="8"
                                                                            Foreground="{StaticResource MutedTextBrush}" />
-                                                                <TextBlock Text="{Binding NumericValue, StringFormat=  {0:0.##}}"
+                                                                <TextBlock Text="{Binding NumericValue, StringFormat='  {0:0.##}'}"
                                                                            FontSize="8" Foreground="{StaticResource MutedTextBrush}" />
                                                                 <TextBlock Text="{Binding Unit}" FontSize="8"
                                                                            Foreground="{StaticResource MutedTextBrush}" />
