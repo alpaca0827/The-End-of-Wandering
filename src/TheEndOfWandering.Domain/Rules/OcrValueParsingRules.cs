@@ -37,12 +37,16 @@ public static class OcrValueParsingRules
         {
             var decimalSeparator = normalized.LastIndexOf(',') > normalized.LastIndexOf('.') ? ',' : '.';
             var groupingSeparator = decimalSeparator == ',' ? '.' : ',';
+            var decimalIndex = normalized.LastIndexOf(decimalSeparator);
+            var integerPart = normalized[..decimalIndex];
+            var fractionalPart = normalized[(decimalIndex + 1)..];
             if (normalized.Count(c => c == decimalSeparator) != 1 ||
-                !HasValidGrouping(normalized, groupingSeparator))
+                fractionalPart.Length == 0 || !fractionalPart.All(char.IsDigit) ||
+                !HasValidGrouping(integerPart, groupingSeparator))
                 return Failure("천 단위 및 소수점 구분 기호 형식이 올바르지 않습니다.", unit);
 
-            invariantValue = normalized.Replace(groupingSeparator.ToString(), string.Empty, StringComparison.Ordinal)
-                .Replace(decimalSeparator, '.');
+            invariantValue = integerPart.Replace(groupingSeparator.ToString(), string.Empty, StringComparison.Ordinal) +
+                "." + fractionalPart;
         }
         else
         {
