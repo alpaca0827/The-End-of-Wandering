@@ -50,8 +50,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _selectedEchoLibraryCost = "전체";
     private string _selectedEchoLibrarySet = "전체";
     private string _selectedEchoLibrarySort = "최근 저장순";
+    private readonly ScanUseCases _scanUseCases;
+    private ScanScreenType _selectedScanScreenType = ScanScreenType.ResonatorDetails;
+    private string _scanResultMessage = "게임을 실행하고 공명자 속성 상세 화면을 연 뒤 캡처를 시작하세요.";
+    private bool _isScanning;
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
+    public ObservableCollection<ScanFieldResult> ScanFields { get; } = new();
+    public ObservableCollection<ScanScreenType> ScanScreenOptions { get; } = new()
+    {
+        ScanScreenType.ResonatorDetails,
+        ScanScreenType.EchoDetails,
+        ScanScreenType.EchoLoadout
+    };
     public ObservableCollection<BuildStatInput> BuildStats { get; } = new();
     public ObservableCollection<BuildRecord> BuildHistory { get; } = new();
     public ICollectionView BuildHistoryView { get; }
@@ -76,6 +87,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string SelectedEchoLibraryCost { get => _selectedEchoLibraryCost; set { if (SetField(ref _selectedEchoLibraryCost, value)) EchoLibraryView.Refresh(); } }
     public string SelectedEchoLibrarySet { get => _selectedEchoLibrarySet; set { if (SetField(ref _selectedEchoLibrarySet, value)) EchoLibraryView.Refresh(); } }
     public string SelectedEchoLibrarySort { get => _selectedEchoLibrarySort; set { if (SetField(ref _selectedEchoLibrarySort, value)) ApplyEchoLibrarySort(); } }
+    public ScanScreenType SelectedScanScreenType
+    {
+        get => _selectedScanScreenType;
+        set
+        {
+            if (SetField(ref _selectedScanScreenType, value))
+                OnPropertyChanged(nameof(CanApplyScanResults));
+        }
+    }
+    public string ScanResultMessage { get => _scanResultMessage; private set => SetField(ref _scanResultMessage, value); }
+    public bool IsScanning { get => _isScanning; private set { if (SetField(ref _isScanning, value)) OnPropertyChanged(nameof(CanApplyScanResults)); } }
+    public bool CanApplyScanResults => !IsScanning &&
+        SelectedResonator is not null &&
+        SelectedScanScreenType == ScanScreenType.ResonatorDetails &&
+        ScanFields.Any(x => !string.IsNullOrWhiteSpace(x.StatKey) && x.Candidate.ParsedValue is not null && x.Candidate.ValidationMessages.Count == 0);
     public EchoLibraryRecord? SelectedLibraryEcho { get => _selectedLibraryEcho; set { if (SetField(ref _selectedLibraryEcho, value) && value is not null) LoadLibraryEchoIntoEditor(value); } }
     public ObservableCollection<BuildStatComparison> BuildStatComparisons { get; } = new();
     public ObservableCollection<BuildMetadataComparison> BuildMetadataComparisons { get; } = new();
@@ -173,6 +199,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             else { BuildHistory.Clear(); SelectedBuild = null; }
             OnPropertyChanged(nameof(IsResonatorSelected));
             OnPropertyChanged(nameof(CanCreateBuild));
+            OnPropertyChanged(nameof(CanApplyScanResults));
         }
     }
 
@@ -191,12 +218,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int ResonatorCount => Resonators.Count;
     public int BuildHistoryCount => BuildHistory.Count;
 
-    public MainViewModel(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases, EchoLibraryUseCases echoLibraryUseCases)
+    public MainViewModel(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases, EchoLibraryUseCases echoLibraryUseCases, ScanUseCases scanUseCases)
     {
         _resonatorUseCases = resonatorUseCases;
         _buildUseCases = buildUseCases;
         _echoUseCases = echoUseCases;
         _echoLibraryUseCases = echoLibraryUseCases;
+        _scanUseCases = scanUseCases;
         Resonators.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ResonatorCount));
         BuildHistory.CollectionChanged += (_, _) => OnPropertyChanged(nameof(BuildHistoryCount));
         BuildHistoryView = CollectionViewSource.GetDefaultView(BuildHistory);
@@ -210,6 +238,79 @@ public sealed class MainViewModel : INotifyPropertyChanged
         BuildStats.Add(new BuildStatInput { StatKey = "HP" });
         BuildStats.Add(new BuildStatInput { StatKey = "CRIT_RATE", Unit = "%" });
         BuildStats.Add(new BuildStatInput { StatKey = "CRIT_DMG", Unit = "%" });
+    }
+
+    public async Task ScanGameWindowAsync()
+    {
+        if (IsScanning)
+            return;
+
+        IsScanning = true;
+        ScanFields.Clear();
+        ScanResultMessage = "게임 창을 캡처하고 텍스트를 인식하고 있습니다.";
+        try
+        {
+            var result = await _scanUseCases.ScanGameWindowAsync(SelectedScanScreenType, CancellationToken.None);
+            foreach (var field in result.Fields)
+                ScanFields.Add(field);
+
+            ScanResultMessage = result.Success
+                ? $"인식 완료 · {ScanFields.Count}개 후보 · 매핑된 스탯 {ScanFields.Count(x => x.StatKey is not null)}개"
+                : result.FailureReason ?? "인식된 스탯이 없습니다.";
+            OnPropertyChanged(nameof(CanApplyScanResults));
+            StatusMessage = ScanResultMessage;
+        }
+        catch (Exception ex)
+        {
+            ScanResultMessage = $"스캔에 실패했습니다: {ex.Message}";
+            StatusMessage = ScanResultMessage;
+        }
+        finally
+        {
+            IsScanning = false;
+            OnPropertyChanged(nameof(CanApplyScanResults));
+        }
+    }
+
+    public async Task ApplyScanResultsToDraftAsync()
+    {
+        if (!CanApplyScanResults || SelectedResonator is null)
+            return;
+
+        var stats = ScanFields
+            .Where(x => !string.IsNullOrWhiteSpace(x.StatKey) &&
+                x.Candidate.ParsedValue is not null &&
+                x.Candidate.ValidationMessages.Count == 0)
+            .GroupBy(x => x.StatKey!, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .Select(x => new BuildStatInput
+            {
+                StatKey = x.StatKey!,
+                NumericValue = x.Candidate.ParsedValue,
+                RawValue = x.Candidate.RawValue,
+                Unit = x.Candidate.Unit
+            })
+            .ToArray();
+
+        if (stats.Length == 0)
+            return;
+
+        try
+        {
+            var id = await _buildUseCases.CreateDraftAsync(
+                SelectedResonator.Id,
+                collectionMethod: "OCR",
+                userNote: "OCR 스캔에서 가져온 값 · 확정 전 사용자 검토 필요",
+                stats: stats);
+            await LoadBuildHistoryAsync();
+            SelectedBuild = BuildHistory.FirstOrDefault(x => x.Id == id);
+            StatusMessage = $"OCR 결과 {stats.Length}개 스탯을 검토용 Draft 빌드로 저장했습니다.";
+            ScanResultMessage = "Draft 빌드에 복사했습니다. 빌드 기록에서 값을 확인한 뒤 직접 확정해 주세요.";
+        }
+        catch (Exception ex)
+        {
+            ShowError("OCR 결과를 Draft 빌드로 저장하지 못했습니다.", ex);
+        }
     }
 
     public async Task LoadAsync(long? selectId = null)
