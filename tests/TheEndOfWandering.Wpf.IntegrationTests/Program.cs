@@ -24,7 +24,7 @@ try
     {
         await upgradeConnection.OpenAsync();
         await using var resetVersion = upgradeConnection.CreateCommand();
-        resetVersion.CommandText = "DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version = 5; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
         await resetVersion.ExecuteNonQueryAsync();
     }
     await upgradeDatabase.InitializeAsync();
