@@ -50,9 +50,8 @@ public sealed class DatabaseRestoreService
             SqliteConnection.ClearAllPools();
 
             DeleteSidecarFiles(_database.DatabasePath);
-            File.Move(_database.DatabasePath, rollbackPath);
+            File.Replace(stagedPath, _database.DatabasePath, rollbackPath);
             originalMoved = true;
-            File.Move(stagedPath, _database.DatabasePath);
 
             try
             {
