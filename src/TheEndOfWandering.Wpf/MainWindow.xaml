@@ -264,18 +264,24 @@
                                 <TextBlock Text="{Binding SelectedBuildReviewMessage}" FontSize="10"
                                            Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" />
                             </Border>
-                            <ItemsControl ItemsSource="{Binding SelectedBuildStats}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid Margin="0,3">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding StatKey}" FontSize="11" />
-                                            <TextBlock Grid.Column="1" Text="{Binding NumericValue}" FontSize="11" Foreground="{StaticResource AccentBrush}" />
-                                            <TextBlock Grid.Column="2" Text="{Binding RawValue}" FontSize="10" Foreground="{StaticResource MutedTextBrush}" Margin="8,0,0,0" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <DataGrid ItemsSource="{Binding SelectedBuildStats}" AutoGenerateColumns="False"
+                                      CanUserAddRows="True" CanUserDeleteRows="True" IsReadOnly="False"
+                                      IsEnabled="{Binding CanEditSelectedBuild}" HeadersVisibility="Column"
+                                      GridLinesVisibility="Horizontal" MaxHeight="220"
+                                      Background="#20232D" Foreground="{StaticResource TextBrush}"
+                                      RowBackground="#20232D" AlternatingRowBackground="#252936"
+                                      BorderBrush="#383C49">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="스탯 키" Binding="{Binding StatKey, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                    <DataGridTextColumn Header="숫자 값" Binding="{Binding NumericValue, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                    <DataGridTextColumn Header="원본 값" Binding="{Binding RawValue, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                                    <DataGridTextColumn Header="단위" Binding="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Width="Auto" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Button Content="수정한 스탯 저장" Click="SaveBuildStats_Click"
+                                    IsEnabled="{Binding CanEditSelectedBuild}" HorizontalAlignment="Right"
+                                    Margin="0,8,0,12" Padding="14,7" />
+
                             <TextBlock Text="최근 확정 빌드와 스탯 비교" FontSize="12" FontWeight="SemiBold" Margin="0,16,0,6" />
                             <TextBlock Text="{Binding ReviewComparisonMessage}" FontSize="10"
                                        Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
