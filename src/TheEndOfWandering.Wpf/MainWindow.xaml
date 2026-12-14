@@ -446,6 +446,45 @@
                                     Background="{StaticResource AccentBrush}" Foreground="#171820" FontWeight="SemiBold" Margin="0,10,0,0" />
                             <Button Content="선택 슬롯 에코 제거" Click="RemoveEchoSlot_Click" IsEnabled="{Binding CanEditSelectedBuild}"
                                     Background="#3A2930" Foreground="#F0B7C0" Margin="0,7,0,0" />
+                            <Button Content="현재 에코를 보관함에 저장" Click="SaveEchoToLibrary_Click"
+                                    Background="{StaticResource PanelLightBrush}" Margin="0,7,0,0" />
+                            <Separator Margin="0,18,0,14" Background="#383C49" />
+                            <TextBlock Text="에코 보관함" FontSize="13" FontWeight="SemiBold" />
+                            <TextBlock Text="보관한 에코를 다시 선택한 빌드의 슬롯에 적용할 수 있습니다."
+                                       FontSize="10" Foreground="{StaticResource MutedTextBrush}" Margin="0,5,0,9"
+                                       TextWrapping="Wrap" />
+                            <ListBox ItemsSource="{Binding EchoLibrary}" SelectedItem="{Binding SelectedLibraryEcho, Mode=TwoWay}"
+                                     Background="Transparent" BorderThickness="0" MaxHeight="220">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#20232D" CornerRadius="7" Padding="9" Margin="0,0,0,5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding NameRaw}" FontSize="11" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding SetKey}" FontSize="9"
+                                                               Foreground="{StaticResource MutedTextBrush}" Margin="0,3,0,0" />
+                                                    <TextBlock Text="{Binding MainStat.StatKey}" FontSize="9"
+                                                               Foreground="{StaticResource AccentBrush}" Margin="0,3,0,0" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding Cost, StringFormat=코스트 {0}}"
+                                                           FontSize="10" Foreground="{StaticResource MutedTextBrush}"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="선택 에코 적용" Click="EquipLibraryEcho_Click"
+                                        IsEnabled="{Binding CanEditSelectedBuild}" Background="{StaticResource AccentBrush}"
+                                        Foreground="#171820" FontWeight="SemiBold" Padding="12,7" />
+                                <Button Content="보관함에서 삭제" Click="DeleteLibraryEcho_Click"
+                                        Background="#3A2930" Foreground="#F0B7C0" Margin="8,0,0,0" Padding="12,7" />
+                            </StackPanel>
                             <TextBlock Text="저장된 슬롯" FontSize="11" FontWeight="SemiBold" Margin="0,14,0,6" />
                             <ItemsControl ItemsSource="{Binding SelectedBuildEchoes}">
                                 <ItemsControl.ItemTemplate>
