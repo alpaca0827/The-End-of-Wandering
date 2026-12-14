@@ -27,7 +27,18 @@ public partial class MainWindow : Window
         _databaseBackupService = databaseBackupService;
         _databaseRestoreService = databaseRestoreService;
         DataContext = _viewModel;
-        Loaded += async (_, _) => await _viewModel.LoadAsync();
+        _pages = new FrameworkElement[] { DashboardPage, ResonatorPage, BuildPage, EchoPage };
+        _navItems = new[] { NavDashboard, NavResonator, NavBuild, NavEcho };
+        Loaded += async (_, _) =>
+        {
+            PlayOpening();
+            await _viewModel.LoadAsync();
+        };
+        StateChanged += (_, _) => UpdateMaximizeState();
+        // the backdrop is ambience: keep it calm while another app has focus
+        Activated += (_, _) => Sky.FrameRate = 30;
+        Deactivated += (_, _) => Sky.FrameRate = 12;
+        NavRail.SizeChanged += (_, _) => PlaceNavIndicator(_currentPage, animate: false);
     }
 
     private async void BackupDatabase_Click(object sender, RoutedEventArgs e)
@@ -288,21 +299,6 @@ public partial class MainWindow : Window
         public int? Level { get; set; }
         public EchoStatInput? MainStat { get; set; }
         public List<EchoStatInput>? SubStats { get; set; }
-    }
-
-    private void ResonatorNavigation_Click(object sender, RoutedEventArgs e)
-    {
-        ResonatorSection.BringIntoView();
-    }
-
-    private void BuildHistoryNavigation_Click(object sender, RoutedEventArgs e)
-    {
-        BuildHistorySection.BringIntoView();
-    }
-
-    private void EchoNavigation_Click(object sender, RoutedEventArgs e)
-    {
-        EchoSection.BringIntoView();
     }
 
     private async void AddResonator_Click(object sender, RoutedEventArgs e)
