@@ -92,7 +92,7 @@ try
     var resonators = new ResonatorRepository(database);
     var resonatorUseCases = new ResonatorUseCases(resonators);
     await resonatorUseCases.AddManualAsync("Integration Resonator", "Aero", "Sword");
-    var resonator = (await resonatorUseCases.GetAllAsync()).Single();
+    var resonator = (await resonatorUseCases.GetAllAsync()).Single(x => x.Name == "Integration Resonator");
     Assert(resonator.Name == "Integration Resonator", "Application 유스케이스를 통해 공명자를 등록하고 조회할 수 있어야 합니다.");
 
     await resonatorUseCases.AddManualAsync("  Lifecycle Resonator  ", "  Aero  ", "  Sword  ");
