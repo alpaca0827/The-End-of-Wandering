@@ -972,6 +972,46 @@
                                         </StackPanel>
                                     </Grid>
                                 </Border>
+                                <Border Style="{StaticResource GlassCard}" Margin="0,14,0,0" c:Motion.Reveal="True">
+                                    <StackPanel>
+                                        <TextBlock Text="SCAN HISTORY" Style="{StaticResource Eyebrow}" />
+                                        <TextBlock Text="스캔 이력 및 필드 검토" Style="{StaticResource Heading}" Margin="0,6,0,12" />
+                                        <DataGrid ItemsSource="{Binding ScanSessions}" SelectedItem="{Binding SelectedScanSession, Mode=TwoWay}"
+                                                  AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                                                  MinHeight="100" MaxHeight="180">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="세션" Binding="{Binding Id}" Width="70" />
+                                                <DataGridTextColumn Header="시작 시각" Binding="{Binding StartedAt, StringFormat={}{0:yyyy-MM-dd HH:mm:ss}}" Width="2*" />
+                                                <DataGridTextColumn Header="상태" Binding="{Binding Status}" Width="*" />
+                                                <DataGridTextColumn Header="후보" Binding="{Binding FieldCount}" Width="*" />
+                                                <DataGridTextColumn Header="대기" Binding="{Binding PendingCount}" Width="*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <DataGrid ItemsSource="{Binding ScanReviewFields}" SelectedItem="{Binding SelectedScanReviewField, Mode=TwoWay}"
+                                                  AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                                                  MinHeight="150" MaxHeight="280" Margin="0,12,0,0">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="라벨" Binding="{Binding FieldKey}" Width="2*" />
+                                                <DataGridTextColumn Header="원본 값" Binding="{Binding RawValue}" Width="*" />
+                                                <DataGridTextColumn Header="인식 값" Binding="{Binding ParsedValue}" Width="*" />
+                                                <DataGridTextColumn Header="검토" Binding="{Binding ReviewStatus}" Width="*" />
+                                                <DataGridTextColumn Header="신뢰도" Binding="{Binding Confidence, StringFormat={}{0:P0}}" Width="*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <WrapPanel Margin="0,12,0,0" VerticalAlignment="Center">
+                                            <TextBox Width="150" Text="{Binding ScanCorrectionValue, UpdateSourceTrigger=PropertyChanged}"
+                                                     Margin="0,0,8,0" ToolTip="수정할 숫자 값" />
+                                            <Button Content="승인" Click="AcceptScanField_Click" IsEnabled="{Binding CanReviewScanField}"
+                                                    Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
+                                            <Button Content="수정 저장" Click="CorrectScanField_Click" IsEnabled="{Binding CanReviewScanField}"
+                                                    Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
+                                            <Button Content="거부" Click="RejectScanField_Click" IsEnabled="{Binding CanReviewScanField}"
+                                                    Style="{StaticResource SecondaryButton}" />
+                                        </WrapPanel>
+                                        <TextBlock Text="승인·수정·거부는 필드 검토 이력에만 반영됩니다. 빌드에 적용하려면 별도로 Draft로 가져와야 합니다."
+                                                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
