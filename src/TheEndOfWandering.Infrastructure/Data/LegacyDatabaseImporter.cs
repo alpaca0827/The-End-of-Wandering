@@ -45,7 +45,7 @@ public sealed class LegacyDatabaseImporter : ILegacyDatabaseImporter
 
         await using var target = _targetDatabase.CreateConnection();
         await target.OpenAsync(cancellationToken);
-        await using var transaction = await target.BeginTransactionAsync(cancellationToken);
+        await using var transaction = (SqliteTransaction)await target.BeginTransactionAsync(cancellationToken);
 
         var importedResonators = 0;
         var skippedResonators = 0;
