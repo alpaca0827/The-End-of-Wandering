@@ -275,12 +275,23 @@ try
     await echoUseCases.RemoveSlotAsync(useCaseBuildId, 2);
     Assert((await echoUseCases.GetSlotsAsync(useCaseBuildId)).Count == 0,
         "Application 유스케이스를 통해 에코 슬롯을 제거할 수 있어야 합니다.");
+    await buildUseCases.UpdateMetadataAsync(useCaseBuildId, "3.1.1", 90, 6, 2, "메타데이터 수정 테스트");
+    var editedBuild = (await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == useCaseBuildId);
+    Assert(editedBuild.GameVersion == "3.1.1" && editedBuild.Level == 90 && editedBuild.Ascension == 6 &&
+        editedBuild.ResonanceChain == 2 && editedBuild.UserNote == "메타데이터 수정 테스트",
+        "Draft 빌드의 메타데이터를 수정하고 다시 조회할 수 있어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => buildUseCases.UpdateMetadataAsync(useCaseBuildId, "3.1", 0, null, null, null),
+        "Application 계층은 잘못된 빌드 레벨을 거부해야 합니다.");
     await buildUseCases.ConfirmAsync(useCaseBuildId);
     Assert((await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == useCaseBuildId).Status == "Confirmed",
         "Application 유스케이스를 통해 빌드를 확정할 수 있어야 합니다.");
     await ExpectThrows<InvalidOperationException>(
         () => buildUseCases.UpdateStatsAsync(useCaseBuildId, new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 1 } }),
         "확정된 빌드의 스탯은 수정할 수 없어야 합니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => buildUseCases.UpdateMetadataAsync(useCaseBuildId, "3.2", 90, 6, 6, "변경 시도"),
+        "확정된 빌드의 메타데이터는 수정할 수 없어야 합니다.");
 
     await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.ConfirmAsync(0),
         "Application 계층은 잘못된 빌드 확정 ID를 거부해야 합니다.");
