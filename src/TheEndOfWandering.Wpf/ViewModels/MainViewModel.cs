@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
+using System.Windows.Data;
 using TheEndOfWandering.Application.Abstractions;
 using TheEndOfWandering.Application.UseCases;
 using TheEndOfWandering.Domain.Models;
@@ -32,6 +33,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private BuildRecord? _selectedBuild;
     private IReadOnlyList<EchoSlotRecord> _selectedBuildEchoes = Array.Empty<EchoSlotRecord>();
     private string _reviewComparisonMessage = "가져온 빌드를 선택하면 최근 확정 빌드와 스탯을 비교합니다.";
+    private string _selectedBuildHistoryStatus = "전체";
     private int _selectedEchoSlotIndex = 1;
     private string _echoName = "";
     private string _echoCost = "";
@@ -45,6 +47,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<BuildStatInput> BuildStats { get; } = new();
     public ObservableCollection<BuildRecord> BuildHistory { get; } = new();
+    public ICollectionView BuildHistoryView { get; }
+    public ObservableCollection<string> BuildHistoryStatusOptions { get; } = new() { "전체", "Draft", "NeedsReview", "Confirmed" };
+    public string SelectedBuildHistoryStatus
+    {
+        get => _selectedBuildHistoryStatus;
+        set
+        {
+            if (SetField(ref _selectedBuildHistoryStatus, value))
+                BuildHistoryView.Refresh();
+        }
+    }
     public ObservableCollection<int> EchoSlotOptions { get; } = new() { 1, 2, 3, 4, 5 };
     public ObservableCollection<EchoStatInput> EchoSubStats { get; } = new();
     public ObservableCollection<BuildStatComparison> BuildStatComparisons { get; } = new();
@@ -148,6 +161,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _echoUseCases = echoUseCases;
         Resonators.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ResonatorCount));
         BuildHistory.CollectionChanged += (_, _) => OnPropertyChanged(nameof(BuildHistoryCount));
+        BuildHistoryView = CollectionViewSource.GetDefaultView(BuildHistory);
+        BuildHistoryView.Filter = FilterBuildHistory;
+        BuildHistoryView.SortDescriptions.Add(new SortDescription(nameof(BuildRecord.CapturedAt), ListSortDirection.Descending));
         BuildStats.Add(new BuildStatInput { StatKey = "ATK" });
         BuildStats.Add(new BuildStatInput { StatKey = "HP" });
         BuildStats.Add(new BuildStatInput { StatKey = "CRIT_RATE", Unit = "%" });
@@ -253,6 +269,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
             StatusMessage = $"임시 빌드와 스탯을 저장했습니다. (#{id})";
         }
         catch (Exception ex) { ShowError("빌드를 저장하지 못했습니다.", ex); }
+    }
+
+    private bool FilterBuildHistory(object item)
+    {
+        if (item is not BuildRecord build) return false;
+        return SelectedBuildHistoryStatus == "전체" || build.Status == SelectedBuildHistoryStatus;
     }
 
     public async Task LoadBuildHistoryAsync()
