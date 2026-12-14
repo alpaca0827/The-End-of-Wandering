@@ -932,7 +932,7 @@
                                             <ComboBox Width="190" ItemsSource="{Binding ScanScreenOptions}"
                                                       SelectedItem="{Binding SelectedScanScreenType, Mode=TwoWay}" Margin="0,0,10,0" />
                                             <Button Content="게임 화면 캡처 및 인식" Click="ScanGameWindow_Click"
-                                                    Style="{StaticResource PrimaryButton}" IsEnabled="{Binding IsScanning, Converter={StaticResource InverseBooleanConverter}}" />
+                                                    Style="{StaticResource PrimaryButton}" />
                                         </WrapPanel>
                                         <TextBlock Text="{Binding ScanResultMessage}" Foreground="{StaticResource MutedTextBrush}"
                                                    TextWrapping="Wrap" Margin="0,12,0,0" />
