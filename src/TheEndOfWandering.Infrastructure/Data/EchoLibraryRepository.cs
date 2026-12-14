@@ -52,6 +52,45 @@ public sealed class EchoLibraryRepository : IEchoLibraryRepository
         return echoId;
     }
 
+    public async Task AddManyAsync(IReadOnlyCollection<EchoLibraryRecord> echoes, CancellationToken cancellationToken = default)
+    {
+        if (echoes.Count == 0) return;
+
+        await using var connection = _database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        foreach (var echo in echoes)
+        {
+            long echoId;
+            await using (var insert = connection.CreateCommand())
+            {
+                insert.Transaction = (SqliteTransaction)transaction;
+                insert.CommandText = """
+                    INSERT INTO EchoLibrary (NameRaw, Cost, SetKey, Level, SavedAt)
+                    VALUES ($name, $cost, $setKey, $level, $savedAt)
+                    RETURNING Id;
+                    """;
+                insert.Parameters.AddWithValue("$name", echo.NameRaw.Trim());
+                insert.Parameters.AddWithValue("$cost", (object?)echo.Cost ?? DBNull.Value);
+                insert.Parameters.AddWithValue("$setKey", (object?)Normalize(echo.SetKey) ?? DBNull.Value);
+                insert.Parameters.AddWithValue("$level", (object?)echo.Level ?? DBNull.Value);
+                insert.Parameters.AddWithValue("$savedAt", DateTimeOffset.UtcNow.ToString("O"));
+                echoId = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken));
+            }
+
+            await InsertStatAsync(connection, (SqliteTransaction)transaction, echoId, echo.MainStat, "Main", 0, cancellationToken);
+            var subStats = echo.SubStats
+                .Where(x => !string.IsNullOrWhiteSpace(x.StatKey) || x.NumericValue.HasValue || !string.IsNullOrWhiteSpace(x.RawValue))
+                .OrderBy(x => x.DisplayOrder)
+                .ToList();
+            for (var i = 0; i < subStats.Count; i++)
+                await InsertStatAsync(connection, (SqliteTransaction)transaction, echoId, subStats[i], "Sub", i, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task UpdateAsync(
         long echoId, string name, int? cost, string? setKey, int? level,
         EchoStatInput mainStat, IReadOnlyCollection<EchoStatInput>? subStats = null,
