@@ -17,6 +17,29 @@ try
 {
     var database = new DatabaseInitializer(databasePath);
     await database.InitializeAsync();
+    var upgradeDatabasePath = Path.Combine(root, "upgrade.db");
+    var upgradeDatabase = new DatabaseInitializer(upgradeDatabasePath);
+    await upgradeDatabase.InitializeAsync();
+    await using (var upgradeConnection = upgradeDatabase.CreateConnection())
+    {
+        await upgradeConnection.OpenAsync();
+        await using var resetVersion = upgradeConnection.CreateCommand();
+        resetVersion.CommandText = "DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+        await resetVersion.ExecuteNonQueryAsync();
+    }
+    await upgradeDatabase.InitializeAsync();
+    await using (var upgradeConnection = upgradeDatabase.CreateConnection())
+    {
+        await upgradeConnection.OpenAsync();
+        await using var upgradedVersion = upgradeConnection.CreateCommand();
+        upgradedVersion.CommandText = "PRAGMA user_version;";
+        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 5,
+            "기존 v4 데이터베이스는 v5 이관 추적 스키마로 업그레이드되어야 합니다.");
+        await using var mappingTable = upgradeConnection.CreateCommand();
+        mappingTable.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'LegacyImportMappings';";
+        Assert(Convert.ToInt32(await mappingTable.ExecuteScalarAsync()) == 1,
+            "v4에서 v5로 업그레이드할 때 이관 매핑 테이블이 생성되어야 합니다.");
+    }
     await database.InitializeAsync();
     Assert(File.Exists(databasePath), "초기 실행 시 SQLite 파일이 생성되어야 합니다.");
 
