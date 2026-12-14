@@ -258,6 +258,8 @@
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding CapturedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" FontSize="11" FontWeight="SemiBold" />
                                                     <TextBlock Text="{Binding Status}" Foreground="{StaticResource AccentBrush}" FontSize="10" Margin="0,3,0,0" />
+                                                    <TextBlock Text="{Binding CurrentLabel}" FontSize="10" Margin="0,3,0,0"
+                                                               Foreground="{StaticResource AccentBrush}" />
                                                 </StackPanel>
                                                 <TextBlock Grid.Column="1" Text="{Binding Level}" FontSize="10" Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" />
                                             </Grid>
