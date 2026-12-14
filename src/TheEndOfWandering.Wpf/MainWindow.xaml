@@ -964,9 +964,9 @@
                                             </DataGrid.Columns>
                                         </DataGrid>
                                         <StackPanel Grid.Row="2" Margin="0,12,0,0">
-                                            <TextBlock Text="공명자 속성 상세 화면에서 인식한 값만 새 Draft 빌드에 복사할 수 있습니다. OCR 결과는 자동 확정되지 않으며 빌드 기록에서 직접 확인해야 합니다."
+                                            <TextBlock Text="공명자 속성 상세 화면에서 인식한 값 중 승인 또는 수정한 필드만 새 Draft 빌드에 복사할 수 있습니다. Draft는 자동 확정되지 않습니다."
                                                        Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
-                                            <Button Content="인식한 스탯을 검토용 Draft 빌드로 가져오기"
+                                            <Button Content="검토 완료 필드를 Draft 빌드로 가져오기"
                                                     Click="ApplyScanResults_Click" IsEnabled="{Binding CanApplyScanResults}"
                                                     Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" />
                                         </StackPanel>
