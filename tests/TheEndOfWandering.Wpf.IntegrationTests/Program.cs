@@ -199,7 +199,8 @@ try
     Assert(savedEchoes[0].MainStat?.StatKey == "CRIT_DMG" && savedEchoes[0].SubStats.Count == 2,
         "에코 주옵션과 부옵션이 저장되어야 합니다.");
     await echoes.SaveSlotAsync(buildId, 1, "Another Echo", 3, "Moonlit Clouds", 20,
-        new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" });
+        new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 5, Unit = "%" } });
     savedEchoes = await echoes.GetSlotsAsync(buildId);
     Assert(savedEchoes.Count == 1 && savedEchoes[0].NameRaw == "Another Echo",
         "같은 슬롯 저장은 기존 에코를 교체해야 합니다.");
@@ -250,7 +251,7 @@ try
         await using var command = connection.CreateCommand();
         command.CommandText = "SELECT COUNT(*) FROM Echoes e INNER JOIN EchoStats s ON s.EchoId = e.Id WHERE e.BuildId = $id AND e.IsVerified = 1 AND s.IsVerified = 1;";
         command.Parameters.AddWithValue("$id", buildId);
-        Assert(Convert.ToInt32(await command.ExecuteScalarAsync()) == 1, "확정 시 에코와 옵션이 검증 처리되어야 합니다.");
+        Assert(Convert.ToInt32(await command.ExecuteScalarAsync()) == 2, "확정 시 에코의 주옵션과 부옵션이 검증 처리되어야 합니다.");
     }
     await ExpectThrows<ArgumentException>(() => builds.CreateDraftAsync(resonator.Id, stats: new[]
     {
@@ -298,7 +299,8 @@ try
         "기존 빌드 복사 시 공명자 스탯이 복사되어야 합니다.");
     var clonedEchoes = await echoes.GetSlotsAsync(clonedBuildId);
     Assert(clonedEchoes.Count == 1 && clonedEchoes[0].NameRaw == "Another Echo" &&
-        clonedEchoes[0].MainStat?.StatKey == "ATK_PERCENT",
+        clonedEchoes[0].MainStat?.StatKey == "ATK_PERCENT" &&
+        clonedEchoes[0].SubStats.Count == 1 && clonedEchoes[0].SubStats[0].StatKey == "CRIT_RATE",
         "기존 빌드 복사 시 에코 슬롯과 주옵션이 복사되어야 합니다.");
     await using (var connection = database.CreateConnection())
     {
