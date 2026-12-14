@@ -48,6 +48,16 @@ public sealed class BuildUseCases
         return _repository.GetHistoryAsync(resonatorId, cancellationToken);
     }
 
+    public Task UpdateStatsAsync(
+        long buildId,
+        IReadOnlyCollection<BuildStatInput> stats,
+        CancellationToken cancellationToken = default)
+    {
+        BuildRules.ValidateBuildId(buildId);
+        var validStats = BuildRules.ValidateStats(stats);
+        return _repository.UpdateStatsAsync(buildId, validStats, cancellationToken);
+    }
+
     public Task<IReadOnlyList<BuildStatInput>> GetStatsAsync(
         long buildId, CancellationToken cancellationToken = default)
     {
