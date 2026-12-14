@@ -286,6 +286,36 @@ try
     await buildUseCases.ConfirmAsync(useCaseBuildId);
     Assert((await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == useCaseBuildId).Status == "Confirmed",
         "Application 유스케이스를 통해 빌드를 확정할 수 있어야 합니다.");
+
+    var clonedBuildId = await buildUseCases.CloneDraftAsync(buildId);
+    var clonedBuild = (await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == clonedBuildId);
+    Assert(clonedBuild.Status == "Draft" && !clonedBuild.IsCurrent &&
+        clonedBuild.GameVersion == "3.0" && clonedBuild.Level == 90 &&
+        clonedBuild.Ascension == 6 && clonedBuild.ResonanceChain == 2,
+        "기존 빌드 복사는 메타데이터를 유지한 새 Draft를 만들고 현재 빌드를 변경하지 않아야 합니다.");
+    var clonedStats = await buildUseCases.GetStatsAsync(clonedBuildId);
+    Assert(clonedStats.Count == 2 && clonedStats.Any(x => x.StatKey == "ATK" && x.NumericValue == 1500),
+        "기존 빌드 복사 시 공명자 스탯이 복사되어야 합니다.");
+    var clonedEchoes = await echoes.GetSlotsAsync(clonedBuildId);
+    Assert(clonedEchoes.Count == 1 && clonedEchoes[0].NameRaw == "Another Echo" &&
+        clonedEchoes[0].MainStat?.StatKey == "ATK_PERCENT",
+        "기존 빌드 복사 시 에코 슬롯과 주옵션이 복사되어야 합니다.");
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT
+                (SELECT COUNT(*) FROM ResonatorStats WHERE BuildId = $buildId AND IsVerified = 1) +
+                (SELECT COUNT(*) FROM Echoes WHERE BuildId = $buildId AND IsVerified = 1) +
+                (SELECT COUNT(*) FROM EchoStats WHERE EchoId IN (SELECT Id FROM Echoes WHERE BuildId = $buildId) AND IsVerified = 1);
+            """;
+        command.Parameters.AddWithValue("$buildId", clonedBuildId);
+        Assert(Convert.ToInt32(await command.ExecuteScalarAsync()) == 0,
+            "복사된 스탯과 에코는 모두 미검증 상태로 시작해야 합니다.");
+    }
+    Assert((await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == buildId).Status == "Confirmed",
+        "빌드 복사는 원본 확정 기록을 변경하면 안 됩니다.");
     await ExpectThrows<InvalidOperationException>(
         () => buildUseCases.UpdateStatsAsync(useCaseBuildId, new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 1 } }),
         "확정된 빌드의 스탯은 수정할 수 없어야 합니다.");
@@ -293,6 +323,8 @@ try
         () => buildUseCases.UpdateMetadataAsync(useCaseBuildId, "3.2", 90, 6, 6, "변경 시도"),
         "확정된 빌드의 메타데이터는 수정할 수 없어야 합니다.");
 
+    await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.CloneDraftAsync(0),
+        "Application 계층은 잘못된 원본 빌드 복사 ID를 거부해야 합니다.");
     await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.ConfirmAsync(0),
         "Application 계층은 잘못된 빌드 확정 ID를 거부해야 합니다.");
     await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.GetHistoryAsync(0),
