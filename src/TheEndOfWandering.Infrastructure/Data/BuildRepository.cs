@@ -252,6 +252,56 @@ public sealed class BuildRepository : IBuildRepository
         return stats;
     }
 
+    public async Task UpdateStatsAsync(
+        long buildId,
+        IReadOnlyCollection<BuildStatInput> stats,
+        CancellationToken cancellationToken = default)
+    {
+        await using var connection = _database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        await using (var find = connection.CreateCommand())
+        {
+            find.Transaction = (SqliteTransaction)transaction;
+            find.CommandText = "SELECT Status FROM ResonatorBuilds WHERE Id = $buildId;";
+            find.Parameters.AddWithValue("$buildId", buildId);
+            var status = await find.ExecuteScalarAsync(cancellationToken) as string;
+            if (status is null)
+                throw new InvalidOperationException("수정할 빌드를 찾을 수 없습니다.");
+            if (status is not ("Draft" or "NeedsReview"))
+                throw new InvalidOperationException("Draft 또는 NeedsReview 상태의 빌드 스탯만 수정할 수 있습니다.");
+        }
+
+        await using (var delete = connection.CreateCommand())
+        {
+            delete.Transaction = (SqliteTransaction)transaction;
+            delete.CommandText = "DELETE FROM ResonatorStats WHERE BuildId = $buildId;";
+            delete.Parameters.AddWithValue("$buildId", buildId);
+            await delete.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        foreach (var stat in stats)
+        {
+            await using var insert = connection.CreateCommand();
+            insert.Transaction = (SqliteTransaction)transaction;
+            insert.CommandText = """
+                INSERT INTO ResonatorStats
+                    (BuildId, StatKey, NumericValue, RawValue, Unit, Source, IsVerified)
+                VALUES
+                    ($buildId, $statKey, $numericValue, $rawValue, $unit, 'Manual', 0);
+                """;
+            insert.Parameters.AddWithValue("$buildId", buildId);
+            insert.Parameters.AddWithValue("$statKey", stat.StatKey.Trim().ToUpperInvariant());
+            insert.Parameters.AddWithValue("$numericValue", (object?)stat.NumericValue ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$rawValue", (object?)Normalize(stat.RawValue) ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$unit", (object?)Normalize(stat.Unit) ?? DBNull.Value);
+            await insert.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     private static string? Normalize(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
