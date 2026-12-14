@@ -6,12 +6,14 @@ using TheEndOfWandering.Domain.Rules;
 namespace TheEndOfWandering.Infrastructure.Ocr;
 
 /// <summary>
-/// 화면 좌표나 게임별 StatKey 매핑을 추측하지 않는 보수적인 "라벨 값" 파서.
-/// FieldKey에는 OCR로 읽은 라벨 원문(공백 정리)만 담고, 실제 스탯 키 매핑은 이후 단계에서 수행한다.
+/// 보수적인 "라벨 값" 파서. FieldKey에는 OCR 라벨 원문(공백 정리)만 담고 스탯 키 매핑은 별도 규칙에서 한다.
+/// Tesseract는 같은 행의 라벨과 값을 별도 블록으로, 순서도 섞어서 돌려주는 경우가 많다(실제 샘플 확인).
+/// 그래서 영역 정보가 있으면 "같은 행 + 라벨 오른쪽의 가장 가까운 값"으로 짝을 짓고,
+/// 영역 정보가 없을 때만 입력 순서(라벨 바로 다음 값)로 짝을 짓는다.
 /// </summary>
 public sealed partial class LabelValueScanFieldParser : IScanFieldParser
 {
-    // 라벨 뒤에 오는 숫자 토큰(공백 포함 숫자, 구분 기호, 부호, 퍼센트)을 분리한다.
+    // 라벨 뒤에 오는 숫자 토큰을 분리한다. 라벨이 '/'로 끝나면("Lv. 80/80") 분리하지 않는다.
     [GeneratedRegex(@"^(?<label>.*?[^\d\s.,+\-%％/])\s*(?<value>[+\-]?\d[\d\s.,]*\s*[%％]?)$")]
     private static partial Regex LabelValuePattern();
 
@@ -29,37 +31,78 @@ public sealed partial class LabelValueScanFieldParser : IScanFieldParser
         if (screenType == ScanScreenType.Unknown)
             return Array.Empty<ScanFieldCandidate>();
 
-        var candidates = new List<ScanFieldCandidate>();
-        for (var i = 0; i < textBlocks.Count; i++)
-        {
-            var block = textBlocks[i];
-            var text = block?.Text?.Trim() ?? string.Empty;
-            if (text.Length == 0)
-                continue;
+        var blocks = textBlocks
+            .Where(b => b is not null && !string.IsNullOrWhiteSpace(b.Text))
+            .Select(b => new OcrTextBlock { Text = b.Text.Trim(), Bounds = b.Bounds, Confidence = b.Confidence })
+            .ToList();
 
-            var match = LabelValuePattern().Match(text);
-            if (match.Success)
+        var results = new List<(int Order, ScanFieldCandidate Candidate)>();
+        var labels = new List<(int Index, OcrTextBlock Block)>();
+        var values = new List<(int Index, OcrTextBlock Block)>();
+
+        for (var i = 0; i < blocks.Count; i++)
+        {
+            var block = blocks[i];
+            if (ValueOnlyPattern().IsMatch(block.Text))
             {
-                candidates.Add(CreateCandidate(match.Groups["label"].Value, match.Groups["value"].Value,
-                    block!.Bounds, block.Confidence));
+                values.Add((i, block));
                 continue;
             }
 
-            // 라벨만 있는 블록 바로 뒤에 값만 있는 블록이 오면 한 쌍으로 본다.
-            if (!ValueOnlyPattern().IsMatch(text) && i + 1 < textBlocks.Count)
+            var match = LabelValuePattern().Match(block.Text);
+            if (match.Success)
+                results.Add((i, CreateCandidate(match.Groups["label"].Value, match.Groups["value"].Value, block.Bounds, block.Confidence)));
+            else
+                labels.Add((i, block));
+        }
+
+        var geometric = labels.Count > 0 && values.Count > 0 &&
+            labels.All(l => l.Block.Bounds is not null) && values.All(v => v.Block.Bounds is not null);
+
+        // 짝 후보 전체를 모은 뒤 가장 가까운 쌍부터 확정한다. 라벨 순서대로 고르면
+        // 라벨 앞 아이콘 잡음 블록("@")이 진짜 라벨("공명효율")보다 먼저 값을 가져갈 수 있다.
+        var pairs = new List<(double Distance, int Label, int Value)>();
+        for (var li = 0; li < labels.Count; li++)
+        {
+            for (var vi = 0; vi < values.Count; vi++)
             {
-                var next = textBlocks[i + 1];
-                var nextText = next?.Text?.Trim() ?? string.Empty;
-                if (ValueOnlyPattern().IsMatch(nextText))
-                {
-                    candidates.Add(CreateCandidate(text, nextText, Union(block!.Bounds, next!.Bounds),
-                        MinConfidence(block.Confidence, next.Confidence)));
-                    i++;
-                }
+                double? distance = geometric
+                    ? SameRowGap(labels[li].Block.Bounds!.Value, values[vi].Block.Bounds!.Value)
+                    : values[vi].Index == labels[li].Index + 1 ? 0 : null;
+                if (distance is not null)
+                    pairs.Add((distance.Value, li, vi));
             }
         }
 
-        return candidates;
+        var usedLabels = new HashSet<int>();
+        var usedValues = new HashSet<int>();
+        foreach (var (_, li, vi) in pairs.OrderBy(p => p.Distance))
+        {
+            if (!usedLabels.Add(li) || !usedValues.Add(vi))
+            {
+                continue;
+            }
+
+            var label = labels[li].Block;
+            var value = values[vi].Block;
+            results.Add((labels[li].Index, CreateCandidate(label.Text, value.Text,
+                Union(label.Bounds, value.Bounds), MinConfidence(label.Confidence, value.Confidence))));
+        }
+
+        return results.OrderBy(r => r.Order).Select(r => r.Candidate).ToArray();
+    }
+
+    /// <summary>같은 행이고 값이 라벨 오른쪽 가까이에 있으면 수평 간격, 아니면 null.</summary>
+    private static double? SameRowGap(TextBounds label, TextBounds value)
+    {
+        var rowTolerance = Math.Max(label.Height, value.Height) * 0.6;
+        if (Math.Abs(value.Y + value.Height / 2.0 - (label.Y + label.Height / 2.0)) > rowTolerance)
+            return null;
+        var gap = value.X - (label.X + label.Width);
+        // 값은 라벨 오른쪽에 있어야 하고, 너무 멀면(다른 패널) 짝으로 보지 않는다.
+        if (gap < -label.Height || gap > Math.Max(label.Height, value.Height) * 20)
+            return null;
+        return Math.Max(0, gap);
     }
 
     private static ScanFieldCandidate CreateCandidate(string label, string rawValue, TextBounds? bounds, double? confidence)

@@ -788,6 +788,30 @@ static void RunDomainRuleTests()
         OcrStatLabelRules.TryMapStatKey("크리티컬 피해 증가", "%") is null,
         "백분율 누락 및 부분 일치 라벨은 매핑하지 않아야 합니다.");
 
+    // 실제 Tesseract 출력(에코 화면 샘플)의 텍스트와 좌표: 라벨/값이 별도 블록이고 순서가 섞여 있으며 아이콘 잡음이 붙는다.
+    var realOcrFields = labelParser.Parse(ScanScreenType.EchoDetails, new[]
+    {
+        new OcrTextBlock { Text = "9 HP", Bounds = new TextBounds(151, 87, 41, 13) },
+        new OcrTextBlock { Text = "※ 공격력", Bounds = new TextBounds(150, 111, 60, 15) },
+        new OcrTextBlock { Text = "슈 크리티컬", Bounds = new TextBounds(151, 185, 73, 16) },
+        new OcrTextBlock { Text = "36.3%", Bounds = new TextBounds(370, 187, 48, 13) },
+        new OcrTextBlock { Text = "@", Bounds = new TextBounds(531, 418, 13, 13) },
+        new OcrTextBlock { Text = "공명효율", Bounds = new TextBounds(555, 419, 51, 13) },
+        new OcrTextBlock { Text = "47.9%", Bounds = new TextBounds(753, 420, 38, 10) },
+        new OcrTextBlock { Text = "7525", Bounds = new TextBounds(380, 87, 38, 13) },
+        new OcrTextBlock { Text = "756", Bounds = new TextBounds(388, 111, 30, 13) },
+        new OcrTextBlock { Text = "12/12", Bounds = new TextBounds(1000, 140, 40, 13) }
+    });
+    var realMapped = realOcrFields.ToDictionary(f => OcrStatLabelRules.TryMapStatKey(f.FieldKey, f.Unit) ?? f.FieldKey, f => f.ParsedValue);
+    Assert(realMapped.GetValueOrDefault("HP") == 7525 && realMapped.GetValueOrDefault("ATK") == 756 &&
+        realMapped.GetValueOrDefault("CRIT_RATE") == 36.3 && realMapped.GetValueOrDefault("ENERGY_REGEN") == 47.9,
+        "좌표 기준으로 같은 행의 라벨/값을 짝짓고, 아이콘 블록보다 가까운 실제 라벨에 값을 붙여야 합니다.");
+    Assert(OcrStatLabelRules.TryMapStatKey("© HP", "") == "HP" &&
+        OcrStatLabelRules.TryMapStatKey("& 용용피해보너스", "%") == "FUSION_DMG_BONUS" &&
+        OcrStatLabelRules.TryMapStatKey("크리티컬 피해", "") is null &&
+        OcrStatLabelRules.TryMapStatKey("공명 해방 피해 보너스", "%") == "LIBERATION_DMG_BONUS",
+        "아이콘 잡음은 제거하되 실제 단어를 버려 다른 스탯으로 매핑하면 안 됩니다.");
+
     Assert(BuildRules.ValidateDraft(1, 90, 6, 2, "Manual",
         new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 100 } }).Count == 1,
         "BuildRules 정상 입력 검증 실패");

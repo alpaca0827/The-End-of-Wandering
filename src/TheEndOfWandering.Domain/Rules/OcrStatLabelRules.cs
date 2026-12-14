@@ -36,24 +36,55 @@ public static class OcrStatLabelRules
             ["공명해방피해보너스"] = "LIBERATION_DMG_BONUS",
             ["응결피해보너스"] = "GLACIO_DMG_BONUS",
             ["용융피해보너스"] = "FUSION_DMG_BONUS",
+            ["용용피해보너스"] = "FUSION_DMG_BONUS", // 실제 Tesseract 샘플에서 '융'을 '용'으로 자주 오인식
             ["전도피해보너스"] = "ELECTRO_DMG_BONUS",
             ["기류피해보너스"] = "AERO_DMG_BONUS",
             ["회절피해보너스"] = "SPECTRO_DMG_BONUS",
             ["인멸피해보너스"] = "HAVOC_DMG_BONUS",
         };
 
-    /// <summary>매핑할 수 없으면 null. 백분율 전용 스탯에 % 단위가 없으면 OCR 누락 가능성이 있어 null을 반환한다.</summary>
+    /// <summary>
+    /// 매핑할 수 없으면 null. 백분율 전용 스탯에 % 단위가 없으면 OCR 누락 가능성이 있어 null을 반환한다.
+    /// 실제 화면에서는 스탯 아이콘이 "© HP", "※ 공격력", "9 HP", "슈 크리티컬"처럼 라벨 앞 잡음으로 읽히므로,
+    /// 앞쪽의 기호와 2글자 이하 토큰(최대 2개)을 제거한 뒤에도 정확히 일치해야 매핑한다.
+    /// </summary>
     public static string? TryMapStatKey(string? label, string? unit)
     {
         if (string.IsNullOrWhiteSpace(label))
             return null;
 
-        var key = string.Concat(label.Where(c => !char.IsWhiteSpace(c)));
-        var isPercent = unit == "%";
+        var tokens = label.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).ToList();
+        for (var dropped = 0; dropped <= 2 && tokens.Count > 0; dropped++)
+        {
+            var key = string.Concat(tokens).TrimStart(c => !char.IsLetter(c));
+            var mapped = MapExact(key, unit == "%");
+            if (mapped is not null)
+                return mapped;
+            // 3글자 이상 토큰은 실제 단어일 수 있으므로 버리지 않는다("크리티컬 피해" → "피해" 오매핑 방지).
+            if (tokens.Count == 1 || tokens[0].Length > 2)
+                break;
+            tokens.RemoveAt(0);
+        }
+
+        return null;
+    }
+
+    private static string? MapExact(string key, bool isPercent)
+    {
+        if (key.Length == 0)
+            return null;
         if (UnitDependent.TryGetValue(key, out var pair))
             return isPercent ? pair.Percent : pair.Flat;
         if (PercentOnly.TryGetValue(key, out var statKey))
             return isPercent ? statKey : null;
         return null;
+    }
+
+    private static string TrimStart(this string value, Func<char, bool> predicate)
+    {
+        var index = 0;
+        while (index < value.Length && predicate(value[index]))
+            index++;
+        return value[index..];
     }
 }
