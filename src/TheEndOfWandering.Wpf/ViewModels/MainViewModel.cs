@@ -421,6 +421,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
             || echo.MainStat.StatKey.Contains(query, StringComparison.OrdinalIgnoreCase);
     }
 
+    public Task<IReadOnlyList<EchoLibraryRecord>> GetEchoLibraryForBackupAsync() =>
+        _echoLibraryUseCases.GetAllAsync();
+
+    public async Task ImportEchoLibraryItemAsync(string name, int? cost, string? setKey, int? level,
+        EchoStatInput mainStat, IReadOnlyCollection<EchoStatInput> subStats)
+    {
+        await _echoLibraryUseCases.AddAsync(name, cost, setKey, level, mainStat, subStats);
+    }
+
     private async Task LoadEchoLibraryAsync()
     {
         var items = await _echoLibraryUseCases.GetAllAsync();
