@@ -95,7 +95,7 @@ public partial class MainWindow : Window
                 "복원 완료",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
-            Application.Current.Shutdown();
+            System.Windows.Application.Current.Shutdown();
         }
         catch (Exception ex)
         {
