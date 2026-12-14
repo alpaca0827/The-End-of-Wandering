@@ -33,6 +33,12 @@ public sealed class BuildUseCases
             resonanceChain, collectionMethod, userNote, validStats, cancellationToken);
     }
 
+    public Task<long> CloneDraftAsync(long sourceBuildId, CancellationToken cancellationToken = default)
+    {
+        BuildRules.ValidateBuildId(sourceBuildId);
+        return _repository.CloneDraftAsync(sourceBuildId, cancellationToken);
+    }
+
     public Task ConfirmAsync(long buildId, CancellationToken cancellationToken = default)
     {
         BuildRules.ValidateBuildId(buildId);
