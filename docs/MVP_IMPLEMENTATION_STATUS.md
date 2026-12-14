@@ -47,6 +47,7 @@
 - WinForms SQLite DB를 읽기 전용으로 검증한 뒤 공명자와 현재 스탯을 WPF DB에 Imported/NeedsReview 빌드로 복사하는 이관 기능 추가
 - 원본 경로와 공명자 ID 기준 이관 기록을 저장해 동일 파일 재가져오기 중복 방지
 - 기존 DB 이관 테스트에 WPF DB 자체 선택, 누락 파일, 취소 토큰, 필수 열 누락 원본 거부 및 실패 시 이관 매핑 미생성 검증 추가
+- WPF 빌드 기록 상세 영역에 상태별 검토 안내 추가: `NeedsReview` 가져오기 데이터는 스탯 검토 후 확정하도록 안내하고, Draft/Confirmed 상태도 구분 표시
 - 이관 전 SQLite quick_check 및 필수 테이블/열 구조 확인, 전체 이관을 WPF DB 단일 트랜잭션으로 처리
 - WPF 화면에 WinForms DB 선택/가져오기 UI 추가
 
