@@ -129,6 +129,11 @@ public partial class MainWindow : Window
         await _viewModel.RemoveEchoSlotAsync();
     }
 
+    private async void SaveBuildMetadata_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.SaveSelectedBuildMetadataAsync();
+    }
+
     private async void SaveBuildStats_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.SaveSelectedBuildStatsAsync();
