@@ -529,7 +529,7 @@ try
             "생성된 전체 백업은 SQLite 무결성 검사를 통과해야 합니다.");
         await using var backupVersion = backupConnection.CreateCommand();
         backupVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 6,
+        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 7,
             "백업에는 현재 데이터베이스 스키마 버전이 보존되어야 합니다.");
         await using var backupEchoCount = backupConnection.CreateCommand();
         backupEchoCount.CommandText = "SELECT COUNT(*) FROM EchoLibrary;";
