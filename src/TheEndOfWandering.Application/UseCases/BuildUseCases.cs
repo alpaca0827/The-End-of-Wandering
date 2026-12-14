@@ -58,6 +58,15 @@ public sealed class BuildUseCases
         return _repository.UpdateStatsAsync(buildId, validStats, cancellationToken);
     }
 
+    public Task UpdateMetadataAsync(
+        long buildId, string? gameVersion, int? level, int? ascension, int? resonanceChain,
+        string? userNote, CancellationToken cancellationToken = default)
+    {
+        BuildRules.ValidateBuildId(buildId);
+        BuildRules.ValidateMetadata(level, ascension, resonanceChain);
+        return _repository.UpdateMetadataAsync(buildId, gameVersion, level, ascension, resonanceChain, userNote, cancellationToken);
+    }
+
     public Task<IReadOnlyList<BuildStatInput>> GetStatsAsync(
         long buildId, CancellationToken cancellationToken = default)
     {
