@@ -20,7 +20,8 @@ public partial class App : System.Windows.Application
             var echoUseCases = new EchoUseCases(new EchoRepository(Database));
             var echoLibraryUseCases = new EchoLibraryUseCases(new EchoLibraryRepository(Database), echoUseCases);
             var legacyImportUseCases = new LegacyDatabaseImportUseCases(new LegacyDatabaseImporter(Database));
-            var window = new MainWindow(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, legacyImportUseCases);
+            var databaseBackupService = new DatabaseBackupService(Database);
+            var window = new MainWindow(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, legacyImportUseCases, databaseBackupService);
             MainWindow = window;
             window.Show();
         }
