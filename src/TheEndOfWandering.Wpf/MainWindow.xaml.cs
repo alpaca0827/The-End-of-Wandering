@@ -168,7 +168,7 @@ public partial class MainWindow : Window
                 await _viewModel.ImportEchoLibraryItemAsync(echo.Name, echo.Cost, echo.SetKey,
                     echo.Level, echo.MainStat, echo.SubStats);
 
-            await _viewModel.LoadAsync();
+            await _viewModel.RefreshEchoLibraryAsync();
             MessageBox.Show($"에코 {backup.Echoes.Count}개를 보관함에 복원했습니다.",
                 "에코 보관함 복원", MessageBoxButton.OK, MessageBoxImage.Information);
         }
@@ -181,6 +181,8 @@ public partial class MainWindow : Window
 
     private sealed class EchoLibraryBackup
     {
+        public EchoLibraryBackup() { }
+
         public int Version { get; set; }
         public DateTimeOffset ExportedAt { get; set; }
         public List<EchoLibraryBackupItem> Echoes { get; set; } = new();
@@ -188,6 +190,8 @@ public partial class MainWindow : Window
 
     private sealed class EchoLibraryBackupItem
     {
+        public EchoLibraryBackupItem() { }
+
         public string Name { get; set; } = "";
         public int? Cost { get; set; }
         public string? SetKey { get; set; }
