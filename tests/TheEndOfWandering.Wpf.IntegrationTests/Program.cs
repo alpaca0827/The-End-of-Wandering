@@ -508,6 +508,35 @@ try
         (await builds.GetHistoryAsync(resonator.Id)).Single(x => x.Id == replacementBuildId).IsCurrent,
         "서로 다른 공명자의 현재 빌드는 독립적으로 유지되어야 합니다.");
 
+    var backupPath = Path.Combine(root, "backups", "wandering-backup.db");
+    var backupService = new DatabaseBackupService(database);
+    await backupService.CreateBackupAsync(backupPath);
+    Assert(File.Exists(backupPath), "전체 데이터베이스 백업 파일이 생성되어야 합니다.");
+    await using (var backupConnection = new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = backupPath,
+        Mode = SqliteOpenMode.ReadOnly,
+        Pooling = false
+    }.ToString()))
+    {
+        await backupConnection.OpenAsync();
+        await using var backupIntegrity = backupConnection.CreateCommand();
+        backupIntegrity.CommandText = "PRAGMA integrity_check;";
+        Assert(Convert.ToString(await backupIntegrity.ExecuteScalarAsync()) == "ok",
+            "생성된 전체 백업은 SQLite 무결성 검사를 통과해야 합니다.");
+        await using var backupVersion = backupConnection.CreateCommand();
+        backupVersion.CommandText = "PRAGMA user_version;";
+        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 6,
+            "백업에는 현재 데이터베이스 스키마 버전이 보존되어야 합니다.");
+        await using var backupEchoCount = backupConnection.CreateCommand();
+        backupEchoCount.CommandText = "SELECT COUNT(*) FROM EchoLibrary;";
+        Assert(Convert.ToInt32(await backupEchoCount.ExecuteScalarAsync()) > 0,
+            "전체 데이터베이스 백업에는 에코 보관함 데이터가 포함되어야 합니다.");
+    }
+    await ExpectThrows<InvalidOperationException>(
+        () => backupService.CreateBackupAsync(databasePath),
+        "현재 사용 중인 데이터베이스를 백업 대상으로 덮어쓰면 안 됩니다.");
+
     Console.WriteLine("PASS: SQLite initialization, resonator/build/echo application use cases, persistence, confirmation, verification, validation, and foreign keys.");
 }
 finally
