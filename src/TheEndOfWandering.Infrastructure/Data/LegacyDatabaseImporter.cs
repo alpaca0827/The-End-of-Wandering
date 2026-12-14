@@ -166,7 +166,7 @@ public sealed class LegacyDatabaseImporter : ILegacyDatabaseImporter
                 var key = reader.IsDBNull(1) ? "" : reader.GetString(1).Trim();
                 if (string.IsNullOrWhiteSpace(key) || record.Stats.ContainsKey(key))
                     continue;
-                var numeric = reader.IsDBNull(2) ? null : reader.GetDouble(2);
+                double? numeric = reader.IsDBNull(2) ? null : reader.GetDouble(2);
                 if (numeric.HasValue && (double.IsNaN(numeric.Value) || double.IsInfinity(numeric.Value)))
                     numeric = null;
                 var raw = ReadNullableString(reader, 3);
