@@ -84,6 +84,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (!SetField(ref _selectedBuild, value)) return;
             OnPropertyChanged(nameof(CanConfirmSelectedBuild));
+            OnPropertyChanged(nameof(CanCloneSelectedBuild));
             OnPropertyChanged(nameof(CanEditSelectedBuild));
             OnPropertyChanged(nameof(SelectedBuildReviewMessage));
             SelectedBuildGameVersion = value?.GameVersion ?? "";
@@ -162,6 +163,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool IsResonatorSelected => SelectedResonator is { IsManual: true };
     public bool CanCreateBuild => SelectedResonator is not null;
     public bool CanConfirmSelectedBuild => SelectedBuild is { Status: "Draft" or "NeedsReview" };
+    public bool CanCloneSelectedBuild => SelectedBuild is not null and not { Status: "Rejected" };
     public string SelectedBuildReviewMessage => SelectedBuild?.Status switch
     {
         "NeedsReview" => "이 기록은 기존 WinForms에서 가져온 데이터입니다. 스탯을 확인한 뒤 확정해 주세요. 확정 전까지 현재 빌드로 적용되지 않습니다.",
