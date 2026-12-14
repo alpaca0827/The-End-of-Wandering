@@ -12,6 +12,15 @@ public interface IEchoLibraryRepository
         EchoStatInput mainStat,
         IReadOnlyCollection<EchoStatInput>? subStats = null,
         CancellationToken cancellationToken = default);
+    Task UpdateAsync(
+        long echoId,
+        string name,
+        int? cost,
+        string? setKey,
+        int? level,
+        EchoStatInput mainStat,
+        IReadOnlyCollection<EchoStatInput>? subStats = null,
+        CancellationToken cancellationToken = default);
     Task DeleteAsync(long echoId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<EchoLibraryRecord>> GetAllAsync(CancellationToken cancellationToken = default);
 }
