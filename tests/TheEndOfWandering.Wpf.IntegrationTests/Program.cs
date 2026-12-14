@@ -686,6 +686,26 @@ static async Task CreateLegacyDatabaseAsync(string path)
 
 static void RunDomainRuleTests()
 {
+    var ocrBlock = new OcrTextBlock
+    {
+        Text = "공격력 1,500",
+        Bounds = new TextBounds(10, 20, 120, 24)
+    };
+    var scanCandidate = new ScanFieldCandidate
+    {
+        FieldKey = "ATK",
+        RawValue = "1,500",
+        Bounds = ocrBlock.Bounds,
+        Confidence = ocrBlock.Confidence
+    };
+    Assert(ocrBlock.Confidence is null && scanCandidate.Confidence is null &&
+        scanCandidate.Bounds == new TextBounds(10, 20, 120, 24),
+        "OCR 엔진이 신뢰도를 제공하지 않으면 모델에서 임의의 점수나 영역 정보를 만들어내면 안 됩니다.");
+    Assert((int)ScanScreenType.Unknown == 0 &&
+        Enum.IsDefined(ScanScreenType.ResonatorDetails) &&
+        Enum.IsDefined(ScanScreenType.EchoDetails) &&
+        Enum.IsDefined(ScanScreenType.EchoLoadout),
+        "스캔 화면 유형은 미확인 화면을 포함한 명시적인 값으로 구분되어야 합니다.");
     var integerValue = OcrValueParsingRules.ParseNumericValue("1 500");
     Assert(integerValue.Success && integerValue.NumericValue == 1500,
         "OCR 숫자 파서는 공백이 포함된 정수 값을 정규화해야 합니다.");
