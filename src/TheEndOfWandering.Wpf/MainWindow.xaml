@@ -985,6 +985,7 @@
                                                 <DataGridTextColumn Header="상태" Binding="{Binding Status}" Width="*" />
                                                 <DataGridTextColumn Header="후보" Binding="{Binding FieldCount}" Width="*" />
                                                 <DataGridTextColumn Header="대기" Binding="{Binding PendingCount}" Width="*" />
+                                                <DataGridTextColumn Header="오류 내용" Binding="{Binding ErrorMessage}" Width="2*" />
                                             </DataGrid.Columns>
                                         </DataGrid>
                                         <DataGrid ItemsSource="{Binding ScanReviewFields}" SelectedItem="{Binding SelectedScanReviewField, Mode=TwoWay}"
@@ -994,6 +995,7 @@
                                                 <DataGridTextColumn Header="라벨" Binding="{Binding FieldKey}" Width="2*" />
                                                 <DataGridTextColumn Header="원본 값" Binding="{Binding RawValue}" Width="*" />
                                                 <DataGridTextColumn Header="인식 값" Binding="{Binding ParsedValue}" Width="*" />
+                                                <DataGridTextColumn Header="단위" Binding="{Binding Unit}" Width="*" />
                                                 <DataGridTextColumn Header="검토" Binding="{Binding ReviewStatus}" Width="*" />
                                                 <DataGridTextColumn Header="신뢰도" Binding="{Binding Confidence, StringFormat={}{0:P0}}" Width="*" />
                                             </DataGrid.Columns>
