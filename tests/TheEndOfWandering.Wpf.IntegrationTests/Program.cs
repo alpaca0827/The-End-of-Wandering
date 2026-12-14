@@ -94,6 +94,18 @@ try
     Assert(importedStats.Count == 2 && importedStats.Any(x => x.StatKey == "ATK" && x.NumericValue == 1500) &&
         importedStats.Any(x => x.StatKey == "CRIT_RATE" && x.NumericValue == 65.5),
         "기존 WinForms 스탯 값이 보존되어야 합니다.");
+    var buildUseCasesForImport = new BuildUseCases(new BuildRepository(database));
+    await buildUseCasesForImport.UpdateStatsAsync(importedHistory[0].Id, new[]
+    {
+        new BuildStatInput { StatKey = "ATK", NumericValue = 1550 },
+        new BuildStatInput { StatKey = "CRIT_RATE", NumericValue = 66, Unit = "%" },
+        new BuildStatInput { StatKey = "HP", NumericValue = 12000 }
+    });
+    var correctedImportedStats = await buildUseCasesForImport.GetStatsAsync(importedHistory[0].Id);
+    Assert(correctedImportedStats.Count == 3 &&
+        correctedImportedStats.Any(x => x.StatKey == "ATK" && x.NumericValue == 1550) &&
+        correctedImportedStats.Any(x => x.StatKey == "HP" && x.NumericValue == 12000),
+        "NeedsReview 이관 빌드의 스탯은 검토 중 수정하고 저장할 수 있어야 합니다.");
 
     await ExpectThrows<InvalidOperationException>(() => legacyImporter.ImportAsync(databasePath),
         "WPF 데이터베이스 자체를 기존 데이터베이스로 가져오면 안 됩니다.");
@@ -266,6 +278,9 @@ try
     await buildUseCases.ConfirmAsync(useCaseBuildId);
     Assert((await buildUseCases.GetHistoryAsync(resonator.Id)).Single(x => x.Id == useCaseBuildId).Status == "Confirmed",
         "Application 유스케이스를 통해 빌드를 확정할 수 있어야 합니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => buildUseCases.UpdateStatsAsync(useCaseBuildId, new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 1 } }),
+        "확정된 빌드의 스탯은 수정할 수 없어야 합니다.");
 
     await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.ConfirmAsync(0),
         "Application 계층은 잘못된 빌드 확정 ID를 거부해야 합니다.");
@@ -273,6 +288,9 @@ try
         "Application 계층은 잘못된 공명자 이력 ID를 거부해야 합니다.");
     await ExpectThrows<ArgumentOutOfRangeException>(() => buildUseCases.GetStatsAsync(0),
         "Application 계층은 잘못된 빌드 스탯 조회 ID를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => buildUseCases.UpdateStatsAsync(0, Array.Empty<BuildStatInput>()),
+        "Application 계층은 잘못된 빌드 스탯 수정 ID를 거부해야 합니다.");
     await ExpectThrows<ArgumentOutOfRangeException>(() => echoUseCases.GetSlotsAsync(0),
         "Application 계층은 잘못된 에코 조회 ID를 거부해야 합니다.");
     await ExpectThrows<ArgumentOutOfRangeException>(() => echoUseCases.RemoveSlotAsync(useCaseBuildId, 0),
