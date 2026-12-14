@@ -466,7 +466,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
             foreach (var item in BuildMetadataComparisonRules.Compare(selected, comparison))
                 BuildMetadataComparisons.Add(item);
             foreach (var item in BuildStatComparisonRules.Compare(selectedStats, comparisonStats))
-                BuildStatComparisons.Add(new BuildStatComparison(item.StatKey, item.ImportedValue, item.ConfirmedValue, item.Result));
+            {
+                var result = item.Result switch
+                {
+                    "가져온 기록에 없음" => "선택 빌드에 없음",
+                    "확정 빌드에 없음" => "비교 빌드에 없음",
+                    _ => item.Result
+                };
+                BuildStatComparisons.Add(new BuildStatComparison(item.StatKey, item.ImportedValue, item.ConfirmedValue, result));
+            }
             foreach (var item in CompareEchoSlots(selectedEchoes, comparisonEchoes))
                 BuildEchoComparisons.Add(item);
 
