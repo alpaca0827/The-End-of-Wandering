@@ -89,6 +89,29 @@ try
         importedStats.Any(x => x.StatKey == "CRIT_RATE" && x.NumericValue == 65.5),
         "기존 WinForms 스탯 값이 보존되어야 합니다.");
 
+    await ExpectThrows<InvalidOperationException>(() => legacyImporter.ImportAsync(databasePath),
+        "WPF 데이터베이스 자체를 기존 데이터베이스로 가져오면 안 됩니다.");
+    await ExpectThrows<FileNotFoundException>(() => legacyImporter.ImportAsync(Path.Combine(root, "missing.db")),
+        "존재하지 않는 기존 데이터베이스 파일은 거부되어야 합니다.");
+    using (var cancelled = new CancellationTokenSource())
+    {
+        cancelled.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => legacyImporter.ImportAsync(legacyPath, cancelled.Token),
+            "취소된 데이터 이관은 작업을 중단해야 합니다.");
+    }
+
+    var invalidLegacyPath = Path.Combine(root, "invalid-legacy.db");
+    await CreateInvalidLegacyDatabaseAsync(invalidLegacyPath);
+    var mappingCountBeforeInvalidImport = await ScalarIntAsync(database,
+        "SELECT COUNT(*) FROM LegacyImportMappings;");
+    await ExpectThrows<InvalidDataException>(() => legacyImporter.ImportAsync(invalidLegacyPath),
+        "필수 열이 누락된 기존 데이터베이스는 가져오면 안 됩니다.");
+    var mappingCountAfterInvalidImport = await ScalarIntAsync(database,
+        "SELECT COUNT(*) FROM LegacyImportMappings;");
+    Assert(mappingCountBeforeInvalidImport == mappingCountAfterInvalidImport,
+        "잘못된 원본 데이터베이스는 이관 기록을 남기면 안 됩니다.");
+
     var resonators = new ResonatorRepository(database);
     var resonatorUseCases = new ResonatorUseCases(resonators);
     await resonatorUseCases.AddManualAsync("Integration Resonator", "Aero", "Sword");
