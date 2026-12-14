@@ -395,6 +395,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             await LoadEchoLibraryAsync();
+            await LoadScanHistoryAsync();
             var items = await _resonatorUseCases.GetAllAsync();
             Resonators.Clear();
             foreach (var item in items) Resonators.Add(item);
