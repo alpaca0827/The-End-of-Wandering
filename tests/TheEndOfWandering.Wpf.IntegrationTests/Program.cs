@@ -582,6 +582,27 @@ try
     Assert(afterInvalidSchemaRestore.Any(x => x.Name == "Independent Current Resonator"),
         "필수 테이블이 누락된 백업을 거부한 뒤 기존 데이터가 유지되어야 합니다.");
 
+    var migrationFailureBackupPath = Path.Combine(root, "migration-failure.db");
+    await using (var migrationFailureConnection = new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = migrationFailureBackupPath,
+        Mode = SqliteOpenMode.ReadWriteCreate,
+        Pooling = false
+    }.ToString()))
+    {
+        await migrationFailureConnection.OpenAsync();
+        await using var migrationFailureCommand = migrationFailureConnection.CreateCommand();
+        migrationFailureCommand.CommandText = "CREATE TABLE SchemaMigrations (Version INTEGER PRIMARY KEY); CREATE TABLE GameResonators (Id INTEGER PRIMARY KEY); PRAGMA user_version = 1;";
+        await migrationFailureCommand.ExecuteNonQueryAsync();
+    }
+    await ExpectThrows<Exception>(
+        () => restoreService.RestoreAsync(migrationFailureBackupPath),
+        "복원한 DB의 마이그레이션이 실패하면 전체 복원을 중단해야 합니다.");
+    var afterRollback = await restoreResonators.GetAllAsync();
+    Assert(afterRollback.Any(x => x.Name == "Independent Current Resonator") &&
+        !afterRollback.Any(x => x.Name == "Temporary Target Only"),
+        "마이그레이션 실패 후 원래 DB가 롤백되어야 합니다.");
+
     Console.WriteLine("PASS: SQLite initialization, resonator/build/echo application use cases, persistence, confirmation, verification, validation, and foreign keys.");
 }
 finally
