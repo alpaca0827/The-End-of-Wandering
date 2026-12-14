@@ -470,7 +470,7 @@
                                                     <TextBlock Text="{Binding MainStat.StatKey}" FontSize="9"
                                                                Foreground="{StaticResource AccentBrush}" Margin="0,3,0,0" />
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="1" Text="{Binding Cost, StringFormat=코스트 {0}}"
+                                                <TextBlock Grid.Column="1" Text="{Binding Cost}"
                                                            FontSize="10" Foreground="{StaticResource MutedTextBrush}"
                                                            VerticalAlignment="Center" />
                                             </Grid>
