@@ -319,6 +319,28 @@ finally
 
 
 
+static async Task CreateInvalidLegacyDatabaseAsync(string path)
+{
+    var builder = new SqliteConnectionStringBuilder { DataSource = path };
+    await using var connection = new SqliteConnection(builder.ToString());
+    await connection.OpenAsync();
+    await using var command = connection.CreateCommand();
+    command.CommandText = """
+        CREATE TABLE resonators (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+        CREATE TABLE stats (resonator_id INTEGER NOT NULL, key TEXT NOT NULL);
+        """;
+    await command.ExecuteNonQueryAsync();
+}
+
+static async Task<int> ScalarIntAsync(DatabaseInitializer database, string sql)
+{
+    await using var connection = database.CreateConnection();
+    await connection.OpenAsync();
+    await using var command = connection.CreateCommand();
+    command.CommandText = sql;
+    return Convert.ToInt32(await command.ExecuteScalarAsync());
+}
+
 static async Task CreateLegacyDatabaseAsync(string path)
 {
     var builder = new SqliteConnectionStringBuilder { DataSource = path };
