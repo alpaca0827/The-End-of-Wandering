@@ -48,6 +48,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<int> EchoSlotOptions { get; } = new() { 1, 2, 3, 4, 5 };
     public ObservableCollection<EchoStatInput> EchoSubStats { get; } = new();
     public ObservableCollection<BuildStatComparison> BuildStatComparisons { get; } = new();
+    public ObservableCollection<BuildMetadataComparison> BuildMetadataComparisons { get; } = new();
     public string ReviewComparisonMessage { get => _reviewComparisonMessage; private set => SetField(ref _reviewComparisonMessage, value); }
     public IReadOnlyList<EchoSlotRecord> SelectedBuildEchoes { get => _selectedBuildEchoes; private set { _selectedBuildEchoes = value; OnPropertyChanged(nameof(SelectedBuildEchoes)); } }
     public ObservableCollection<BuildStatInput> SelectedBuildStats { get; } = new();
@@ -68,7 +69,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             SelectedBuildStats.Clear();
             SelectedBuildEchoes = Array.Empty<EchoSlotRecord>();
             BuildStatComparisons.Clear();
-            ReviewComparisonMessage = "가져온 빌드를 선택하면 최근 확정 빌드와 스탯을 비교합니다.";
+            BuildMetadataComparisons.Clear();
+            ReviewComparisonMessage = "가져온 빌드를 선택하면 최근 확정 빌드와 메타데이터 및 스탯을 비교합니다.";
             if (value is not null)
             {
                 _ = LoadSelectedBuildStatsAsync(value);
@@ -423,9 +425,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
             if (confirmedBuild is null)
             {
-                ReviewComparisonMessage = "비교할 확정 빌드가 없습니다. 가져온 스탯을 직접 확인한 뒤 확정해 주세요.";
+                ReviewComparisonMessage = "비교할 확정 빌드가 없습니다. 가져온 메타데이터와 스탯을 직접 확인한 뒤 확정해 주세요.";
                 return;
             }
+
+            foreach (var comparison in BuildMetadataComparisonRules.Compare(selected, confirmedBuild))
+                BuildMetadataComparisons.Add(comparison);
 
             var confirmedStats = await _buildUseCases.GetStatsAsync(confirmedBuild.Id);
             if (SelectedBuild?.Id != selected.Id) return;
@@ -433,7 +438,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             foreach (var comparison in BuildStatComparisonRules.Compare(stats, confirmedStats))
                 BuildStatComparisons.Add(comparison);
 
-            ReviewComparisonMessage = $"최근 확정 빌드 #{confirmedBuild.Id} ({confirmedBuild.CapturedAt:yyyy-MM-dd})와 비교한 결과입니다. 값이 다르거나 한쪽에만 있는 항목을 확인해 주세요.";
+            ReviewComparisonMessage = $"최근 확정 빌드 #{confirmedBuild.Id} ({confirmedBuild.CapturedAt:yyyy-MM-dd})와 메타데이터 및 스탯을 비교한 결과입니다. 차이가 있는 항목을 확인해 주세요.";
         }
         catch (Exception ex) { ShowError("빌드 스탯을 불러오지 못했습니다.", ex); }
     }
