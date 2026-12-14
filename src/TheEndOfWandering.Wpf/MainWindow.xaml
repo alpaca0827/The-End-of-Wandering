@@ -68,11 +68,14 @@
                     <TextBlock Text="공명자와 에코 빌드를 한곳에서 관리하세요."
                                FontSize="13" Foreground="{StaticResource MutedTextBrush}" Margin="0,7,0,0" />
                 </StackPanel>
-                <Border HorizontalAlignment="Right" VerticalAlignment="Center"
-                        Background="{StaticResource PanelBrush}" CornerRadius="9" Padding="14,9">
-                    <TextBlock Text="{Binding StatusMessage}" FontSize="11"
-                               Foreground="{StaticResource MutedTextBrush}" />
-                </Border>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Content="WinForms 데이터 가져오기" Click="ImportLegacyDatabase_Click"
+                            Margin="0,0,10,0" Padding="14,9" />
+                    <Border Background="{StaticResource PanelBrush}" CornerRadius="9" Padding="14,9">
+                        <TextBlock Text="{Binding StatusMessage}" FontSize="11"
+                                   Foreground="{StaticResource MutedTextBrush}" />
+                    </Border>
+                </StackPanel>
             </Grid>
 
             <UniformGrid Grid.Row="1" Columns="3" Margin="0,0,0,24">
