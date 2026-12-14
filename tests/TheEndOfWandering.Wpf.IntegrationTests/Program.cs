@@ -193,6 +193,37 @@ try
     var echoes = new EchoRepository(database);
     var echoUseCases = new EchoUseCases(echoes);
     var echoLibrary = new EchoLibraryUseCases(new EchoLibraryRepository(database), echoUseCases);
+    var batchItems = new[]
+    {
+        new EchoLibraryRecord
+        {
+            NameRaw = "Batch Echo A",
+            Cost = 3,
+            Level = 20,
+            MainStat = new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" },
+            SubStats = new List<EchoStatInput> { new() { StatKey = "CRIT_RATE", NumericValue = 5, Unit = "%" } }
+        },
+        new EchoLibraryRecord
+        {
+            NameRaw = "Batch Echo B",
+            Cost = 4,
+            Level = 25,
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+            SubStats = new List<EchoStatInput>()
+        }
+    };
+    await echoLibrary.AddManyAsync(batchItems);
+    var batchSaved = (await echoLibrary.GetAllAsync()).Where(x => x.NameRaw.StartsWith("Batch Echo")).ToList();
+    Assert(batchSaved.Count == 2 && batchSaved.All(x => x.MainStat.StatKey.Length > 0),
+        "에코 보관함 일괄 복원은 여러 에코와 옵션을 함께 저장해야 합니다.");
+    var beforeInvalidBatch = (await echoLibrary.GetAllAsync()).Count;
+    await ExpectThrows<ArgumentException>(() => echoLibrary.AddManyAsync(new[]
+    {
+        batchItems[0],
+        new EchoLibraryRecord { NameRaw = "", MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 1 } }
+    }), "일괄 복원에 잘못된 에코가 있으면 전체 입력을 거부해야 합니다.");
+    Assert((await echoLibrary.GetAllAsync()).Count == beforeInvalidBatch,
+        "일괄 복원 검증 실패 시 보관함 데이터가 일부만 추가되면 안 됩니다.");
     var archivedEchoId = await echoLibrary.AddAsync("Library Echo", 4, "Sierra Gale", 25,
         new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
         new[] { new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 10, Unit = "%" } });
