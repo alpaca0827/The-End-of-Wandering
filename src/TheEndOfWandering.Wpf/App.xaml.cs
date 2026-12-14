@@ -2,12 +2,15 @@ using System.Windows;
 using System.IO;
 using TheEndOfWandering.Infrastructure.Data;
 using TheEndOfWandering.Application.UseCases;
+using TheEndOfWandering.Infrastructure.Ocr;
+using TheEndOfWandering.Wpf.Services;
 
 namespace TheEndOfWandering.Wpf;
 
 public partial class App : System.Windows.Application
 {
     public DatabaseInitializer Database { get; private set; } = null!;
+    private TesseractOcrProvider? _ocrProvider;
 
     private static string? ResolveDatabasePath(string[] args)
     {
@@ -65,7 +68,13 @@ public partial class App : System.Windows.Application
             var legacyImportUseCases = new LegacyDatabaseImportUseCases(new LegacyDatabaseImporter(Database));
             var databaseBackupService = new DatabaseBackupService(Database);
             var databaseRestoreService = new DatabaseRestoreService(Database);
-            var window = new MainWindow(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, legacyImportUseCases, databaseBackupService, databaseRestoreService);
+            _ocrProvider = new TesseractOcrProvider(Path.Combine(AppContext.BaseDirectory, "tessdata"));
+            var scanUseCases = new ScanUseCases(
+                new GameWindowScreenCapture(),
+                _ocrProvider,
+                new LabelValueScanFieldParser());
+            var window = new MainWindow(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases,
+                legacyImportUseCases, databaseBackupService, databaseRestoreService, scanUseCases);
             MainWindow = window;
             window.Show();
         }
@@ -78,5 +87,11 @@ public partial class App : System.Windows.Application
                 MessageBoxImage.Error);
             Shutdown(-1);
         }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _ocrProvider?.Dispose();
+        base.OnExit(e);
     }
 }
