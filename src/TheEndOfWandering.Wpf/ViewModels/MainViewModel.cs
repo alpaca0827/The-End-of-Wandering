@@ -556,6 +556,26 @@ public sealed class MainViewModel : INotifyPropertyChanged
         catch (Exception ex) { ShowError("빌드 스탯을 저장하지 못했습니다.", ex); }
     }
 
+    public async Task CloneSelectedBuildAsync()
+    {
+        if (SelectedBuild is null || !CanCloneSelectedBuild) return;
+
+        var source = SelectedBuild;
+        var confirmation = MessageBox.Show(
+            $"'{source.ResonatorName}'의 선택한 빌드를 새 임시 빌드로 복사할까요?\n스탯과 에코 구성이 복사되며, 원본 기록은 변경되지 않습니다.",
+            "빌드 복사", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (confirmation != MessageBoxResult.Yes) return;
+
+        try
+        {
+            var newBuildId = await _buildUseCases.CloneDraftAsync(source.Id);
+            await LoadBuildHistoryAsync();
+            SelectedBuild = BuildHistory.FirstOrDefault(x => x.Id == newBuildId);
+            StatusMessage = $"빌드 #{source.Id}의 구성을 새 Draft #{newBuildId}(으)로 복사했습니다.";
+        }
+        catch (Exception ex) { ShowError("빌드를 복사하지 못했습니다.", ex); }
+    }
+
     public async Task ConfirmSelectedBuildAsync()
     {
         if (SelectedBuild is null) return;
