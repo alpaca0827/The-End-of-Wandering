@@ -25,7 +25,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _buildNote = "";
     private ResonatorItem? _selectedResonator;
     private BuildRecord? _selectedBuild;
-    private IReadOnlyList<BuildStatInput> _selectedBuildStats = Array.Empty<BuildStatInput>();
     private IReadOnlyList<EchoSlotRecord> _selectedBuildEchoes = Array.Empty<EchoSlotRecord>();
     private string _reviewComparisonMessage = "가져온 빌드를 선택하면 최근 확정 빌드와 스탯을 비교합니다.";
     private int _selectedEchoSlotIndex = 1;
@@ -46,7 +45,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<BuildStatComparison> BuildStatComparisons { get; } = new();
     public string ReviewComparisonMessage { get => _reviewComparisonMessage; private set => SetField(ref _reviewComparisonMessage, value); }
     public IReadOnlyList<EchoSlotRecord> SelectedBuildEchoes { get => _selectedBuildEchoes; private set { _selectedBuildEchoes = value; OnPropertyChanged(nameof(SelectedBuildEchoes)); } }
-    public IReadOnlyList<BuildStatInput> SelectedBuildStats { get => _selectedBuildStats; private set { _selectedBuildStats = value; OnPropertyChanged(nameof(SelectedBuildStats)); } }
+    public ObservableCollection<BuildStatInput> SelectedBuildStats { get; } = new();
     public BuildRecord? SelectedBuild
     {
         get => _selectedBuild;
@@ -56,7 +55,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanConfirmSelectedBuild));
             OnPropertyChanged(nameof(CanEditSelectedBuild));
             OnPropertyChanged(nameof(SelectedBuildReviewMessage));
-            SelectedBuildStats = Array.Empty<BuildStatInput>();
+            SelectedBuildStats.Clear();
             SelectedBuildEchoes = Array.Empty<EchoSlotRecord>();
             BuildStatComparisons.Clear();
             ReviewComparisonMessage = "가져온 빌드를 선택하면 최근 확정 빌드와 스탯을 비교합니다.";
@@ -250,7 +249,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             BuildHistory.Clear();
             foreach (var item in items) BuildHistory.Add(item);
             SelectedBuild = null;
-            SelectedBuildStats = Array.Empty<BuildStatInput>();
+            SelectedBuildStats.Clear();
         }
         catch (Exception ex) { ShowError("빌드 기록을 불러오지 못했습니다.", ex); }
     }
@@ -391,7 +390,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var stats = await _buildUseCases.GetStatsAsync(selected.Id);
             if (SelectedBuild?.Id != selected.Id) return;
 
-            SelectedBuildStats = stats;
+            SelectedBuildStats.Clear();
+            foreach (var stat in stats) SelectedBuildStats.Add(new BuildStatInput { StatKey = stat.StatKey, NumericValue = stat.NumericValue, RawValue = stat.RawValue, Unit = stat.Unit });
             BuildStatComparisons.Clear();
 
             if (selected.Status != "NeedsReview")
@@ -421,6 +421,33 @@ public sealed class MainViewModel : INotifyPropertyChanged
             ReviewComparisonMessage = $"최근 확정 빌드 #{confirmedBuild.Id} ({confirmedBuild.CapturedAt:yyyy-MM-dd})와 비교한 결과입니다. 값이 다르거나 한쪽에만 있는 항목을 확인해 주세요.";
         }
         catch (Exception ex) { ShowError("빌드 스탯을 불러오지 못했습니다.", ex); }
+    }
+
+    public async Task SaveSelectedBuildStatsAsync()
+    {
+        if (SelectedBuild is null || !CanEditSelectedBuild)
+        {
+            MessageBox.Show("Draft 또는 NeedsReview 빌드만 스탯을 수정할 수 있습니다.", "수정 불가",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var build = SelectedBuild;
+            var stats = SelectedBuildStats.Select(x => new BuildStatInput
+            {
+                StatKey = x.StatKey,
+                NumericValue = x.NumericValue,
+                RawValue = x.RawValue,
+                Unit = x.Unit
+            }).ToList();
+
+            await _buildUseCases.UpdateStatsAsync(build.Id, stats);
+            await LoadSelectedBuildStatsAsync(build);
+            StatusMessage = $"빌드 #{build.Id}의 스탯을 저장했습니다. 확인 후 빌드를 확정해 주세요.";
+        }
+        catch (Exception ex) { ShowError("빌드 스탯을 저장하지 못했습니다.", ex); }
     }
 
     public async Task ConfirmSelectedBuildAsync()
