@@ -41,10 +41,13 @@ public sealed class LegacyDatabaseImporter : ILegacyDatabaseImporter
         }
 
         await ValidateSourceAsync(source, cancellationToken);
-        var sourceResonators = await CountSourceResonatorsAsync(source, cancellationToken);
+        var sourceResonators = await CountRowsAsync(source, "resonators", cancellationToken);
+        var sourceStats = await CountRowsAsync(source, "stats", cancellationToken);
         var records = await ReadSourceAsync(source, cancellationToken);
         var eligibleResonators = records.Count;
         var ignoredResonators = sourceResonators - eligibleResonators;
+        var eligibleStats = records.Sum(x => x.Stats.Count);
+        var ignoredStats = sourceStats - eligibleStats;
 
         await using var target = _targetDatabase.CreateConnection();
         await target.OpenAsync(cancellationToken);
@@ -77,15 +80,17 @@ public sealed class LegacyDatabaseImporter : ILegacyDatabaseImporter
 
         await transaction.CommitAsync(cancellationToken);
         return new LegacyImportSummary(sourceResonators, eligibleResonators, ignoredResonators,
-            importedResonators, skippedResonators, importedBuilds, importedStats);
+            importedResonators, skippedResonators, sourceStats, eligibleStats, ignoredStats,
+            importedBuilds, importedStats, eligibleStats - importedStats);
     }
 
-    private static async Task<int> CountSourceResonatorsAsync(
+    private static async Task<int> CountRowsAsync(
         SqliteConnection connection,
+        string table,
         CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM resonators;";
+        command.CommandText = $"SELECT COUNT(*) FROM \"{table}\";";
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellationToken), CultureInfo.InvariantCulture);
     }
 
