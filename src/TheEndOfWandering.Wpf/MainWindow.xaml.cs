@@ -1,4 +1,5 @@
 using System.Windows;
+using System.IO;
 using Microsoft.Win32;
 using TheEndOfWandering.Application.UseCases;
 using TheEndOfWandering.Wpf.ViewModels;
@@ -27,7 +28,9 @@ public partial class MainWindow : Window
             Title = "기존 WinForms 데이터베이스 선택",
             Filter = "SQLite 데이터베이스 (*.db;*.sqlite)|*.db;*.sqlite|모든 파일 (*.*)|*.*",
             CheckFileExists = true,
-            Multiselect = false
+            Multiselect = false,
+            InitialDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TheEndOfWandering"),
+            FileName = "wuwa-scanner.db"
         };
 
         if (dialog.ShowDialog(this) != true)
