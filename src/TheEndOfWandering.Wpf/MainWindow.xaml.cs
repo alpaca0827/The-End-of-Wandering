@@ -139,6 +139,11 @@ public partial class MainWindow : Window
         await _viewModel.SaveSelectedBuildStatsAsync();
     }
 
+    private async void CloneBuild_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.CloneSelectedBuildAsync();
+    }
+
     private async void ConfirmBuild_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.ConfirmSelectedBuildAsync();
