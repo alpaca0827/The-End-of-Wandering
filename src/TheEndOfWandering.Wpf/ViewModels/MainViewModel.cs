@@ -400,6 +400,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
         EchoLibraryView.Refresh();
     }
 
+    public void ResetEchoLibraryFilters()
+    {
+        EchoLibrarySearchText = "";
+        SelectedEchoLibraryCost = "전체";
+        SelectedEchoLibrarySet = "전체";
+        SelectedEchoLibrarySort = "최근 저장순";
+        SelectedLibraryEcho = null;
+    }
+
     private bool FilterEchoLibrary(object item)
     {
         if (item is not EchoLibraryRecord echo) return false;
