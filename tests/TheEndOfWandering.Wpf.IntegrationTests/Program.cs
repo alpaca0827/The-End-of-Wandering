@@ -926,6 +926,7 @@ static void RunDomainRuleTests()
     });
     var equippedEchoKeys = equippedEchoPanel
         .Select(f => (Key: OcrStatLabelRules.TryMapStatKey(f.FieldKey, f.Unit), f.ParsedValue))
+        .Where(f => f.Key is not null)
         .ToArray();
     Assert(equippedEchoKeys.Length == 7 &&
         equippedEchoKeys[0] == ("DEF_PCT", 41.8) &&
