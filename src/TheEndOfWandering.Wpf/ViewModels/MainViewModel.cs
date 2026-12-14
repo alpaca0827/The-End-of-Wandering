@@ -34,6 +34,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private IReadOnlyList<EchoSlotRecord> _selectedBuildEchoes = Array.Empty<EchoSlotRecord>();
     private string _reviewComparisonMessage = "가져온 빌드를 선택하면 최근 확정 빌드와 스탯을 비교합니다.";
     private string _selectedBuildHistoryStatus = "전체";
+    private BuildRecord? _comparisonBuild;
     private int _selectedEchoSlotIndex = 1;
     private string _echoName = "";
     private string _echoCost = "";
@@ -62,9 +63,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<EchoStatInput> EchoSubStats { get; } = new();
     public ObservableCollection<BuildStatComparison> BuildStatComparisons { get; } = new();
     public ObservableCollection<BuildMetadataComparison> BuildMetadataComparisons { get; } = new();
+    public ObservableCollection<BuildEchoComparison> BuildEchoComparisons { get; } = new();
     public string ReviewComparisonMessage { get => _reviewComparisonMessage; private set => SetField(ref _reviewComparisonMessage, value); }
     public IReadOnlyList<EchoSlotRecord> SelectedBuildEchoes { get => _selectedBuildEchoes; private set { _selectedBuildEchoes = value; OnPropertyChanged(nameof(SelectedBuildEchoes)); } }
     public ObservableCollection<BuildStatInput> SelectedBuildStats { get; } = new();
+    public BuildRecord? ComparisonBuild
+    {
+        get => _comparisonBuild;
+        set
+        {
+            if (SetField(ref _comparisonBuild, value) && SelectedBuild is not null)
+                _ = LoadBuildComparisonAsync(SelectedBuild, value);
+        }
+    }
+
     public BuildRecord? SelectedBuild
     {
         get => _selectedBuild;
@@ -83,11 +95,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
             SelectedBuildEchoes = Array.Empty<EchoSlotRecord>();
             BuildStatComparisons.Clear();
             BuildMetadataComparisons.Clear();
-            ReviewComparisonMessage = "가져온 빌드를 선택하면 최근 확정 빌드와 메타데이터 및 스탯을 비교합니다.";
+            BuildEchoComparisons.Clear();
+            ReviewComparisonMessage = "비교할 다른 빌드를 선택하면 스탯과 에코 구성을 비교합니다.";
+            ComparisonBuild = value is null ? null : BuildHistory
+                .Where(x => x.Id != value.Id)
+                .OrderByDescending(x => x.CapturedAt)
+                .ThenByDescending(x => x.Id)
+                .FirstOrDefault();
             if (value is not null)
             {
                 _ = LoadSelectedBuildStatsAsync(value);
                 _ = LoadSelectedBuildEchoesAsync(value);
+                _ = LoadBuildComparisonAsync(value, ComparisonBuild);
             }
             else ClearEchoEditor();
         }
@@ -422,6 +441,72 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return false;
     }
 
+    private async Task LoadBuildComparisonAsync(BuildRecord selected, BuildRecord? comparison)
+    {
+        BuildStatComparisons.Clear();
+        BuildMetadataComparisons.Clear();
+        BuildEchoComparisons.Clear();
+
+        if (comparison is null)
+        {
+            ReviewComparisonMessage = "비교할 다른 빌드 기록이 없습니다.";
+            return;
+        }
+
+        try
+        {
+            var selectedStats = await _buildUseCases.GetStatsAsync(selected.Id);
+            var comparisonStats = await _buildUseCases.GetStatsAsync(comparison.Id);
+            var selectedEchoes = await _echoUseCases.GetSlotsAsync(selected.Id);
+            var comparisonEchoes = await _echoUseCases.GetSlotsAsync(comparison.Id);
+
+            if (SelectedBuild?.Id != selected.Id || ComparisonBuild?.Id != comparison.Id)
+                return;
+
+            foreach (var item in BuildMetadataComparisonRules.Compare(selected, comparison))
+                BuildMetadataComparisons.Add(item);
+            foreach (var item in BuildStatComparisonRules.Compare(selectedStats, comparisonStats))
+                BuildStatComparisons.Add(new BuildStatComparison(item.StatKey, item.ImportedValue, item.ConfirmedValue, item.Result));
+            foreach (var item in CompareEchoSlots(selectedEchoes, comparisonEchoes))
+                BuildEchoComparisons.Add(item);
+
+            ReviewComparisonMessage = $"빌드 #{selected.Id}와 #{comparison.Id}의 메타데이터, 스탯, 에코 5슬롯을 비교한 결과입니다.";
+        }
+        catch (Exception ex)
+        {
+            ShowError("빌드 비교 정보를 불러오지 못했습니다.", ex);
+        }
+    }
+
+    private static IReadOnlyList<BuildEchoComparison> CompareEchoSlots(
+        IReadOnlyCollection<EchoSlotRecord> selected,
+        IReadOnlyCollection<EchoSlotRecord> comparison)
+    {
+        var left = selected.ToDictionary(x => x.SlotIndex);
+        var right = comparison.ToDictionary(x => x.SlotIndex);
+        return Enumerable.Range(1, 5).Select(slot =>
+        {
+            left.TryGetValue(slot, out var a);
+            right.TryGetValue(slot, out var b);
+            var leftText = FormatEcho(a);
+            var rightText = FormatEcho(b);
+            var result = a is null ? (b is null ? "비어 있음" : "비교 빌드에만 존재")
+                : b is null ? "선택 빌드에만 존재"
+                : string.Equals(leftText, rightText, StringComparison.Ordinal) ? "일치" : "값 차이";
+            return new BuildEchoComparison(slot, leftText, rightText, result);
+        }).ToArray();
+    }
+
+    private static string FormatEcho(EchoSlotRecord? echo)
+    {
+        if (echo is null) return "—";
+        var main = echo.MainStat is null ? "주옵션 없음"
+            : $"{echo.MainStat.StatKey}: {echo.MainStat.NumericValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? echo.MainStat.RawValue}{echo.MainStat.Unit}";
+        var sub = string.Join(", ", echo.SubStats.OrderBy(x => x.DisplayOrder)
+            .Select(x => $"{x.StatKey}: {x.NumericValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? x.RawValue}{x.Unit}"));
+        return $"{echo.NameRaw} | 코스트 {echo.Cost?.ToString() ?? "—"} | {echo.SetKey ?? "세트 없음"} | Lv.{echo.Level?.ToString() ?? "—"} | {main} | 부옵션: {(string.IsNullOrWhiteSpace(sub) ? "없음" : sub)}";
+    }
+
     private async Task LoadSelectedBuildStatsAsync(BuildRecord selected)
     {
         try
@@ -432,35 +517,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
             SelectedBuildStats.Clear();
             foreach (var stat in stats) SelectedBuildStats.Add(new BuildStatInput { StatKey = stat.StatKey, NumericValue = stat.NumericValue, RawValue = stat.RawValue, Unit = stat.Unit });
             BuildStatComparisons.Clear();
-
-            if (selected.Status != "NeedsReview")
-            {
-                ReviewComparisonMessage = "기존 데이터에서 가져온 NeedsReview 빌드를 선택하면 최근 확정 빌드와 비교할 수 있습니다.";
-                return;
-            }
-
-            var confirmedBuild = BuildHistory
-                .Where(x => x.Id != selected.Id && x.Status == "Confirmed")
-                .OrderByDescending(x => x.CapturedAt)
-                .ThenByDescending(x => x.Id)
-                .FirstOrDefault();
-
-            if (confirmedBuild is null)
-            {
-                ReviewComparisonMessage = "비교할 확정 빌드가 없습니다. 가져온 메타데이터와 스탯을 직접 확인한 뒤 확정해 주세요.";
-                return;
-            }
-
-            foreach (var comparison in BuildMetadataComparisonRules.Compare(selected, confirmedBuild))
-                BuildMetadataComparisons.Add(comparison);
-
-            var confirmedStats = await _buildUseCases.GetStatsAsync(confirmedBuild.Id);
-            if (SelectedBuild?.Id != selected.Id) return;
-
-            foreach (var comparison in BuildStatComparisonRules.Compare(stats, confirmedStats))
-                BuildStatComparisons.Add(comparison);
-
-            ReviewComparisonMessage = $"최근 확정 빌드 #{confirmedBuild.Id} ({confirmedBuild.CapturedAt:yyyy-MM-dd})와 메타데이터 및 스탯을 비교한 결과입니다. 차이가 있는 항목을 확인해 주세요.";
         }
         catch (Exception ex) { ShowError("빌드 스탯을 불러오지 못했습니다.", ex); }
     }
