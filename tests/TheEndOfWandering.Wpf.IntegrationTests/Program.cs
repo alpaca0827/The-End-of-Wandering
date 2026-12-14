@@ -477,6 +477,36 @@ static void RunDomainRuleTests()
         metadataComparison.Single(x => x.Field == "공명 체인").Result == "일치",
         "빌드 메타데이터 비교 결과가 올바르지 않습니다.");
 
+    var echoComparison = BuildEchoComparisonRules.Compare(
+        new[]
+        {
+            new EchoSlotRecord
+            {
+                SlotIndex = 1, NameRaw = "Echo A", Cost = 4, SetKey = "Sierra", Level = 25,
+                MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+                SubStats = new List<EchoStatInput> { new() { StatKey = "ATK", NumericValue = 10, DisplayOrder = 0 } }
+            }
+        },
+        new[]
+        {
+            new EchoSlotRecord
+            {
+                SlotIndex = 1, NameRaw = "Echo A", Cost = 4, SetKey = "Sierra", Level = 25,
+                MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+                SubStats = new List<EchoStatInput> { new() { StatKey = "ATK", NumericValue = 10, DisplayOrder = 0 } }
+            },
+            new EchoSlotRecord { SlotIndex = 2, NameRaw = "Echo B", Cost = 3 }
+        });
+    Assert(echoComparison.Count == 5 && echoComparison[0].Result == "일치" &&
+        echoComparison[1].Result == "비교 빌드에만 존재" &&
+        echoComparison[2].Result == "비어 있음",
+        "에코 비교는 5개 슬롯의 일치/한쪽 존재/빈 슬롯을 구분해야 합니다.");
+    var changedEchoComparison = BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo A", Cost = 4 } },
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo A", Cost = 3 } });
+    Assert(changedEchoComparison[0].Result == "값 차이",
+        "에코의 코스트가 다르면 값 차이로 표시해야 합니다.");
+
     var comparison = BuildStatComparisonRules.Compare(
         new[]
         {
