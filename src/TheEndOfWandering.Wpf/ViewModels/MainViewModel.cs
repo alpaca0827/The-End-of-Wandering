@@ -23,6 +23,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _buildAscension = "";
     private string _buildResonanceChain = "";
     private string _buildNote = "";
+    private string _selectedBuildGameVersion = "";
+    private string _selectedBuildLevel = "";
+    private string _selectedBuildAscension = "";
+    private string _selectedBuildResonanceChain = "";
+    private string _selectedBuildNote = "";
     private ResonatorItem? _selectedResonator;
     private BuildRecord? _selectedBuild;
     private IReadOnlyList<EchoSlotRecord> _selectedBuildEchoes = Array.Empty<EchoSlotRecord>();
@@ -55,6 +60,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanConfirmSelectedBuild));
             OnPropertyChanged(nameof(CanEditSelectedBuild));
             OnPropertyChanged(nameof(SelectedBuildReviewMessage));
+            SelectedBuildGameVersion = value?.GameVersion ?? "";
+            SelectedBuildLevel = value?.Level?.ToString() ?? "";
+            SelectedBuildAscension = value?.Ascension?.ToString() ?? "";
+            SelectedBuildResonanceChain = value?.ResonanceChain?.ToString() ?? "";
+            SelectedBuildNote = value?.UserNote ?? "";
             SelectedBuildStats.Clear();
             SelectedBuildEchoes = Array.Empty<EchoSlotRecord>();
             BuildStatComparisons.Clear();
@@ -77,6 +87,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string BuildAscension { get => _buildAscension; set => SetField(ref _buildAscension, value); }
     public string BuildResonanceChain { get => _buildResonanceChain; set => SetField(ref _buildResonanceChain, value); }
     public string BuildNote { get => _buildNote; set => SetField(ref _buildNote, value); }
+    public string SelectedBuildGameVersion { get => _selectedBuildGameVersion; set => SetField(ref _selectedBuildGameVersion, value); }
+    public string SelectedBuildLevel { get => _selectedBuildLevel; set => SetField(ref _selectedBuildLevel, value); }
+    public string SelectedBuildAscension { get => _selectedBuildAscension; set => SetField(ref _selectedBuildAscension, value); }
+    public string SelectedBuildResonanceChain { get => _selectedBuildResonanceChain; set => SetField(ref _selectedBuildResonanceChain, value); }
+    public string SelectedBuildNote { get => _selectedBuildNote; set => SetField(ref _selectedBuildNote, value); }
     public int SelectedEchoSlotIndex
     {
         get => _selectedEchoSlotIndex;
@@ -421,6 +436,33 @@ public sealed class MainViewModel : INotifyPropertyChanged
             ReviewComparisonMessage = $"최근 확정 빌드 #{confirmedBuild.Id} ({confirmedBuild.CapturedAt:yyyy-MM-dd})와 비교한 결과입니다. 값이 다르거나 한쪽에만 있는 항목을 확인해 주세요.";
         }
         catch (Exception ex) { ShowError("빌드 스탯을 불러오지 못했습니다.", ex); }
+    }
+
+    public async Task SaveSelectedBuildMetadataAsync()
+    {
+        if (SelectedBuild is null || !CanEditSelectedBuild)
+        {
+            MessageBox.Show("Draft 또는 NeedsReview 빌드만 메타데이터를 수정할 수 있습니다.", "수정 불가",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (!TryParseOptionalInt(SelectedBuildLevel, 1, out var level) ||
+            !TryParseOptionalInt(SelectedBuildAscension, 0, out var ascension) ||
+            !TryParseOptionalInt(SelectedBuildResonanceChain, 0, out var chain))
+        {
+            MessageBox.Show("레벨은 1 이상의 정수, 돌파와 공명 체인은 0 이상의 정수로 입력해 주세요.", "입력 확인",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        try
+        {
+            var build = SelectedBuild;
+            await _buildUseCases.UpdateMetadataAsync(build.Id, SelectedBuildGameVersion, level, ascension, chain, SelectedBuildNote);
+            await LoadBuildHistoryAsync();
+            SelectedBuild = BuildHistory.FirstOrDefault(x => x.Id == build.Id);
+            StatusMessage = $"빌드 #{build.Id}의 메타데이터를 저장했습니다.";
+        }
+        catch (Exception ex) { ShowError("빌드 메타데이터를 저장하지 못했습니다.", ex); }
     }
 
     public async Task SaveSelectedBuildStatsAsync()
