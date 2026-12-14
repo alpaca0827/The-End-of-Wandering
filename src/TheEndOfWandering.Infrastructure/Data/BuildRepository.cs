@@ -193,9 +193,11 @@ public sealed class BuildRepository : IBuildRepository
         command.CommandText = """
             SELECT b.Id, b.ResonatorId, r.Name, b.CapturedAt, b.GameVersion,
                    b.Level, b.Ascension, b.ResonanceChain, b.CollectionMethod,
-                   b.Status, b.UserNote
+                   b.Status, b.UserNote,
+                   CASE WHEN cb.BuildId = b.Id THEN 1 ELSE 0 END AS IsCurrent
             FROM ResonatorBuilds b
             INNER JOIN GameResonators r ON r.Id = b.ResonatorId
+            LEFT JOIN CurrentBuilds cb ON cb.ResonatorId = b.ResonatorId
             WHERE b.ResonatorId = $resonatorId
             ORDER BY b.CapturedAt DESC, b.Id DESC;
             """;
@@ -216,7 +218,8 @@ public sealed class BuildRepository : IBuildRepository
                 ResonanceChain = reader.IsDBNull(7) ? null : reader.GetInt32(7),
                 CollectionMethod = reader.GetString(8),
                 Status = reader.GetString(9),
-                UserNote = reader.IsDBNull(10) ? null : reader.GetString(10)
+                UserNote = reader.IsDBNull(10) ? null : reader.GetString(10),
+                IsCurrent = reader.GetInt32(11) == 1
             });
         }
 
