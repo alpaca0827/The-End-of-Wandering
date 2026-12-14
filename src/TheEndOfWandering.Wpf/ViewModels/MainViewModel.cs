@@ -46,6 +46,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _echoMainStatRawValue = "";
     private string _echoMainStatUnit = "";
     private EchoLibraryRecord? _selectedLibraryEcho;
+    private string _echoLibrarySearchText = "";
+    private string _selectedEchoLibraryCost = "전체";
+    private string _selectedEchoLibrarySet = "전체";
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<BuildStatInput> BuildStats { get; } = new();
@@ -64,6 +67,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<int> EchoSlotOptions { get; } = new() { 1, 2, 3, 4, 5 };
     public ObservableCollection<EchoStatInput> EchoSubStats { get; } = new();
     public ObservableCollection<EchoLibraryRecord> EchoLibrary { get; } = new();
+    public ICollectionView EchoLibraryView { get; }
+    public ObservableCollection<string> EchoLibraryCostOptions { get; } = new() { "전체", "0", "1", "2", "3", "4" };
+    public ObservableCollection<string> EchoLibrarySetOptions { get; } = new() { "전체" };
+    public string EchoLibrarySearchText { get => _echoLibrarySearchText; set { if (SetField(ref _echoLibrarySearchText, value)) EchoLibraryView.Refresh(); } }
+    public string SelectedEchoLibraryCost { get => _selectedEchoLibraryCost; set { if (SetField(ref _selectedEchoLibraryCost, value)) EchoLibraryView.Refresh(); } }
+    public string SelectedEchoLibrarySet { get => _selectedEchoLibrarySet; set { if (SetField(ref _selectedEchoLibrarySet, value)) EchoLibraryView.Refresh(); } }
     public EchoLibraryRecord? SelectedLibraryEcho { get => _selectedLibraryEcho; set { if (SetField(ref _selectedLibraryEcho, value) && value is not null) LoadLibraryEchoIntoEditor(value); } }
     public ObservableCollection<BuildStatComparison> BuildStatComparisons { get; } = new();
     public ObservableCollection<BuildMetadataComparison> BuildMetadataComparisons { get; } = new();
@@ -189,6 +198,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         BuildHistory.CollectionChanged += (_, _) => OnPropertyChanged(nameof(BuildHistoryCount));
         BuildHistoryView = CollectionViewSource.GetDefaultView(BuildHistory);
         BuildHistoryView.Filter = FilterBuildHistory;
+        EchoLibraryView = CollectionViewSource.GetDefaultView(EchoLibrary);
+        EchoLibraryView.Filter = FilterEchoLibrary;
+        EchoLibrary.CollectionChanged += (_, _) => EchoLibraryView.Refresh();
         BuildHistoryView.SortDescriptions.Add(new SortDescription(nameof(BuildRecord.CapturedAt), ListSortDirection.Descending));
         BuildStats.Add(new BuildStatInput { StatKey = "ATK" });
         BuildStats.Add(new BuildStatInput { StatKey = "HP" });
@@ -370,13 +382,31 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void AddEchoSubStat() => EchoSubStats.Add(new EchoStatInput { DisplayOrder = EchoSubStats.Count });
 
+    private bool FilterEchoLibrary(object item)
+    {
+        if (item is not EchoLibraryRecord echo) return false;
+        if (SelectedEchoLibraryCost != "전체" && echo.Cost?.ToString() != SelectedEchoLibraryCost) return false;
+        if (SelectedEchoLibrarySet != "전체" && !string.Equals(echo.SetKey, SelectedEchoLibrarySet, StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.IsNullOrWhiteSpace(EchoLibrarySearchText)) return true;
+        var query = EchoLibrarySearchText.Trim();
+        return echo.NameRaw.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || (echo.SetKey?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
+            || echo.MainStat.StatKey.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
     private async Task LoadEchoLibraryAsync()
     {
         var items = await _echoLibraryUseCases.GetAllAsync();
         EchoLibrary.Clear();
         foreach (var item in items) EchoLibrary.Add(item);
+        EchoLibrarySetOptions.Clear();
+        EchoLibrarySetOptions.Add("전체");
+        foreach (var setKey in items.Select(x => x.SetKey).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+            EchoLibrarySetOptions.Add(setKey!);
+        EchoLibraryView.Refresh();
     }
 
+    
     private void LoadLibraryEchoIntoEditor(EchoLibraryRecord echo)
     {
         EchoName = echo.NameRaw;
