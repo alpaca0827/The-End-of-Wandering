@@ -562,6 +562,26 @@ try
         !afterRejectedRestore.Any(x => x.Name == "Temporary Target Only"),
         "잘못된 백업을 거부한 뒤 현재 데이터베이스는 변경되지 않아야 합니다.");
 
+    var invalidSchemaBackupPath = Path.Combine(root, "invalid-schema.db");
+    await using (var invalidSchemaConnection = new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = invalidSchemaBackupPath,
+        Mode = SqliteOpenMode.ReadWriteCreate,
+        Pooling = false
+    }.ToString()))
+    {
+        await invalidSchemaConnection.OpenAsync();
+        await using var invalidSchemaCommand = invalidSchemaConnection.CreateCommand();
+        invalidSchemaCommand.CommandText = "CREATE TABLE NotTheApplicationSchema (Id INTEGER PRIMARY KEY); PRAGMA user_version = 6;";
+        await invalidSchemaCommand.ExecuteNonQueryAsync();
+    }
+    await ExpectThrows<InvalidDataException>(
+        () => restoreService.RestoreAsync(invalidSchemaBackupPath),
+        "스키마 버전만 맞고 필수 테이블이 누락된 백업은 거부해야 합니다.");
+    var afterInvalidSchemaRestore = await restoreResonators.GetAllAsync();
+    Assert(afterInvalidSchemaRestore.Any(x => x.Name == "Independent Current Resonator"),
+        "필수 테이블이 누락된 백업을 거부한 뒤 기존 데이터가 유지되어야 합니다.");
+
     Console.WriteLine("PASS: SQLite initialization, resonator/build/echo application use cases, persistence, confirmation, verification, validation, and foreign keys.");
 }
 finally
