@@ -68,7 +68,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ScanSessionRecord? SelectedScanSession
     {
         get => _selectedScanSession;
-        set { if (SetField(ref _selectedScanSession, value) && value is not null) _ = LoadScanReviewFieldsAsync(value.Id); }
+        set
+        {
+            if (!SetField(ref _selectedScanSession, value)) return;
+            OnPropertyChanged(nameof(CanApplyScanResults));
+            if (value is not null) _ = LoadScanReviewFieldsAsync(value.Id);
+            else ScanReviewFields.Clear();
+        }
     }
     public ScanFieldRecord? SelectedScanReviewField
     {
