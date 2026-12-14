@@ -15,7 +15,12 @@ public partial class App : System.Windows.Application
         try
         {
             await Database.InitializeAsync();
-            var window = new MainWindow(new ResonatorUseCases(new ResonatorRepository(Database)), new BuildUseCases(new BuildRepository(Database)), new EchoUseCases(new EchoRepository(Database)), new EchoLibraryUseCases(new EchoLibraryRepository(Database), new EchoUseCases(new EchoRepository(Database))), new LegacyDatabaseImportUseCases(new LegacyDatabaseImporter(Database)));
+            var resonatorUseCases = new ResonatorUseCases(new ResonatorRepository(Database));
+            var buildUseCases = new BuildUseCases(new BuildRepository(Database));
+            var echoUseCases = new EchoUseCases(new EchoRepository(Database));
+            var echoLibraryUseCases = new EchoLibraryUseCases(new EchoLibraryRepository(Database), echoUseCases);
+            var legacyImportUseCases = new LegacyDatabaseImportUseCases(new LegacyDatabaseImporter(Database));
+            var window = new MainWindow(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, legacyImportUseCases);
             MainWindow = window;
             window.Show();
         }
