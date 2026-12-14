@@ -41,6 +41,15 @@ public partial class MainWindow : Window
         NavRail.SizeChanged += (_, _) => PlaceNavIndicator(_currentPage, animate: false);
     }
 
+    private async void AcceptScanField_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.AcceptSelectedScanFieldAsync();
+
+    private async void CorrectScanField_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.CorrectSelectedScanFieldAsync();
+
+    private async void RejectScanField_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.RejectSelectedScanFieldAsync();
+
     private async void BackupDatabase_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new SaveFileDialog
