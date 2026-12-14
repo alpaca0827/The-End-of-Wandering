@@ -725,6 +725,30 @@ static void RunDomainRuleTests()
     Assert(!invalidValue.Success && invalidValue.Error is not null,
         "OCR 숫자 파서는 잘못된 숫자 형식을 오류로 반환해야 합니다.");
 
+    var labelParser = new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser();
+    var parsedFields = labelParser.Parse(ScanScreenType.ResonatorDetails, new[]
+    {
+        new OcrTextBlock { Text = "공격력 1 500", Bounds = new TextBounds(0, 0, 100, 20), Confidence = 0.9 },
+        new OcrTextBlock { Text = "치명타  확률" , Bounds = new TextBounds(0, 30, 80, 20), Confidence = 0.8 },
+        new OcrTextBlock { Text = "65.5％", Bounds = new TextBounds(90, 30, 40, 20), Confidence = 0.95 },
+        new OcrTextBlock { Text = "방어력 1,234" },
+        new OcrTextBlock { Text = "공명자 정보" },
+        new OcrTextBlock { Text = "  " }
+    });
+    Assert(parsedFields.Count == 3, "라벨-값 파서는 숫자 값이 있는 라벨만 후보로 만들어야 합니다.");
+    Assert(parsedFields[0].FieldKey == "공격력" && parsedFields[0].ParsedValue == 1500 &&
+        parsedFields[0].Confidence == 0.9 && parsedFields[0].ValidationMessages.Count == 0,
+        "한 블록의 라벨과 값을 분리해야 합니다.");
+    Assert(parsedFields[1].FieldKey == "치명타 확률" && parsedFields[1].ParsedValue == 65.5 &&
+        parsedFields[1].Unit == "%" && parsedFields[1].Bounds == new TextBounds(0, 30, 130, 20) &&
+        parsedFields[1].Confidence == 0.8,
+        "인접한 라벨/값 블록을 합치고 영역은 합집합, 신뢰도는 최솟값을 사용해야 합니다.");
+    Assert(parsedFields[2].ParsedValue is null && parsedFields[2].RawValue == "1,234" &&
+        parsedFields[2].ValidationMessages.Count == 1 && parsedFields[2].Confidence is null,
+        "모호한 숫자는 원문을 보존하고 값 없이 검증 메시지를 남겨야 합니다.");
+    Assert(labelParser.Parse(ScanScreenType.Unknown, new[] { new OcrTextBlock { Text = "공격력 100" } }).Count == 0,
+        "미확인 화면에서는 후보를 만들면 안 됩니다.");
+
     Assert(BuildRules.ValidateDraft(1, 90, 6, 2, "Manual",
         new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 100 } }).Count == 1,
         "BuildRules 정상 입력 검증 실패");

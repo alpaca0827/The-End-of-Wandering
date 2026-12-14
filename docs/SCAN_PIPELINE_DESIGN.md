@@ -369,3 +369,13 @@ stateDiagram-v2
 - 에코/공명자 데이터 규칙 버전 관리 방식
 
 이 항목은 테스트 샘플과 출처 확인 후 결정한다.
+
+## 6.7 라벨-값 파서 첫 구현 — 2026-12-14
+
+구현 위치: `src/TheEndOfWandering.Infrastructure/Ocr/LabelValueScanFieldParser.cs` (`IScanFieldParser` 구현)
+
+- `ScanScreenType.Unknown`이면 후보를 만들지 않는다.
+- 한 블록 안의 "라벨 숫자" 형식, 또는 라벨만 있는 블록 바로 뒤에 숫자만 있는 블록을 한 쌍으로 인식한다.
+- `FieldKey`에는 OCR 라벨 원문(연속 공백 정리)만 담는다. 게임 StatKey 매핑은 샘플 검증 전까지 하지 않는다.
+- 숫자 변환은 `OcrValueParsingRules`를 사용하며, 실패 시 원문을 보존하고 `ParsedValue`는 비워 둔 채 검증 메시지를 남긴다.
+- 두 블록을 합칠 때 영역은 합집합, 신뢰도는 둘 중 낮은 값(하나라도 없으면 없음)을 사용한다. 임의 점수를 만들지 않는다.
