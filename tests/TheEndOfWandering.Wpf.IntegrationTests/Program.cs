@@ -24,7 +24,7 @@ try
     {
         await upgradeConnection.OpenAsync();
         await using var resetVersion = upgradeConnection.CreateCommand();
-        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version = 5; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6); DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
         await resetVersion.ExecuteNonQueryAsync();
     }
     await upgradeDatabase.InitializeAsync();
@@ -33,12 +33,16 @@ try
         await upgradeConnection.OpenAsync();
         await using var upgradedVersion = upgradeConnection.CreateCommand();
         upgradedVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 5,
-            "기존 v4 데이터베이스는 v5 이관 추적 스키마로 업그레이드되어야 합니다.");
+        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 6,
+            "기존 v4 데이터베이스는 v6 에코 보관함 스키마까지 업그레이드되어야 합니다.");
         await using var mappingTable = upgradeConnection.CreateCommand();
         mappingTable.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'LegacyImportMappings';";
         Assert(Convert.ToInt32(await mappingTable.ExecuteScalarAsync()) == 1,
             "v4에서 v5로 업그레이드할 때 이관 매핑 테이블이 생성되어야 합니다.");
+        await using var libraryTable = upgradeConnection.CreateCommand();
+        libraryTable.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'EchoLibrary';";
+        Assert(Convert.ToInt32(await libraryTable.ExecuteScalarAsync()) == 1,
+            "기존 DB 업그레이드 시 에코 보관함 테이블이 생성되어야 합니다.");
     }
     await database.InitializeAsync();
     Assert(File.Exists(databasePath), "초기 실행 시 SQLite 파일이 생성되어야 합니다.");
@@ -48,7 +52,7 @@ try
         await connection.OpenAsync();
         await using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 5, "스키마 버전은 5이어야 합니다.");
+        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 6, "스키마 버전은 6이어야 합니다.");
         await using var foreignKeys = connection.CreateCommand();
         foreignKeys.CommandText = "PRAGMA foreign_keys;";
         Assert(Convert.ToInt32(await foreignKeys.ExecuteScalarAsync()) == 1, "외래 키가 활성화되어야 합니다.");
@@ -187,6 +191,24 @@ try
 
 
     var echoes = new EchoRepository(database);
+    var echoUseCases = new EchoUseCases(echoes);
+    var echoLibrary = new EchoLibraryUseCases(new EchoLibraryRepository(database), echoUseCases);
+    var archivedEchoId = await echoLibrary.AddAsync("Library Echo", 4, "Sierra Gale", 25,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 10, Unit = "%" } });
+    var archivedEcho = (await echoLibrary.GetAllAsync()).Single(x => x.Id == archivedEchoId);
+    Assert(archivedEcho.NameRaw == "Library Echo" && archivedEcho.MainStat.StatKey == "CRIT_DMG" &&
+        archivedEcho.SubStats.Count == 1 && archivedEcho.SubStats[0].StatKey == "ATK_PERCENT",
+        "에코 보관함은 에코 정보와 주옵션/부옵션을 저장하고 다시 조회해야 합니다.");
+    await echoLibrary.EquipAsync(archivedEchoId, buildId, 2);
+    var equippedEchoes = await echoes.GetSlotsAsync(buildId);
+    Assert(equippedEchoes.Any(x => x.SlotIndex == 2 && x.NameRaw == "Library Echo" &&
+        x.SubStats.Any(s => s.StatKey == "ATK_PERCENT")),
+        "보관함 에코를 선택한 빌드 슬롯에 옵션과 함께 적용할 수 있어야 합니다.");
+    await echoes.RemoveSlotAsync(buildId, 2);
+    await echoLibrary.DeleteAsync(archivedEchoId);
+    Assert((await echoLibrary.GetAllAsync()).All(x => x.Id != archivedEchoId),
+        "보관함 에코 삭제는 보관함에서만 해당 항목을 제거해야 합니다.");
     await echoes.SaveSlotAsync(buildId, 1, "Feilian Beringal", 4, "Sierra Gale", 25,
         new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
         new[]
