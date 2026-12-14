@@ -230,6 +230,18 @@ OCR 엔진 결과는 텍스트만이 아니라 가능하면 다음을 포함한�
 
 테스트는 정수, 공백 포함 숫자, 전각 퍼센트, 두 가지 국제 숫자 표기, 모호한 구분 기호, 잘못된 문자열을 포함한다. 이는 파서의 경계 테스트이며 실제 게임 화면 OCR 정확도나 화면별 필드 매핑을 검증하는 테스트가 아니다.
 
+## 6.6 OCR 입력/필드 후보 계약 — 2026-12-14
+
+파서가 화면 캡처나 OCR 엔진에 종속되지 않도록 입력/출력 모델과 Application 인터페이스를 분리했다.
+
+- `OcrTextBlock`: OCR 텍스트, 선택적 픽셀 영역, 선택적 엔진 신뢰도
+- `TextBounds`: 원본 이미지 기준 X/Y/너비/높이
+- `ScanScreenType`: Unknown, ResonatorDetails, EchoDetails, EchoLoadout
+- `ScanFieldCandidate`: FieldKey, RawValue, ParsedValue, Unit, Bounds, Confidence, ValidationMessages
+- `IScanFieldParser`: 화면 유형과 OCR 텍스트 블록 목록을 받아 필드 후보 목록을 반환하는 Application 계약
+
+엔진이 신뢰도를 제공하지 않으면 `Confidence`는 null로 유지한다. 화면 유형이 확인되지 않으면 `Unknown`을 사용한다. 파서는 DB 저장이나 빌드 확정을 수행하지 않으며, 실제 게임 화면의 좌표/필드 매핑은 샘플 기반 검증 전까지 구현하지 않는다.
+
 ## 7. 정규화 및 도메인 검증
 
 ### 7.1 숫자 처리
