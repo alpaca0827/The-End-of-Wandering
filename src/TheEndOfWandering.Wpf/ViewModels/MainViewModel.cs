@@ -51,6 +51,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (!SetField(ref _selectedBuild, value)) return;
             OnPropertyChanged(nameof(CanConfirmSelectedBuild));
             OnPropertyChanged(nameof(CanEditSelectedBuild));
+            OnPropertyChanged(nameof(SelectedBuildReviewMessage));
             SelectedBuildStats = Array.Empty<BuildStatInput>();
             SelectedBuildEchoes = Array.Empty<EchoSlotRecord>();
             if (value is not null)
@@ -107,6 +108,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool IsResonatorSelected => SelectedResonator is { IsManual: true };
     public bool CanCreateBuild => SelectedResonator is not null;
     public bool CanConfirmSelectedBuild => SelectedBuild is { Status: "Draft" or "NeedsReview" };
+    public string SelectedBuildReviewMessage => SelectedBuild?.Status switch
+    {
+        "NeedsReview" => "이 기록은 기존 WinForms에서 가져온 데이터입니다. 스탯을 확인한 뒤 확정해 주세요. 확정 전까지 현재 빌드로 적용되지 않습니다.",
+        "Draft" => "임시 빌드입니다. 내용을 확인한 뒤 확정하면 현재 빌드로 지정됩니다.",
+        "Confirmed" => "확정된 빌드입니다. 저장된 스냅샷은 수정할 수 없습니다.",
+        _ => "빌드 기록을 선택하면 상세 정보와 검토 안내가 표시됩니다."
+    };
     public bool CanEditSelectedBuild => CanConfirmSelectedBuild;
     public int ResonatorCount => Resonators.Count;
     public int BuildHistoryCount => BuildHistory.Count;
