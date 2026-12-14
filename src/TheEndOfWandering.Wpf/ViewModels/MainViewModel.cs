@@ -121,7 +121,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanApplyScanResults => !IsScanning &&
         SelectedResonator is not null &&
         SelectedScanScreenType == ScanScreenType.ResonatorDetails &&
-        ScanFields.Any(x => !string.IsNullOrWhiteSpace(x.StatKey) && x.Candidate.ParsedValue is not null && x.Candidate.ValidationMessages.Count == 0);
+        ScanReviewFields.Any(x => x.EntityType == "Resonator" &&
+            !string.IsNullOrWhiteSpace(x.EntityKey) &&
+            x.ParsedValue is not null &&
+            x.ReviewStatus is "Accepted" or "Corrected");
     public EchoLibraryRecord? SelectedLibraryEcho { get => _selectedLibraryEcho; set { if (SetField(ref _selectedLibraryEcho, value) && value is not null) LoadLibraryEchoIntoEditor(value); } }
     public ObservableCollection<BuildStatComparison> BuildStatComparisons { get; } = new();
     public ObservableCollection<BuildMetadataComparison> BuildMetadataComparisons { get; } = new();
@@ -304,6 +307,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedScanSession = selectSessionId.HasValue
             ? ScanSessions.FirstOrDefault(x => x.Id == selectSessionId.Value)
             : ScanSessions.FirstOrDefault();
+        if (SelectedScanSession is not null)
+            await LoadScanReviewFieldsAsync(SelectedScanSession.Id);
     }
 
     private async Task LoadScanReviewFieldsAsync(long sessionId)
@@ -313,6 +318,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ScanReviewFields.Clear();
         foreach (var field in fields) ScanReviewFields.Add(field);
         SelectedScanReviewField = null;
+        OnPropertyChanged(nameof(CanApplyScanResults));
     }
 
     public async Task AcceptSelectedScanFieldAsync()
@@ -356,18 +362,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (!CanApplyScanResults || SelectedResonator is null)
             return;
 
-        var stats = ScanFields
-            .Where(x => !string.IsNullOrWhiteSpace(x.StatKey) &&
-                x.Candidate.ParsedValue is not null &&
-                x.Candidate.ValidationMessages.Count == 0)
-            .GroupBy(x => x.StatKey!, StringComparer.OrdinalIgnoreCase)
+        var stats = ScanReviewFields
+            .Where(x => x.EntityType == "Resonator" &&
+                !string.IsNullOrWhiteSpace(x.EntityKey) &&
+                x.ParsedValue is not null &&
+                x.ReviewStatus is "Accepted" or "Corrected")
+            .GroupBy(x => x.EntityKey!, StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .Select(x => new BuildStatInput
             {
-                StatKey = x.StatKey!,
-                NumericValue = x.Candidate.ParsedValue,
-                RawValue = x.Candidate.RawValue,
-                Unit = x.Candidate.Unit
+                StatKey = x.EntityKey!,
+                NumericValue = x.ParsedValue,
+                RawValue = x.RawValue,
+                Unit = x.Unit
             })
             .ToArray();
 
