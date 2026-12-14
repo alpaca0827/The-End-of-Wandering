@@ -10,6 +10,8 @@ using TheEndOfWandering.Domain.Rules;
 
 namespace TheEndOfWandering.Wpf.ViewModels;
 
+public sealed record ScanScreenOption(string DisplayName, ScanScreenType Value);
+
 public sealed class MainViewModel : INotifyPropertyChanged
 {
     private readonly ResonatorUseCases _resonatorUseCases;
@@ -57,11 +59,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<ScanFieldResult> ScanFields { get; } = new();
-    public ObservableCollection<ScanScreenType> ScanScreenOptions { get; } = new()
+    public ObservableCollection<ScanScreenOption> ScanScreenOptions { get; } = new()
     {
-        ScanScreenType.ResonatorDetails,
-        ScanScreenType.EchoDetails,
-        ScanScreenType.EchoLoadout
+        new("공명자 속성 상세", ScanScreenType.ResonatorDetails),
+        new("에코 상세", ScanScreenType.EchoDetails),
+        new("에코 장착 화면", ScanScreenType.EchoLoadout)
     };
     public ObservableCollection<BuildStatInput> BuildStats { get; } = new();
     public ObservableCollection<BuildRecord> BuildHistory { get; } = new();
