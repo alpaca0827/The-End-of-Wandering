@@ -19,4 +19,5 @@ public interface IBuildRepository
     Task ConfirmDraftAsync(long buildId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BuildRecord>> GetHistoryAsync(long resonatorId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BuildStatInput>> GetStatsAsync(long buildId, CancellationToken cancellationToken = default);
+    Task UpdateStatsAsync(long buildId, IReadOnlyCollection<BuildStatInput> stats, CancellationToken cancellationToken = default);
 }
