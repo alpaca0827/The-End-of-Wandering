@@ -55,6 +55,16 @@ public static class BuildRules
         return validStats;
     }
 
+    public static void ValidateMetadata(int? level, int? ascension, int? resonanceChain)
+    {
+        if (level is < 1)
+            throw new ArgumentOutOfRangeException(nameof(level));
+        if (ascension is < 0)
+            throw new ArgumentOutOfRangeException(nameof(ascension));
+        if (resonanceChain is < 0)
+            throw new ArgumentOutOfRangeException(nameof(resonanceChain));
+    }
+
     public static void ValidateBuildId(long buildId)
     {
         if (buildId <= 0)
