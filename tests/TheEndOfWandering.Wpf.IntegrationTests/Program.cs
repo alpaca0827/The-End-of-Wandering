@@ -902,6 +902,17 @@ static void RunDomainRuleTests()
     Assert(realMapped.GetValueOrDefault("HP") == 7525 && realMapped.GetValueOrDefault("ATK") == 756 &&
         realMapped.GetValueOrDefault("CRIT_RATE") == 36.3 && realMapped.GetValueOrDefault("ENERGY_REGEN") == 47.9,
         "좌표 기준으로 같은 행의 라벨/값을 짝짓고, 아이콘 블록보다 가까운 실제 라벨에 값을 붙여야 합니다.");
+    var competingPairs = labelParser.Parse(ScanScreenType.EchoDetails, new[]
+    {
+        new OcrTextBlock { Text = "첫 번째 라벨", Bounds = new TextBounds(0, 0, 10, 10) },
+        new OcrTextBlock { Text = "두 번째 라벨", Bounds = new TextBounds(15, 0, 10, 10) },
+        new OcrTextBlock { Text = "100", Bounds = new TextBounds(25, 0, 5, 10) },
+        new OcrTextBlock { Text = "200", Bounds = new TextBounds(40, 0, 5, 10) }
+    });
+    Assert(competingPairs.Count == 2 &&
+        competingPairs.Single(x => x.FieldKey == "첫 번째 라벨").RawValue == "200" &&
+        competingPairs.Single(x => x.FieldKey == "두 번째 라벨").RawValue == "100",
+        "OCR 라벨/값 짝짓기에서 이미 사용된 값 후보를 건너뛰어도 라벨이 소모되지 않아야 합니다.");
     Assert(OcrStatLabelRules.TryMapStatKey("© HP", "") == "HP" &&
         OcrStatLabelRules.TryMapStatKey("& 용용피해보너스", "%") == "FUSION_DMG_BONUS" &&
         OcrStatLabelRules.TryMapStatKey("크리티컬 피해", "") is null &&
