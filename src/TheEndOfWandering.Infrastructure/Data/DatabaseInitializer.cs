@@ -45,7 +45,7 @@ public sealed class DatabaseInitializer
 
         var version = await GetVersionAsync(connection, cancellationToken);
 
-        if (version > 4)
+        if (version > 5)
             throw new InvalidOperationException($"지원하지 않는 데이터베이스 버전입니다. 현재 버전: {version}");
 
         if (version == 0)
@@ -67,7 +67,13 @@ public sealed class DatabaseInitializer
         }
 
         if (version == 3)
+        {
             await ApplyEchoDeleteCascadeMigrationAsync(connection, cancellationToken);
+            version = 4;
+        }
+
+        if (version == 4)
+            await ApplyLegacyImportMigrationAsync(connection, cancellationToken);
 
         await using var check = connection.CreateCommand();
         check.CommandText = "PRAGMA foreign_key_check;";
@@ -400,6 +406,36 @@ public sealed class DatabaseInitializer
             VALUES (4, 'Allow cascade cleanup for editable echo slots', $appliedAt);
 
             PRAGMA user_version = 4;
+            """;
+        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task ApplyLegacyImportMigrationAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            CREATE TABLE LegacyImportMappings (
+                SourceDatabasePath TEXT NOT NULL,
+                LegacyResonatorId INTEGER NOT NULL,
+                TargetResonatorId INTEGER NOT NULL REFERENCES GameResonators(Id) ON DELETE RESTRICT,
+                TargetBuildId INTEGER NOT NULL REFERENCES ResonatorBuilds(Id) ON DELETE RESTRICT,
+                ImportedAt TEXT NOT NULL,
+                PRIMARY KEY (SourceDatabasePath, LegacyResonatorId)
+            );
+
+            CREATE INDEX IX_LegacyImportMappings_TargetBuild
+            ON LegacyImportMappings(TargetBuildId);
+
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
+            VALUES (5, 'Track imported WinForms records', $appliedAt);
+
+            PRAGMA user_version = 5;
             """;
         command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
