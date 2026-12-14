@@ -302,6 +302,44 @@ public sealed class BuildRepository : IBuildRepository
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task UpdateMetadataAsync(
+        long buildId, string? gameVersion, int? level, int? ascension, int? resonanceChain,
+        string? userNote, CancellationToken cancellationToken = default)
+    {
+        if (level is < 1) throw new ArgumentOutOfRangeException(nameof(level));
+        if (ascension is < 0) throw new ArgumentOutOfRangeException(nameof(ascension));
+        if (resonanceChain is < 0) throw new ArgumentOutOfRangeException(nameof(resonanceChain));
+
+        await using var connection = _database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            UPDATE ResonatorBuilds
+            SET GameVersion = $gameVersion, Level = $level, Ascension = $ascension,
+                ResonanceChain = $resonanceChain, UserNote = $userNote
+            WHERE Id = $buildId AND Status IN ('Draft', 'NeedsReview');
+            """;
+        command.Parameters.AddWithValue("$buildId", buildId);
+        command.Parameters.AddWithValue("$gameVersion", (object?)Normalize(gameVersion) ?? DBNull.Value);
+        command.Parameters.AddWithValue("$level", (object?)level ?? DBNull.Value);
+        command.Parameters.AddWithValue("$ascension", (object?)ascension ?? DBNull.Value);
+        command.Parameters.AddWithValue("$resonanceChain", (object?)resonanceChain ?? DBNull.Value);
+        command.Parameters.AddWithValue("$userNote", (object?)Normalize(userNote) ?? DBNull.Value);
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+        {
+            await using var find = connection.CreateCommand();
+            find.Transaction = (SqliteTransaction)transaction;
+            find.CommandText = "SELECT Status FROM ResonatorBuilds WHERE Id = $buildId;";
+            find.Parameters.AddWithValue("$buildId", buildId);
+            var status = await find.ExecuteScalarAsync(cancellationToken) as string;
+            if (status is null) throw new InvalidOperationException("수정할 빌드를 찾을 수 없습니다.");
+            throw new InvalidOperationException("Draft 또는 NeedsReview 상태의 빌드 메타데이터만 수정할 수 있습니다.");
+        }
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     private static string? Normalize(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
