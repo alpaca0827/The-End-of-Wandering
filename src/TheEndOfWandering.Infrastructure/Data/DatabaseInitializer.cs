@@ -45,7 +45,7 @@ public sealed class DatabaseInitializer
 
         var version = await GetVersionAsync(connection, cancellationToken);
 
-        if (version > 5)
+        if (version > 6)
             throw new InvalidOperationException($"지원하지 않는 데이터베이스 버전입니다. 현재 버전: {version}");
 
         if (version == 0)
@@ -73,7 +73,13 @@ public sealed class DatabaseInitializer
         }
 
         if (version == 4)
+        {
             await ApplyLegacyImportMigrationAsync(connection, cancellationToken);
+            version = 5;
+        }
+
+        if (version == 5)
+            await ApplyEchoLibraryMigrationAsync(connection, cancellationToken);
 
         await using var check = connection.CreateCommand();
         check.CommandText = "PRAGMA foreign_key_check;";
@@ -436,6 +442,50 @@ public sealed class DatabaseInitializer
             VALUES (5, 'Track imported WinForms records', $appliedAt);
 
             PRAGMA user_version = 5;
+            """;
+        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task ApplyEchoLibraryMigrationAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            CREATE TABLE EchoLibrary (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                NameRaw TEXT NOT NULL,
+                Cost INTEGER CHECK (Cost IS NULL OR Cost BETWEEN 0 AND 4),
+                SetKey TEXT,
+                Level INTEGER CHECK (Level IS NULL OR Level >= 0),
+                SavedAt TEXT NOT NULL
+            );
+
+            CREATE INDEX IX_EchoLibrary_SavedAt
+            ON EchoLibrary(SavedAt DESC, Id DESC);
+
+            CREATE TABLE EchoLibraryStats (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                EchoId INTEGER NOT NULL REFERENCES EchoLibrary(Id) ON DELETE CASCADE,
+                StatType TEXT NOT NULL CHECK (StatType IN ('Main','Sub')),
+                StatKey TEXT NOT NULL,
+                NumericValue REAL,
+                RawValue TEXT,
+                Unit TEXT,
+                DisplayOrder INTEGER NOT NULL DEFAULT 0 CHECK (DisplayOrder >= 0)
+            );
+
+            CREATE INDEX IX_EchoLibraryStats_Echo_Type_Order
+            ON EchoLibraryStats(EchoId, StatType, DisplayOrder);
+
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
+            VALUES (6, 'Add standalone echo library', $appliedAt);
+
+            PRAGMA user_version = 6;
             """;
         command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
