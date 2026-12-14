@@ -59,11 +59,17 @@ try
     await CreateLegacyDatabaseAsync(legacyPath);
     var legacyImporter = new LegacyDatabaseImportUseCases(new LegacyDatabaseImporter(database));
     var importResult = await legacyImporter.ImportAsync(legacyPath);
-    Assert(importResult.ImportedResonators == 1 && importResult.ImportedBuilds == 1 && importResult.ImportedStats == 2,
-        "기존 WinForms 공명자와 스탯을 WPF로 가져와야 합니다.");
+    Assert(importResult.SourceResonators == 2 && importResult.EligibleResonators == 1 &&
+        importResult.IgnoredResonators == 1 && importResult.ImportedResonators == 1 &&
+        importResult.ImportedBuilds == 1,
+        "원본 공명자 수, 이관 대상, 이름 누락으로 제외된 항목을 구분해야 합니다.");
+    Assert(importResult.SourceStats == 2 && importResult.EligibleStats == 2 &&
+        importResult.ImportedStats == 2 && importResult.SkippedStats == 0 && importResult.IgnoredStats == 0,
+        "원본 스탯 수와 실제 이관한 스탯 수를 구분해야 합니다.");
     var repeatedImport = await legacyImporter.ImportAsync(legacyPath);
-    Assert(repeatedImport.ImportedResonators == 0 && repeatedImport.SkippedResonators == 1,
-        "같은 원본 데이터베이스를 다시 가져오면 중복 생성하지 않아야 합니다.");
+    Assert(repeatedImport.ImportedResonators == 0 && repeatedImport.SkippedResonators == 1 &&
+        repeatedImport.SkippedStats == 2,
+        "같은 원본 데이터베이스를 다시 가져오면 공명자와 스탯을 중복 생성하지 않아야 합니다.");
     await using (var sourceCheck = new SqliteConnection(new SqliteConnectionStringBuilder
     {
         DataSource = legacyPath,
@@ -380,7 +386,9 @@ static async Task CreateLegacyDatabaseAsync(string path)
         VALUES
             (7, 'legacy-test-resonator', 'Legacy Test Resonator', 'Aero', 'Sword', 90, 6, 2,
              '2026-12-01T00:00:00.0000000Z', '2026-12-02T00:00:00.0000000Z',
-             '2026-12-02T00:00:00.0000000Z', 'ocr');
+             '2026-12-02T00:00:00.0000000Z', 'ocr'),
+            (8, 'legacy-empty-name', '   ', NULL, NULL, NULL, NULL, NULL,
+             '2026-12-01T00:00:00.0000000Z', '2026-12-02T00:00:00.0000000Z', NULL, 'ocr');
         INSERT INTO stats (resonator_id, key, label, numeric_value, raw_value, unit)
         VALUES
             (7, 'ATK', '공격력', 1500, '1500', ''),
