@@ -15,8 +15,13 @@
     <Product>The End of Wandering</Product>
     <AssemblyTitle>The End of Wandering - WPF</AssemblyTitle>
     <Company>Local</Company>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <Copyright>Unofficial companion tool. Not affiliated with Kuro Games.</Copyright>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\app.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\TheEndOfWandering.Domain\TheEndOfWandering.Domain.csproj" />
