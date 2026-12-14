@@ -223,30 +223,6 @@ try
         Assert(Convert.ToInt32(await verified.ExecuteScalarAsync()) == 2, "확정 시 모든 스탯이 검증 처리되어야 합니다.");
     }
 
-    var firstCurrentHistory = await builds.GetHistoryAsync(resonator.Id);
-    Assert(firstCurrentHistory.Single(x => x.Id == buildId).IsCurrent,
-        "빌드 이력은 CurrentBuilds에 연결된 확정 빌드를 현재 빌드로 표시해야 합니다.");
-
-    var replacementBuildId = await builds.CreateDraftAsync(resonator.Id, gameVersion: "3.2");
-    var historyWithDraft = await builds.GetHistoryAsync(resonator.Id);
-    Assert(historyWithDraft.Single(x => x.Id == buildId).IsCurrent &&
-        !historyWithDraft.Single(x => x.Id == replacementBuildId).IsCurrent,
-        "새 Draft는 기존 현재 빌드 상태를 바꾸면 안 됩니다.");
-    await builds.ConfirmDraftAsync(replacementBuildId);
-    var replacedHistory = await builds.GetHistoryAsync(resonator.Id);
-    Assert(replacedHistory.Single(x => x.Id == replacementBuildId).IsCurrent &&
-        !replacedHistory.Single(x => x.Id == buildId).IsCurrent,
-        "같은 공명자의 새 빌드를 확정하면 이전 현재 빌드는 과거 기록으로 남아야 합니다.");
-
-    await resonatorUseCases.AddManualAsync("Independent Current Resonator", "Fusion", "Pistols");
-    var independentResonator = (await resonatorUseCases.GetAllAsync())
-        .Single(x => x.Name == "Independent Current Resonator");
-    var independentBuildId = await builds.CreateDraftAsync(independentResonator.Id);
-    await builds.ConfirmDraftAsync(independentBuildId);
-    Assert((await builds.GetHistoryAsync(independentResonator.Id)).Single().IsCurrent &&
-        (await builds.GetHistoryAsync(resonator.Id)).Single(x => x.Id == replacementBuildId).IsCurrent,
-        "서로 다른 공명자의 현재 빌드는 독립적으로 유지되어야 합니다.");
-
     await ExpectThrows<InvalidOperationException>(() => builds.ConfirmDraftAsync(buildId), "이미 확정된 빌드는 다시 확정할 수 없어야 합니다.");
     await ExpectThrows<InvalidOperationException>(() => echoes.SaveSlotAsync(buildId, 1, "Blocked", 4, null, 25,
         new EchoStatInput { StatKey = "ATK", NumericValue = 1 }), "확정된 빌드의 에코는 수정할 수 없어야 합니다.");
@@ -368,6 +344,30 @@ try
         await using var reader = await check.ExecuteReaderAsync();
         Assert(!await reader.ReadAsync(), "외래 키 무결성 검사가 통과해야 합니다.");
     }
+
+    var firstCurrentHistory = await builds.GetHistoryAsync(resonator.Id);
+    Assert(firstCurrentHistory.Single(x => x.Id == useCaseBuildId).IsCurrent,
+        "빌드 이력은 CurrentBuilds에 연결된 확정 빌드를 현재 빌드로 표시해야 합니다.");
+
+    var replacementBuildId = await builds.CreateDraftAsync(resonator.Id, gameVersion: "3.2");
+    var historyWithDraft = await builds.GetHistoryAsync(resonator.Id);
+    Assert(historyWithDraft.Single(x => x.Id == useCaseBuildId).IsCurrent &&
+        !historyWithDraft.Single(x => x.Id == replacementBuildId).IsCurrent,
+        "새 Draft는 기존 현재 빌드 상태를 바꾸면 안 됩니다.");
+    await builds.ConfirmDraftAsync(replacementBuildId);
+    var replacedHistory = await builds.GetHistoryAsync(resonator.Id);
+    Assert(replacedHistory.Single(x => x.Id == replacementBuildId).IsCurrent &&
+        !replacedHistory.Single(x => x.Id == useCaseBuildId).IsCurrent,
+        "같은 공명자의 새 빌드를 확정하면 이전 현재 빌드는 과거 기록으로 남아야 합니다.");
+
+    await resonatorUseCases.AddManualAsync("Independent Current Resonator", "Fusion", "Pistols");
+    var independentResonator = (await resonatorUseCases.GetAllAsync())
+        .Single(x => x.Name == "Independent Current Resonator");
+    var independentBuildId = await builds.CreateDraftAsync(independentResonator.Id);
+    await builds.ConfirmDraftAsync(independentBuildId);
+    Assert((await builds.GetHistoryAsync(independentResonator.Id)).Single().IsCurrent &&
+        (await builds.GetHistoryAsync(resonator.Id)).Single(x => x.Id == replacementBuildId).IsCurrent,
+        "서로 다른 공명자의 현재 빌드는 독립적으로 유지되어야 합니다.");
 
     Console.WriteLine("PASS: SQLite initialization, resonator/build/echo application use cases, persistence, confirmation, verification, validation, and foreign keys.");
 }
