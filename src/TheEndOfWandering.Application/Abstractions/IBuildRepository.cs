@@ -20,4 +20,5 @@ public interface IBuildRepository
     Task<IReadOnlyList<BuildRecord>> GetHistoryAsync(long resonatorId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BuildStatInput>> GetStatsAsync(long buildId, CancellationToken cancellationToken = default);
     Task UpdateStatsAsync(long buildId, IReadOnlyCollection<BuildStatInput> stats, CancellationToken cancellationToken = default);
+    Task UpdateMetadataAsync(long buildId, string? gameVersion, int? level, int? ascension, int? resonanceChain, string? userNote, CancellationToken cancellationToken = default);
 }
