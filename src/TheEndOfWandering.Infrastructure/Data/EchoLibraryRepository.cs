@@ -52,6 +52,52 @@ public sealed class EchoLibraryRepository : IEchoLibraryRepository
         return echoId;
     }
 
+    public async Task UpdateAsync(
+        long echoId, string name, int? cost, string? setKey, int? level,
+        EchoStatInput mainStat, IReadOnlyCollection<EchoStatInput>? subStats = null,
+        CancellationToken cancellationToken = default)
+    {
+        var suppliedSubStats = (subStats ?? Array.Empty<EchoStatInput>())
+            .Where(x => !string.IsNullOrWhiteSpace(x.StatKey) || x.NumericValue.HasValue || !string.IsNullOrWhiteSpace(x.RawValue))
+            .OrderBy(x => x.DisplayOrder)
+            .ToList();
+
+        await using var connection = _database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        await using (var update = connection.CreateCommand())
+        {
+            update.Transaction = (SqliteTransaction)transaction;
+            update.CommandText = """
+                UPDATE EchoLibrary
+                SET NameRaw = $name, Cost = $cost, SetKey = $setKey, Level = $level
+                WHERE Id = $id;
+                """;
+            update.Parameters.AddWithValue("$id", echoId);
+            update.Parameters.AddWithValue("$name", name.Trim());
+            update.Parameters.AddWithValue("$cost", (object?)cost ?? DBNull.Value);
+            update.Parameters.AddWithValue("$setKey", (object?)Normalize(setKey) ?? DBNull.Value);
+            update.Parameters.AddWithValue("$level", (object?)level ?? DBNull.Value);
+            if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
+                throw new InvalidOperationException("수정할 보관함 에코를 찾을 수 없습니다.");
+        }
+
+        await using (var deleteStats = connection.CreateCommand())
+        {
+            deleteStats.Transaction = (SqliteTransaction)transaction;
+            deleteStats.CommandText = "DELETE FROM EchoLibraryStats WHERE EchoId = $id;";
+            deleteStats.Parameters.AddWithValue("$id", echoId);
+            await deleteStats.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await InsertStatAsync(connection, (SqliteTransaction)transaction, echoId, mainStat, "Main", 0, cancellationToken);
+        for (var i = 0; i < suppliedSubStats.Count; i++)
+            await InsertStatAsync(connection, (SqliteTransaction)transaction, echoId, suppliedSubStats[i], "Sub", i, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task DeleteAsync(long echoId, CancellationToken cancellationToken = default)
     {
         await using var connection = _database.CreateConnection();
