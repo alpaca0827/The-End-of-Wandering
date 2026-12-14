@@ -1004,9 +1004,9 @@
                                             <Button Content="승인" Click="AcceptScanField_Click" IsEnabled="{Binding CanReviewScanField}"
                                                     Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
                                             <Button Content="수정 저장" Click="CorrectScanField_Click" IsEnabled="{Binding CanReviewScanField}"
-                                                    Style="{StaticResource SecondaryButton}" Margin="0,0,8,0" />
+                                                    Style="{StaticResource GhostButton}" Margin="0,0,8,0" />
                                             <Button Content="거부" Click="RejectScanField_Click" IsEnabled="{Binding CanReviewScanField}"
-                                                    Style="{StaticResource SecondaryButton}" />
+                                                    Style="{StaticResource GhostButton}" />
                                         </WrapPanel>
                                         <TextBlock Text="승인·수정·거부는 필드 검토 이력에만 반영됩니다. 빌드에 적용하려면 별도로 Draft로 가져와야 합니다."
                                                    Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0" />
