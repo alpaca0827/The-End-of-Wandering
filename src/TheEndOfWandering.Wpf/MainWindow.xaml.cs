@@ -12,10 +12,10 @@ public partial class MainWindow : Window
     private readonly LegacyDatabaseImportUseCases _legacyImportUseCases;
 
     public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases,
-        LegacyDatabaseImportUseCases legacyImportUseCases)
+        EchoLibraryUseCases echoLibraryUseCases, LegacyDatabaseImportUseCases legacyImportUseCases)
     {
         InitializeComponent();
-        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases);
+        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases);
         _legacyImportUseCases = legacyImportUseCases;
         DataContext = _viewModel;
         Loaded += async (_, _) => await _viewModel.LoadAsync();
@@ -127,6 +127,21 @@ public partial class MainWindow : Window
     private async void RemoveEchoSlot_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.RemoveEchoSlotAsync();
+    }
+
+    private async void SaveEchoToLibrary_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.SaveCurrentEchoToLibraryAsync();
+    }
+
+    private async void EquipLibraryEcho_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.EquipSelectedLibraryEchoAsync();
+    }
+
+    private async void DeleteLibraryEcho_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.DeleteSelectedLibraryEchoAsync();
     }
 
     private async void SaveBuildMetadata_Click(object sender, RoutedEventArgs e)
