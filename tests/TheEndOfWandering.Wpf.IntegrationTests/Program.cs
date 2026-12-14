@@ -692,7 +692,7 @@ static async Task RunScanUseCaseTestsAsync()
     var capture = new TestScreenCapture(new ScreenCaptureResult(frame, null));
     var ocr = new TestOcrProvider(new[]
     {
-        new OcrTextBlock { Text = "공격력 1,500" },
+        new OcrTextBlock { Text = "공격력 1 500" },
         new OcrTextBlock { Text = "치명타 확률 65.5%" }
     });
     var useCases = new ScanUseCases(capture, ocr, new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
