@@ -381,7 +381,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 StatKey = x.EntityKey!,
                 NumericValue = x.ParsedValue,
                 RawValue = x.RawValue,
-                Unit = x.Unit
+                Unit = x.Unit ?? ""
             })
             .ToArray();
 
