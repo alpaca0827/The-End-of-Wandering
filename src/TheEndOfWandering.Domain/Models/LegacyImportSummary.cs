@@ -6,5 +6,9 @@ public sealed record LegacyImportSummary(
     int IgnoredResonators,
     int ImportedResonators,
     int SkippedResonators,
+    int SourceStats,
+    int EligibleStats,
+    int IgnoredStats,
     int ImportedBuilds,
-    int ImportedStats);
+    int ImportedStats,
+    int SkippedStats);
