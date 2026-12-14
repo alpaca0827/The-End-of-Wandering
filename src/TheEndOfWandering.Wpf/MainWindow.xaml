@@ -242,7 +242,13 @@
                                     IsEnabled="{Binding CanCreateBuild}" Background="{StaticResource AccentBrush}"
                                     Foreground="#171820" FontWeight="SemiBold" Margin="0,14,0,0" />
                             <TextBlock x:Name="BuildHistorySection" Text="선택 공명자의 빌드 기록" FontSize="14" FontWeight="SemiBold" Margin="0,22,0,8" />
-                            <ListBox ItemsSource="{Binding BuildHistory}" SelectedItem="{Binding SelectedBuild, Mode=TwoWay}"
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                <TextBlock Text="상태 필터" FontSize="10" Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ComboBox ItemsSource="{Binding BuildHistoryStatusOptions}" SelectedItem="{Binding SelectedBuildHistoryStatus, Mode=TwoWay}"
+                                          Width="150" Background="#20232D" Foreground="{StaticResource TextBrush}"
+                                          BorderBrush="#383C49" Padding="6" />
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding BuildHistoryView}" SelectedItem="{Binding SelectedBuild, Mode=TwoWay}"
                                      Background="Transparent" BorderThickness="0" MaxHeight="180" Margin="0,0,0,10">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
