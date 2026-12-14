@@ -320,7 +320,20 @@
                                     IsEnabled="{Binding CanEditSelectedBuild}" HorizontalAlignment="Right"
                                     Margin="0,8,0,12" Padding="14,7" />
 
-                            <TextBlock Text="최근 확정 빌드와 메타데이터 비교" FontSize="12" FontWeight="SemiBold" Margin="0,16,0,6" />
+                            <TextBlock Text="비교할 빌드 선택" FontSize="12" FontWeight="SemiBold" Margin="0,16,0,6" />
+                            <ComboBox ItemsSource="{Binding BuildHistory}" SelectedItem="{Binding ComparisonBuild, Mode=TwoWay}"
+                                      Background="#20232D" Foreground="{StaticResource TextBrush}" BorderBrush="#383C49"
+                                      Padding="7" Margin="0,0,0,10">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding CapturedAt, StringFormat={}{0:yyyy-MM-dd HH:mm}}" />
+                                            <TextBlock Text="{Binding Status}" FontSize="10" Foreground="{StaticResource MutedTextBrush}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <TextBlock Text="빌드 메타데이터 비교" FontSize="12" FontWeight="SemiBold" Margin="0,8,0,6" />
                             <DataGrid ItemsSource="{Binding BuildMetadataComparisons}" AutoGenerateColumns="False"
                                       CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column"
                                       GridLinesVisibility="Horizontal" MaxHeight="130"
@@ -334,7 +347,7 @@
                                     <DataGridTextColumn Header="결과" Binding="{Binding Result}" Width="Auto" />
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBlock Text="최근 확정 빌드와 스탯 비교" FontSize="12" FontWeight="SemiBold" Margin="0,16,0,6" />
+                            <TextBlock Text="빌드 스탯 비교" FontSize="12" FontWeight="SemiBold" Margin="0,16,0,6" />
                             <TextBlock Text="{Binding ReviewComparisonMessage}" FontSize="10"
                                        Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
                             <DataGrid ItemsSource="{Binding BuildStatComparisons}" AutoGenerateColumns="False"
@@ -347,6 +360,20 @@
                                     <DataGridTextColumn Header="스탯" Binding="{Binding StatKey}" Width="*" />
                                     <DataGridTextColumn Header="가져온 값" Binding="{Binding ImportedValue}" Width="*" />
                                     <DataGridTextColumn Header="확정 값" Binding="{Binding ConfirmedValue}" Width="*" />
+                                    <DataGridTextColumn Header="결과" Binding="{Binding Result}" Width="Auto" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock Text="에코 슬롯 비교" FontSize="12" FontWeight="SemiBold" Margin="0,16,0,6" />
+                            <DataGrid ItemsSource="{Binding BuildEchoComparisons}" AutoGenerateColumns="False"
+                                      CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column"
+                                      GridLinesVisibility="Horizontal" MaxHeight="220"
+                                      Background="#20232D" Foreground="{StaticResource TextBrush}"
+                                      RowBackground="#20232D" AlternatingRowBackground="#252936"
+                                      BorderBrush="#383C49">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="슬롯" Binding="{Binding SlotIndex}" Width="48" />
+                                    <DataGridTextColumn Header="선택 빌드" Binding="{Binding SelectedBuildValue}" Width="2*" />
+                                    <DataGridTextColumn Header="비교 빌드" Binding="{Binding ComparedBuildValue}" Width="2*" />
                                     <DataGridTextColumn Header="결과" Binding="{Binding Result}" Width="Auto" />
                                 </DataGrid.Columns>
                             </DataGrid>
