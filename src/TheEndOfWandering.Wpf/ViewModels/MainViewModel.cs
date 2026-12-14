@@ -5,6 +5,7 @@ using System.Windows;
 using TheEndOfWandering.Application.Abstractions;
 using TheEndOfWandering.Application.UseCases;
 using TheEndOfWandering.Domain.Models;
+using TheEndOfWandering.Domain.Rules;
 
 namespace TheEndOfWandering.Wpf.ViewModels;
 
