@@ -19,10 +19,10 @@ public partial class MainWindow : Window
 
     public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases,
         EchoLibraryUseCases echoLibraryUseCases, LegacyDatabaseImportUseCases legacyImportUseCases,
-        DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService)
+        DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService, ScanUseCases scanUseCases)
     {
         InitializeComponent();
-        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases);
+        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, scanUseCases);
         _legacyImportUseCases = legacyImportUseCases;
         _databaseBackupService = databaseBackupService;
         _databaseRestoreService = databaseRestoreService;
@@ -389,5 +389,15 @@ public partial class MainWindow : Window
     private async void CreateBuild_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.CreateBuildAsync();
+    }
+
+    private async void ScanGameWindow_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.ScanGameWindowAsync();
+    }
+
+    private async void ApplyScanResults_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.ApplyScanResultsToDraftAsync();
     }
 }
