@@ -129,6 +129,11 @@ public partial class MainWindow : Window
         await _viewModel.RemoveEchoSlotAsync();
     }
 
+    private void ResetEchoLibraryFilters_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.ResetEchoLibraryFilters();
+    }
+
     private async void SaveEchoToLibrary_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.SaveCurrentEchoToLibraryAsync();
