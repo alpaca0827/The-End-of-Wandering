@@ -105,6 +105,151 @@ public sealed class BuildRepository : IBuildRepository
         return buildId;
     }
 
+    public async Task<long> CloneDraftAsync(long sourceBuildId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = _database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        long resonatorId;
+        string? gameVersion;
+        int? level;
+        int? ascension;
+        int? resonanceChain;
+        string? userNote;
+        string status;
+
+        await using (var source = connection.CreateCommand())
+        {
+            source.Transaction = (SqliteTransaction)transaction;
+            source.CommandText = """
+                SELECT ResonatorId, GameVersion, Level, Ascension, ResonanceChain, UserNote, Status
+                FROM ResonatorBuilds
+                WHERE Id = $sourceBuildId;
+                """;
+            source.Parameters.AddWithValue("$sourceBuildId", sourceBuildId);
+            await using var reader = await source.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+                throw new InvalidOperationException("복사할 빌드를 찾을 수 없습니다.");
+
+            resonatorId = reader.GetInt64(0);
+            gameVersion = reader.IsDBNull(1) ? null : reader.GetString(1);
+            level = reader.IsDBNull(2) ? null : reader.GetInt32(2);
+            ascension = reader.IsDBNull(3) ? null : reader.GetInt32(3);
+            resonanceChain = reader.IsDBNull(4) ? null : reader.GetInt32(4);
+            userNote = reader.IsDBNull(5) ? null : reader.GetString(5);
+            status = reader.GetString(6);
+        }
+
+        if (status == "Rejected")
+            throw new InvalidOperationException("거부된 빌드는 새 Draft로 복사할 수 없습니다.");
+
+        long newBuildId;
+        await using (var insert = connection.CreateCommand())
+        {
+            insert.Transaction = (SqliteTransaction)transaction;
+            insert.CommandText = """
+                INSERT INTO ResonatorBuilds
+                    (ResonatorId, CapturedAt, GameVersion, Level, Ascension, ResonanceChain,
+                     CollectionMethod, Status, UserNote, CreatedAt)
+                VALUES
+                    ($resonatorId, $capturedAt, $gameVersion, $level, $ascension, $resonanceChain,
+                     'Manual', 'Draft', $userNote, $createdAt)
+                RETURNING Id;
+                """;
+            var now = DateTimeOffset.UtcNow.ToString("O");
+            insert.Parameters.AddWithValue("$resonatorId", resonatorId);
+            insert.Parameters.AddWithValue("$capturedAt", now);
+            insert.Parameters.AddWithValue("$gameVersion", (object?)gameVersion ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$level", (object?)level ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$ascension", (object?)ascension ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$resonanceChain", (object?)resonanceChain ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$userNote", (object?)userNote ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$createdAt", now);
+            newBuildId = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken));
+        }
+
+        await using (var stats = connection.CreateCommand())
+        {
+            stats.Transaction = (SqliteTransaction)transaction;
+            stats.CommandText = """
+                INSERT INTO ResonatorStats
+                    (BuildId, StatKey, NumericValue, RawValue, Unit, Source, Confidence, IsVerified, VerifiedAt)
+                SELECT $newBuildId, StatKey, NumericValue, RawValue, Unit, 'Manual', NULL, 0, NULL
+                FROM ResonatorStats
+                WHERE BuildId = $sourceBuildId;
+                """;
+            stats.Parameters.AddWithValue("$newBuildId", newBuildId);
+            stats.Parameters.AddWithValue("$sourceBuildId", sourceBuildId);
+            await stats.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var sourceEchoes = new List<(long Id, int SlotIndex, long? GameEchoId, string? NameRaw, int? Cost, string? SetKey, int? Level)>();
+        await using (var echoes = connection.CreateCommand())
+        {
+            echoes.Transaction = (SqliteTransaction)transaction;
+            echoes.CommandText = """
+                SELECT Id, SlotIndex, GameEchoId, NameRaw, Cost, SetKey, Level
+                FROM Echoes
+                WHERE BuildId = $sourceBuildId
+                ORDER BY SlotIndex;
+                """;
+            echoes.Parameters.AddWithValue("$sourceBuildId", sourceBuildId);
+            await using var reader = await echoes.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                sourceEchoes.Add((
+                    reader.GetInt64(0),
+                    reader.GetInt32(1),
+                    reader.IsDBNull(2) ? null : reader.GetInt64(2),
+                    reader.IsDBNull(3) ? null : reader.GetString(3),
+                    reader.IsDBNull(4) ? null : reader.GetInt32(4),
+                    reader.IsDBNull(5) ? null : reader.GetString(5),
+                    reader.IsDBNull(6) ? null : reader.GetInt32(6)));
+            }
+        }
+
+        foreach (var echo in sourceEchoes)
+        {
+            long newEchoId;
+            await using (var insertEcho = connection.CreateCommand())
+            {
+                insertEcho.Transaction = (SqliteTransaction)transaction;
+                insertEcho.CommandText = """
+                    INSERT INTO Echoes
+                        (BuildId, SlotIndex, GameEchoId, NameRaw, Cost, SetKey, Level, Source, Confidence, IsVerified)
+                    VALUES
+                        ($buildId, $slotIndex, $gameEchoId, $nameRaw, $cost, $setKey, $level, 'Manual', NULL, 0)
+                    RETURNING Id;
+                    """;
+                insertEcho.Parameters.AddWithValue("$buildId", newBuildId);
+                insertEcho.Parameters.AddWithValue("$slotIndex", echo.SlotIndex);
+                insertEcho.Parameters.AddWithValue("$gameEchoId", (object?)echo.GameEchoId ?? DBNull.Value);
+                insertEcho.Parameters.AddWithValue("$nameRaw", (object?)echo.NameRaw ?? DBNull.Value);
+                insertEcho.Parameters.AddWithValue("$cost", (object?)echo.Cost ?? DBNull.Value);
+                insertEcho.Parameters.AddWithValue("$setKey", (object?)echo.SetKey ?? DBNull.Value);
+                insertEcho.Parameters.AddWithValue("$level", (object?)echo.Level ?? DBNull.Value);
+                newEchoId = Convert.ToInt64(await insertEcho.ExecuteScalarAsync(cancellationToken));
+            }
+
+            await using var copyStats = connection.CreateCommand();
+            copyStats.Transaction = (SqliteTransaction)transaction;
+            copyStats.CommandText = """
+                INSERT INTO EchoStats
+                    (EchoId, StatType, StatKey, NumericValue, RawValue, Unit, DisplayOrder, Source, Confidence, IsVerified)
+                SELECT $newEchoId, StatType, StatKey, NumericValue, RawValue, Unit, DisplayOrder, 'Manual', NULL, 0
+                FROM EchoStats
+                WHERE EchoId = $sourceEchoId;
+                """;
+            copyStats.Parameters.AddWithValue("$newEchoId", newEchoId);
+            copyStats.Parameters.AddWithValue("$sourceEchoId", echo.Id);
+            await copyStats.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return newBuildId;
+    }
+
     public async Task ConfirmDraftAsync(long buildId, CancellationToken cancellationToken = default)
     {
         await using var connection = _database.CreateConnection();
