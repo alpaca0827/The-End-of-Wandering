@@ -428,6 +428,43 @@ public sealed class MainViewModel : INotifyPropertyChanged
         catch (Exception ex) { ShowError("에코를 보관함에 저장하지 못했습니다.", ex); }
     }
 
+    public async Task UpdateSelectedLibraryEchoAsync()
+    {
+        if (SelectedLibraryEcho is null)
+        {
+            MessageBox.Show("수정할 보관함 에코를 선택해 주세요.", "선택 확인",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (!TryParseOptionalInt(EchoCost, 0, out var cost) || cost > 4 ||
+            !TryParseOptionalInt(EchoLevel, 0, out var level) ||
+            !TryParseOptionalDouble(EchoMainStatValue, out var mainValue))
+        {
+            MessageBox.Show("코스트·레벨·주옵션 값을 확인해 주세요.", "입력 확인", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var echo = SelectedLibraryEcho;
+            var main = new EchoStatInput
+            {
+                StatKey = EchoMainStatKey, NumericValue = mainValue,
+                RawValue = EchoMainStatRawValue, Unit = EchoMainStatUnit
+            };
+            var sub = EchoSubStats.Select((x, i) => new EchoStatInput
+            {
+                StatKey = x.StatKey, NumericValue = x.NumericValue,
+                RawValue = x.RawValue, Unit = x.Unit, DisplayOrder = i
+            }).ToList();
+            await _echoLibraryUseCases.UpdateAsync(echo.Id, EchoName, cost, EchoSetKey, level, main, sub);
+            await LoadEchoLibraryAsync();
+            SelectedLibraryEcho = EchoLibrary.FirstOrDefault(x => x.Id == echo.Id);
+            StatusMessage = $"보관함의 '{EchoName}' 에코 정보를 수정했습니다.";
+        }
+        catch (Exception ex) { ShowError("보관함 에코를 수정하지 못했습니다.", ex); }
+    }
+
     public async Task EquipSelectedLibraryEchoAsync()
     {
         if (SelectedLibraryEcho is null || SelectedBuild is null || !CanEditSelectedBuild)
