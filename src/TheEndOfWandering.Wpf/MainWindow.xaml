@@ -264,6 +264,38 @@
                                 <TextBlock Text="{Binding SelectedBuildReviewMessage}" FontSize="10"
                                            Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" />
                             </Border>
+                            <TextBlock Text="선택한 빌드의 메타데이터" FontSize="12" FontWeight="SemiBold" Margin="0,12,0,6" />
+                            <TextBlock Text="게임 버전" FontSize="10" Margin="0,0,0,4" />
+                            <TextBox Text="{Binding SelectedBuildGameVersion, UpdateSourceTrigger=PropertyChanged}" Background="#20232D"
+                                     Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="8"
+                                     IsEnabled="{Binding CanEditSelectedBuild}" />
+                            <UniformGrid Columns="3" Margin="0,8,0,0">
+                                <StackPanel Margin="0,0,5,0">
+                                    <TextBlock Text="레벨" FontSize="10" Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding SelectedBuildLevel, UpdateSourceTrigger=PropertyChanged}" Background="#20232D"
+                                             Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="7"
+                                             IsEnabled="{Binding CanEditSelectedBuild}" />
+                                </StackPanel>
+                                <StackPanel Margin="3,0">
+                                    <TextBlock Text="돌파" FontSize="10" Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding SelectedBuildAscension, UpdateSourceTrigger=PropertyChanged}" Background="#20232D"
+                                             Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="7"
+                                             IsEnabled="{Binding CanEditSelectedBuild}" />
+                                </StackPanel>
+                                <StackPanel Margin="5,0,0,0">
+                                    <TextBlock Text="공명 체인" FontSize="10" Margin="0,0,0,4" />
+                                    <TextBox Text="{Binding SelectedBuildResonanceChain, UpdateSourceTrigger=PropertyChanged}" Background="#20232D"
+                                             Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="7"
+                                             IsEnabled="{Binding CanEditSelectedBuild}" />
+                                </StackPanel>
+                            </UniformGrid>
+                            <TextBlock Text="메모" FontSize="10" Margin="0,8,0,4" />
+                            <TextBox Text="{Binding SelectedBuildNote, UpdateSourceTrigger=PropertyChanged}" Background="#20232D"
+                                     Foreground="{StaticResource TextBrush}" BorderBrush="#383C49" Padding="8"
+                                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="45"
+                                     IsEnabled="{Binding CanEditSelectedBuild}" />
+                            <Button Content="메타데이터 저장" Click="SaveBuildMetadata_Click"
+                                    IsEnabled="{Binding CanEditSelectedBuild}" HorizontalAlignment="Right" Margin="0,8,0,12" Padding="14,7" />
                             <DataGrid ItemsSource="{Binding SelectedBuildStats}" AutoGenerateColumns="False"
                                       CanUserAddRows="True" CanUserDeleteRows="True" IsReadOnly="False"
                                       IsEnabled="{Binding CanEditSelectedBuild}" HeadersVisibility="Column"
