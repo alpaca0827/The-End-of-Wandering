@@ -314,6 +314,20 @@
                                     IsEnabled="{Binding CanEditSelectedBuild}" HorizontalAlignment="Right"
                                     Margin="0,8,0,12" Padding="14,7" />
 
+                            <TextBlock Text="최근 확정 빌드와 메타데이터 비교" FontSize="12" FontWeight="SemiBold" Margin="0,16,0,6" />
+                            <DataGrid ItemsSource="{Binding BuildMetadataComparisons}" AutoGenerateColumns="False"
+                                      CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column"
+                                      GridLinesVisibility="Horizontal" MaxHeight="130"
+                                      Background="#20232D" Foreground="{StaticResource TextBrush}"
+                                      RowBackground="#20232D" AlternatingRowBackground="#252936"
+                                      BorderBrush="#383C49">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="항목" Binding="{Binding Field}" Width="*" />
+                                    <DataGridTextColumn Header="가져온 값" Binding="{Binding ImportedValue}" Width="*" />
+                                    <DataGridTextColumn Header="확정 값" Binding="{Binding ConfirmedValue}" Width="*" />
+                                    <DataGridTextColumn Header="결과" Binding="{Binding Result}" Width="Auto" />
+                                </DataGrid.Columns>
+                            </DataGrid>
                             <TextBlock Text="최근 확정 빌드와 스탯 비교" FontSize="12" FontWeight="SemiBold" Margin="0,16,0,6" />
                             <TextBlock Text="{Binding ReviewComparisonMessage}" FontSize="10"
                                        Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
