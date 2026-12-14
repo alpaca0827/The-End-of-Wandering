@@ -164,10 +164,17 @@ public partial class MainWindow : Window
             if (confirmation != MessageBoxResult.Yes)
                 return;
 
-            foreach (var echo in backup.Echoes)
-                await _viewModel.ImportEchoLibraryItemAsync(echo.Name, echo.Cost, echo.SetKey,
-                    echo.Level, echo.MainStat, echo.SubStats);
+            var importItems = backup.Echoes.Select(echo => new EchoLibraryRecord
+            {
+                NameRaw = echo.Name,
+                Cost = echo.Cost,
+                SetKey = echo.SetKey,
+                Level = echo.Level,
+                MainStat = echo.MainStat!,
+                SubStats = echo.SubStats!
+            }).ToList();
 
+            await _viewModel.ImportEchoLibraryItemsAsync(importItems);
             await _viewModel.RefreshEchoLibraryAsync();
             MessageBox.Show($"에코 {backup.Echoes.Count}개를 보관함에 복원했습니다.",
                 "에코 보관함 복원", MessageBoxButton.OK, MessageBoxImage.Information);
