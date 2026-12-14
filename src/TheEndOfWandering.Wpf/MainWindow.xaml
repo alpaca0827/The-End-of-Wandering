@@ -929,8 +929,9 @@
                                         <TextBlock Text="캡처 설정" Style="{StaticResource Heading}" Margin="0,6,0,12" />
                                         <WrapPanel VerticalAlignment="Center">
                                             <TextBlock Text="화면 유형" Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                            <ComboBox Width="190" ItemsSource="{Binding ScanScreenOptions}"
-                                                      SelectedItem="{Binding SelectedScanScreenType, Mode=TwoWay}" Margin="0,0,10,0" />
+                                            <ComboBox Width="190" ItemsSource="{Binding ScanScreenOptions}" DisplayMemberPath="DisplayName"
+                                                      SelectedValuePath="Value" SelectedValue="{Binding SelectedScanScreenType, Mode=TwoWay}"
+                                                      Margin="0,0,10,0" />
                                             <Button Content="게임 화면 캡처 및 인식" Click="ScanGameWindow_Click"
                                                     Style="{StaticResource PrimaryButton}" />
                                         </WrapPanel>
