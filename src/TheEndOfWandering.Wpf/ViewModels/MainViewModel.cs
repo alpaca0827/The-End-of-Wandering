@@ -299,7 +299,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             var id = await _buildUseCases.CreateDraftAsync(
                 SelectedResonator.Id,
-                collectionMethod: "OCR",
+                collectionMethod: "Ocr",
                 userNote: "OCR 스캔에서 가져온 값 · 확정 전 사용자 검토 필요",
                 stats: stats);
             await LoadBuildHistoryAsync();
