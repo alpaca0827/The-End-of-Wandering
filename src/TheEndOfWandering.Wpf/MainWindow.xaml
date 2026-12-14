@@ -276,6 +276,22 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <TextBlock Text="최근 확정 빌드와 스탯 비교" FontSize="12" FontWeight="SemiBold" Margin="0,16,0,6" />
+                            <TextBlock Text="{Binding ReviewComparisonMessage}" FontSize="10"
+                                       Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <DataGrid ItemsSource="{Binding BuildStatComparisons}" AutoGenerateColumns="False"
+                                      CanUserAddRows="False" IsReadOnly="True" HeadersVisibility="Column"
+                                      GridLinesVisibility="Horizontal" MaxHeight="190"
+                                      Background="#20232D" Foreground="{StaticResource TextBrush}"
+                                      RowBackground="#20232D" AlternatingRowBackground="#252936"
+                                      BorderBrush="#383C49">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="스탯" Binding="{Binding StatKey}" Width="*" />
+                                    <DataGridTextColumn Header="가져온 값" Binding="{Binding ImportedValue}" Width="*" />
+                                    <DataGridTextColumn Header="확정 값" Binding="{Binding ConfirmedValue}" Width="*" />
+                                    <DataGridTextColumn Header="결과" Binding="{Binding Result}" Width="Auto" />
+                                </DataGrid.Columns>
+                            </DataGrid>
                             <Separator Margin="0,20,0,16" Background="#383C49" />
                             <TextBlock x:Name="EchoSection" Text="에코 5슬롯 관리" FontSize="15" FontWeight="SemiBold" />
                             <TextBlock Text="선택한 Draft 빌드의 슬롯별 에코와 옵션을 기록합니다." FontSize="10"
