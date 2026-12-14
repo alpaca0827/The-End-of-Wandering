@@ -15,6 +15,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private readonly ResonatorUseCases _resonatorUseCases;
     private readonly BuildUseCases _buildUseCases;
     private readonly EchoUseCases _echoUseCases;
+    private readonly EchoLibraryUseCases _echoLibraryUseCases;
     private string _newResonatorName = "";
     private string _newElement = "";
     private string _newWeaponType = "";
@@ -44,6 +45,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _echoMainStatValue = "";
     private string _echoMainStatRawValue = "";
     private string _echoMainStatUnit = "";
+    private EchoLibraryRecord? _selectedLibraryEcho;
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<BuildStatInput> BuildStats { get; } = new();
@@ -61,6 +63,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     public ObservableCollection<int> EchoSlotOptions { get; } = new() { 1, 2, 3, 4, 5 };
     public ObservableCollection<EchoStatInput> EchoSubStats { get; } = new();
+    public ObservableCollection<EchoLibraryRecord> EchoLibrary { get; } = new();
+    public EchoLibraryRecord? SelectedLibraryEcho { get => _selectedLibraryEcho; set { if (SetField(ref _selectedLibraryEcho, value) && value is not null) LoadLibraryEchoIntoEditor(value); } }
     public ObservableCollection<BuildStatComparison> BuildStatComparisons { get; } = new();
     public ObservableCollection<BuildMetadataComparison> BuildMetadataComparisons { get; } = new();
     public ObservableCollection<TheEndOfWandering.Domain.Models.BuildEchoComparison> BuildEchoComparisons { get; } = new();
@@ -175,11 +179,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int ResonatorCount => Resonators.Count;
     public int BuildHistoryCount => BuildHistory.Count;
 
-    public MainViewModel(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases)
+    public MainViewModel(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases, EchoLibraryUseCases echoLibraryUseCases)
     {
         _resonatorUseCases = resonatorUseCases;
         _buildUseCases = buildUseCases;
         _echoUseCases = echoUseCases;
+        _echoLibraryUseCases = echoLibraryUseCases;
         Resonators.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ResonatorCount));
         BuildHistory.CollectionChanged += (_, _) => OnPropertyChanged(nameof(BuildHistoryCount));
         BuildHistoryView = CollectionViewSource.GetDefaultView(BuildHistory);
@@ -195,6 +200,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         try
         {
+            await LoadEchoLibraryAsync();
             var items = await _resonatorUseCases.GetAllAsync();
             Resonators.Clear();
             foreach (var item in items) Resonators.Add(item);
@@ -363,6 +369,100 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     public void AddEchoSubStat() => EchoSubStats.Add(new EchoStatInput { DisplayOrder = EchoSubStats.Count });
+
+    private async Task LoadEchoLibraryAsync()
+    {
+        var items = await _echoLibraryUseCases.GetAllAsync();
+        EchoLibrary.Clear();
+        foreach (var item in items) EchoLibrary.Add(item);
+    }
+
+    private void LoadLibraryEchoIntoEditor(EchoLibraryRecord echo)
+    {
+        EchoName = echo.NameRaw;
+        EchoCost = echo.Cost?.ToString() ?? "";
+        EchoSetKey = echo.SetKey ?? "";
+        EchoLevel = echo.Level?.ToString() ?? "";
+        EchoMainStatKey = echo.MainStat.StatKey;
+        EchoMainStatValue = echo.MainStat.NumericValue?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        EchoMainStatRawValue = echo.MainStat.RawValue;
+        EchoMainStatUnit = echo.MainStat.Unit;
+        EchoSubStats.Clear();
+        foreach (var stat in echo.SubStats)
+            EchoSubStats.Add(new EchoStatInput
+            {
+                StatKey = stat.StatKey, NumericValue = stat.NumericValue,
+                RawValue = stat.RawValue, Unit = stat.Unit, DisplayOrder = stat.DisplayOrder
+            });
+        while (EchoSubStats.Count < 4)
+            EchoSubStats.Add(new EchoStatInput { DisplayOrder = EchoSubStats.Count });
+    }
+
+    public async Task SaveCurrentEchoToLibraryAsync()
+    {
+        if (!TryParseOptionalInt(EchoCost, 0, out var cost) || cost > 4 ||
+            !TryParseOptionalInt(EchoLevel, 0, out var level) ||
+            !TryParseOptionalDouble(EchoMainStatValue, out var mainValue))
+        {
+            MessageBox.Show("코스트·레벨·주옵션 값을 확인해 주세요.", "입력 확인", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var main = new EchoStatInput
+            {
+                StatKey = EchoMainStatKey, NumericValue = mainValue,
+                RawValue = EchoMainStatRawValue, Unit = EchoMainStatUnit
+            };
+            var sub = EchoSubStats.Select((x, i) => new EchoStatInput
+            {
+                StatKey = x.StatKey, NumericValue = x.NumericValue,
+                RawValue = x.RawValue, Unit = x.Unit, DisplayOrder = i
+            }).ToList();
+            var id = await _echoLibraryUseCases.AddAsync(EchoName, cost, EchoSetKey, level, main, sub);
+            await LoadEchoLibraryAsync();
+            SelectedLibraryEcho = EchoLibrary.FirstOrDefault(x => x.Id == id);
+            StatusMessage = $"'{EchoName}' 에코를 보관함에 저장했습니다.";
+        }
+        catch (Exception ex) { ShowError("에코를 보관함에 저장하지 못했습니다.", ex); }
+    }
+
+    public async Task EquipSelectedLibraryEchoAsync()
+    {
+        if (SelectedLibraryEcho is null || SelectedBuild is null || !CanEditSelectedBuild)
+        {
+            MessageBox.Show("보관함 에코와 수정 가능한 Draft 빌드를 선택해 주세요.", "선택 확인",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var echo = SelectedLibraryEcho;
+            var build = SelectedBuild;
+            await _echoLibraryUseCases.EquipAsync(echo.Id, build.Id, SelectedEchoSlotIndex);
+            await LoadSelectedBuildEchoesAsync(build);
+            StatusMessage = $"보관함의 '{echo.NameRaw}' 에코를 {SelectedEchoSlotIndex}번 슬롯에 적용했습니다.";
+        }
+        catch (Exception ex) { ShowError("보관함 에코를 적용하지 못했습니다.", ex); }
+    }
+
+    public async Task DeleteSelectedLibraryEchoAsync()
+    {
+        if (SelectedLibraryEcho is null) return;
+        var echo = SelectedLibraryEcho;
+        if (MessageBox.Show($"보관함에서 '{echo.NameRaw}' 에코를 삭제할까요?",
+            "에코 삭제", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        try
+        {
+            await _echoLibraryUseCases.DeleteAsync(echo.Id);
+            SelectedLibraryEcho = null;
+            await LoadEchoLibraryAsync();
+            StatusMessage = $"'{echo.NameRaw}' 에코를 보관함에서 삭제했습니다.";
+        }
+        catch (Exception ex) { ShowError("보관함 에코를 삭제하지 못했습니다.", ex); }
+    }
 
     public async Task SaveEchoSlotAsync()
     {
