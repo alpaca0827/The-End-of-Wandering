@@ -27,8 +27,8 @@ public partial class MainWindow : Window
         _databaseBackupService = databaseBackupService;
         _databaseRestoreService = databaseRestoreService;
         DataContext = _viewModel;
-        _pages = new FrameworkElement[] { DashboardPage, ResonatorPage, BuildPage, EchoPage };
-        _navItems = new[] { NavDashboard, NavResonator, NavBuild, NavEcho };
+        _pages = new FrameworkElement[] { DashboardPage, ResonatorPage, BuildPage, EchoPage, ScanPage };
+        _navItems = new[] { NavDashboard, NavResonator, NavBuild, NavEcho, NavScan };
         Loaded += async (_, _) =>
         {
             PlayOpening();
