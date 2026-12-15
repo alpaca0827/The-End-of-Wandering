@@ -1,5 +1,6 @@
 using System.Windows;
 using System.IO;
+using System.Diagnostics;
 using Microsoft.Win32;
 using TheEndOfWandering.Application.UseCases;
 using System.Text.Json;
@@ -27,8 +28,12 @@ public partial class MainWindow : Window
         _databaseBackupService = databaseBackupService;
         _databaseRestoreService = databaseRestoreService;
         DataContext = _viewModel;
-        _pages = new FrameworkElement[] { DashboardPage, ResonatorPage, BuildPage, EchoPage, ScanPage };
-        _navItems = new[] { NavDashboard, NavResonator, NavBuild, NavEcho, NavScan };
+        _pages = new FrameworkElement[] { DashboardPage, ResonatorPage, BuildPage, EchoPage, ScanPage, SettingsPage };
+        _navItems = new[] { NavDashboard, NavResonator, NavBuild, NavEcho, NavScan, NavSettings };
+        var app = (App)System.Windows.Application.Current;
+        DataDirectoryPathText.Text = app.DataPaths.DataDirectory;
+        DatabasePathText.Text = app.DataPaths.DatabasePath;
+        LogPathText.Text = app.DiagnosticsLogPath;
         Loaded += async (_, _) =>
         {
             PlayOpening();
@@ -52,6 +57,43 @@ public partial class MainWindow : Window
 
     private async void ImportReviewedEchoScan_Click(object sender, RoutedEventArgs e) =>
         await _viewModel.ImportReviewedEchoScanAsync();
+
+    private void CopyDataDirectory_Click(object sender, RoutedEventArgs e) => CopyPath(DataDirectoryPathText.Text);
+    private void CopyDatabasePath_Click(object sender, RoutedEventArgs e) => CopyPath(DatabasePathText.Text);
+    private void CopyLogPath_Click(object sender, RoutedEventArgs e) => CopyPath(LogPathText.Text);
+
+    private static void CopyPath(string path)
+    {
+        try
+        {
+            Clipboard.SetText(path);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"경로를 클립보드에 복사하지 못했습니다.\\n{ex.Message}",
+                "경로 복사 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OpenDataDirectory_Click(object sender, RoutedEventArgs e) => OpenDirectory(DataDirectoryPathText.Text);
+    private void OpenLogDirectory_Click(object sender, RoutedEventArgs e) =>
+        OpenDirectory(Path.GetDirectoryName(LogPathText.Text) ?? "");
+
+    private static void OpenDirectory(string path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                throw new InvalidOperationException("폴더 경로가 비어 있습니다.");
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"폴더를 열지 못했습니다.\\n{ex.Message}",
+                "폴더 열기 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
 
     private async void BackupDatabase_Click(object sender, RoutedEventArgs e)
     {
