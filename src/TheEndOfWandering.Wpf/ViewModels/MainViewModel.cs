@@ -635,9 +635,25 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             await LoadEchoLibraryAsync();
+            if (loadVersion != _resonatorLoadVersion) return;
             await LoadScanHistoryAsync();
             if (loadVersion != _resonatorLoadVersion) return;
+            await LoadResonatorsAsync(selectId, loadVersion);
+        }
+        catch (Exception ex)
+        {
+            if (loadVersion == _resonatorLoadVersion)
+                StatusMessage = $"데이터를 불러오지 못했습니다: {ex.Message}";
+        }
+    }
 
+    private async Task LoadResonatorsAsync(long? selectId, long? requestVersion = null)
+    {
+        var loadVersion = requestVersion ?? ++_resonatorLoadVersion;
+        if (loadVersion != _resonatorLoadVersion) return;
+
+        try
+        {
             var items = await _resonatorUseCases.GetAllAsync();
             if (loadVersion != _resonatorLoadVersion) return;
 
@@ -660,7 +676,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         catch (Exception ex)
         {
             if (loadVersion == _resonatorLoadVersion)
-                StatusMessage = $"데이터를 불러오지 못했습니다: {ex.Message}";
+                StatusMessage = $"공명자 목록을 불러오지 못했습니다: {ex.Message}";
         }
     }
 
