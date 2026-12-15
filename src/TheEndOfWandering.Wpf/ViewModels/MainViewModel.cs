@@ -84,6 +84,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private long _selectedBuildStatsLoadVersion;
     private long _selectedBuildEchoesLoadVersion;
     private long _resonatorLoadVersion;
+    private long _resonatorSelectionVersion;
     private bool _isLoadingResonators;
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
@@ -291,7 +292,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (!SetField(ref _selectedResonator, value)) return;
             if (!_isLoadingResonators)
-                _resonatorLoadVersion++;
+                _resonatorSelectionVersion++;
             if (value is not null)
             {
                 NewResonatorName = value.Name;
@@ -632,13 +633,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public async Task LoadAsync(long? selectId = null)
     {
         var loadVersion = ++_resonatorLoadVersion;
+        var selectionVersion = _resonatorSelectionVersion;
         try
         {
             await LoadEchoLibraryAsync();
             if (loadVersion != _resonatorLoadVersion) return;
             await LoadScanHistoryAsync();
             if (loadVersion != _resonatorLoadVersion) return;
-            await LoadResonatorsAsync(selectId, loadVersion);
+            await LoadResonatorsAsync(selectId, loadVersion, selectionVersion);
         }
         catch (Exception ex)
         {
@@ -647,9 +649,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    private async Task<bool> LoadResonatorsAsync(long? selectId, long? requestVersion = null)
+    private async Task<bool> LoadResonatorsAsync(
+        long? selectId,
+        long? requestVersion = null,
+        long? selectionVersion = null)
     {
         var loadVersion = requestVersion ?? ++_resonatorLoadVersion;
+        var initialSelectionVersion = selectionVersion ?? _resonatorSelectionVersion;
         if (loadVersion != _resonatorLoadVersion) return false;
 
         try
@@ -657,13 +663,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var items = await _resonatorUseCases.GetAllAsync();
             if (loadVersion != _resonatorLoadVersion) return false;
 
+            var effectiveSelectId = initialSelectionVersion == _resonatorSelectionVersion
+                ? selectId
+                : SelectedResonator?.Id;
+
             Resonators.Clear();
             foreach (var item in items) Resonators.Add(item);
             _isLoadingResonators = true;
             try
             {
-                SelectedResonator = selectId.HasValue
-                    ? Resonators.FirstOrDefault(x => x.Id == selectId.Value)
+                SelectedResonator = effectiveSelectId.HasValue
+                    ? Resonators.FirstOrDefault(x => x.Id == effectiveSelectId.Value)
                     : null;
             }
             finally
