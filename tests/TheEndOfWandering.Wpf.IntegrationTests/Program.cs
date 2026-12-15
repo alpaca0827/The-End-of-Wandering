@@ -1341,7 +1341,7 @@ static void RunDomainRuleTests()
     ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
         new[] { new EchoSlotRecord
         {
-            SlotIndex = 1,
+            SlotIndex = 1, NameRaw = "Echo",
             MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
             SubStats = new List<EchoStatInput>
             {
@@ -1353,7 +1353,7 @@ static void RunDomainRuleTests()
     ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
         new[] { new EchoSlotRecord
         {
-            SlotIndex = 1,
+            SlotIndex = 1, NameRaw = "Echo",
             MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
             SubStats = new List<EchoStatInput> { new() { StatKey = "atk", NumericValue = 5 } }
         } },
