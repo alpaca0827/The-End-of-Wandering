@@ -385,7 +385,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public async Task LoadScanHistoryAsync(long? selectSessionId = null)
     {
         var loadVersion = ++_scanHistoryLoadVersion;
-        var sessions = await _scanReviewUseCases.GetRecentAsync();
+        IReadOnlyList<ScanSessionRecord> sessions;
+        try
+        {
+            sessions = await _scanReviewUseCases.GetRecentAsync();
+        }
+        catch
+        {
+            if (loadVersion != _scanHistoryLoadVersion) return;
+            throw;
+        }
+
         if (loadVersion != _scanHistoryLoadVersion)
             return;
 
@@ -404,8 +414,19 @@ public sealed class MainViewModel : INotifyPropertyChanged
             _isLoadingScanHistory = false;
         }
 
-        if (SelectedScanSession is not null)
-            await LoadScanReviewFieldsAsync(SelectedScanSession.Id);
+        var selectedSessionId = SelectedScanSession?.Id;
+        if (selectedSessionId is null) return;
+
+        try
+        {
+            await LoadScanReviewFieldsAsync(selectedSessionId.Value);
+        }
+        catch
+        {
+            if (loadVersion != _scanHistoryLoadVersion || SelectedScanSession?.Id != selectedSessionId)
+                return;
+            throw;
+        }
     }
 
     private async Task LoadScanReviewFieldsSafelyAsync(long sessionId)
@@ -426,7 +447,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private async Task LoadScanReviewFieldsAsync(long sessionId)
     {
         var loadVersion = ++_scanReviewFieldsLoadVersion;
-        var fields = await _scanReviewUseCases.GetFieldsAsync(sessionId);
+        IReadOnlyList<ScanFieldRecord> fields;
+        try
+        {
+            fields = await _scanReviewUseCases.GetFieldsAsync(sessionId);
+        }
+        catch
+        {
+            if (loadVersion != _scanReviewFieldsLoadVersion || SelectedScanSession?.Id != sessionId)
+                return;
+            throw;
+        }
+
         if (loadVersion != _scanReviewFieldsLoadVersion || SelectedScanSession?.Id != sessionId) return;
         ScanReviewFields.Clear();
         foreach (var field in fields) ScanReviewFields.Add(field);
@@ -857,7 +889,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private async Task LoadEchoLibraryAsync()
     {
         var loadVersion = ++_echoLibraryLoadVersion;
-        var items = await _echoLibraryUseCases.GetAllAsync();
+        IReadOnlyList<EchoLibraryRecord> items;
+        try
+        {
+            items = await _echoLibraryUseCases.GetAllAsync();
+        }
+        catch
+        {
+            if (loadVersion != _echoLibraryLoadVersion) return;
+            throw;
+        }
+
         if (loadVersion != _echoLibraryLoadVersion)
             return;
 
