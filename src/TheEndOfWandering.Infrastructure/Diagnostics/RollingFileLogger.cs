@@ -49,7 +49,16 @@ public sealed class RollingFileLogger
                 if (exception is not null)
                     entry.AppendLine(exception.ToString());
 
-                var bytes = new UTF8Encoding(false).GetBytes(entry.ToString());
+                var entryText = entry.ToString();
+                var bytes = new UTF8Encoding(false).GetBytes(entryText);
+                if (bytes.LongLength > _maxFileBytes)
+                {
+                    const string suffix = "\\n[entry truncated]\\n";
+                    var maxCharacters = (int)Math.Min(int.MaxValue, _maxFileBytes / 4);
+                    entryText = entryText[..Math.Min(entryText.Length, Math.Max(0, maxCharacters - suffix.Length))] + suffix;
+                    bytes = new UTF8Encoding(false).GetBytes(entryText);
+                }
+
                 RotateIfNeeded(bytes.Length);
                 using var stream = new FileStream(_logPath, FileMode.Append, FileAccess.Write, FileShare.Read);
                 stream.Write(bytes, 0, bytes.Length);
