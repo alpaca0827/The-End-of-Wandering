@@ -9,7 +9,10 @@ public sealed record ScanSessionRecord(
     long? TargetResonatorId,
     int FieldCount,
     int PendingCount,
-    string? ErrorMessage);
+    string? ErrorMessage)
+{
+    public ScanScreenType ScreenType { get; init; } = ScanScreenType.Unknown;
+}
 
 public sealed record ScanFieldRecord(
     long Id,
