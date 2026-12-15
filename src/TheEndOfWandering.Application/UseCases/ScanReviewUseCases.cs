@@ -1,6 +1,6 @@
-using System.Globalization;
 using TheEndOfWandering.Application.Abstractions;
 using TheEndOfWandering.Domain.Models;
+using TheEndOfWandering.Domain.Rules;
 
 namespace TheEndOfWandering.Application.UseCases;
 
@@ -20,7 +20,12 @@ public sealed class ScanReviewUseCases
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(result);
-        var entityType = screenType == ScanScreenType.ResonatorDetails ? "Resonator" : "Echo";
+        var entityType = screenType switch
+        {
+            ScanScreenType.ResonatorDetails => "Resonator",
+            ScanScreenType.EchoDetails or ScanScreenType.EchoLoadout => "Echo",
+            _ => throw new ArgumentOutOfRangeException(nameof(screenType), "지원하지 않는 스캔 화면 유형입니다.")
+        };
         return _repository.SaveAsync(
             targetResonatorId,
             entityType,
@@ -47,8 +52,12 @@ public sealed class ScanReviewUseCases
         return _repository.GetFieldsAsync(sessionId, cancellationToken);
     }
 
-    public Task AcceptAsync(long fieldId, CancellationToken cancellationToken = default) =>
-        _repository.ReviewFieldAsync(fieldId, "Accepted", cancellationToken: cancellationToken);
+    public Task AcceptAsync(long fieldId, CancellationToken cancellationToken = default)
+    {
+        if (fieldId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(fieldId));
+        return _repository.ReviewFieldAsync(fieldId, "Accepted", cancellationToken: cancellationToken);
+    }
 
     public Task CorrectAsync(
         long fieldId,
@@ -59,11 +68,11 @@ public sealed class ScanReviewUseCases
             throw new ArgumentOutOfRangeException(nameof(fieldId));
         if (string.IsNullOrWhiteSpace(rawValue))
             throw new ArgumentException("수정할 값을 입력해 주세요.", nameof(rawValue));
-        var normalized = rawValue.Trim().Replace("%", "", StringComparison.Ordinal).Trim();
-        if (!double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ||
-            double.IsNaN(value) || double.IsInfinity(value))
-            throw new ArgumentException("수정 값은 유효한 숫자여야 합니다.", nameof(rawValue));
-        return _repository.ReviewFieldAsync(fieldId, "Corrected", rawValue.Trim(), value, cancellationToken);
+        var parsed = OcrValueParsingRules.ParseNumericValue(rawValue);
+        if (!parsed.Success || parsed.NumericValue is null)
+            throw new ArgumentException(parsed.Error ?? "수정 값은 유효한 숫자여야 합니다.", nameof(rawValue));
+        return _repository.ReviewFieldAsync(
+            fieldId, "Corrected", rawValue.Trim(), parsed.NumericValue.Value, cancellationToken);
     }
 
     public Task RejectAsync(long fieldId, CancellationToken cancellationToken = default)
