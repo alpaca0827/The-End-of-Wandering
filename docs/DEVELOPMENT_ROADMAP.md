@@ -342,3 +342,10 @@ Issue #51: https://github.com/alpaca0827/The-End-of-Wandering/issues/51
 - [ ] Windows CI 결과 확인
 
 Issue #53: https://github.com/alpaca0827/The-End-of-Wandering/issues/53
+
+
+### CI 수정 메모 — 빌드 상세 로더 재사용
+
+- [x] 빌드 선택 흐름의 통합 로딩 이후에도 저장·가져오기 등 다른 화면 작업에서 사용되는 기존 상세 로더를 유지
+- [x] CI에서 발견된 누락 메서드 참조를 복구
+- [ ] 수정 커밋의 Windows CI 재확인
