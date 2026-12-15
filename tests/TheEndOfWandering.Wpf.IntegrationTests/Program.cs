@@ -846,6 +846,8 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
     var sessionId = await review.SaveAsync(null, ScanScreenType.EchoDetails,
         new ScanResult(true, null, null, Array.Empty<OcrTextBlock>(), fields));
     var saved = await review.GetFieldsAsync(sessionId);
+    Assert(saved.All(x => x.ScreenType == ScanScreenType.EchoDetails),
+        "에코 상세 스캔의 화면 유형은 재조회한 모든 필드에 보존되어야 합니다.");
     await review.AcceptAsync(saved.Single(x => x.FieldKey == "방어력").Id);
     await review.AcceptAsync(saved.Single(x => x.FieldKey == "공격력").Id);
     await review.CorrectAsync(saved.Single(x => x.FieldKey == "크리티컬 피해").Id, "13.2%");
@@ -938,7 +940,26 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
         await dropTrigger.ExecuteNonQueryAsync();
     }
 
-    Console.WriteLine("PASS: Reviewed Echo scan import into the un-equipped library, duplicate-stat validation, and transaction rollback.");
+    var loadoutSessionId = await review.SaveAsync(null, ScanScreenType.EchoLoadout,
+        new ScanResult(true, null, null, Array.Empty<OcrTextBlock>(), new[]
+        {
+            new ScanFieldResult(new ScanFieldCandidate
+            {
+                FieldKey = "공격력",
+                RawValue = "150",
+                ParsedValue = 150
+            }, "ATK")
+        }));
+    var loadoutFields = await review.GetFieldsAsync(loadoutSessionId);
+    await review.AcceptAsync(loadoutFields.Single().Id);
+    await ExpectThrows<InvalidOperationException>(
+        () => importer.ImportReviewedAsync(loadoutSessionId, "Loadout Must Not Import", 4, null, 25,
+            loadoutFields.Single().Id, Array.Empty<long>()),
+        "에코 장착 화면의 필드는 단일 에코 보관함 항목으로 가져오면 안 됩니다.");
+    Assert((await review.GetRecentAsync()).Single(x => x.Id == loadoutSessionId).ScreenType == ScanScreenType.EchoLoadout,
+        "에코 장착 화면 유형은 세션 이력에 보존되어야 합니다.");
+
+    Console.WriteLine("PASS: Reviewed Echo scan import, screen-type isolation, duplicate-stat validation, and transaction rollback.");
 }
 
 static void RunDomainRuleTests()
