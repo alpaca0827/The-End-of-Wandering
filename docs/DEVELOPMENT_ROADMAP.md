@@ -380,3 +380,14 @@ Issue #58: https://github.com/alpaca0827/The-End-of-Wandering/issues/58
 - [ ] Windows CI 결과 확인
 
 Issue #60: https://github.com/alpaca0827/The-End-of-Wandering/issues/60
+
+
+### 2026-12-15 — 스캔 검토 필드 오래된 응답 방지
+
+- [x] 검토 필드 조회마다 요청 버전을 증가시켜 최신 요청 결과만 반영
+- [x] 같은 세션에서 새로고침이 겹쳐도 이전 응답이 최신 필드 목록을 덮어쓰지 않도록 보호
+- [x] 세션 선택 변경 시 진행 중인 필드 조회 무효화
+- [x] 이전 요청에서 발생한 오류가 새 요청의 성공 이후 사용자에게 표시되지 않도록 보호
+- [ ] Windows CI 결과 확인
+
+Issue #62: https://github.com/alpaca0827/The-End-of-Wandering/issues/62
