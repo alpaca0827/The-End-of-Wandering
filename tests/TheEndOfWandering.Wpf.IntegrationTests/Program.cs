@@ -26,8 +26,47 @@ try
     {
         await upgradeConnection.OpenAsync();
         await using var resetVersion = upgradeConnection.CreateCommand();
-        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7); ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7, 8); ALTER TABLE ScanSessions DROP COLUMN ScreenType; ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
         await resetVersion.ExecuteNonQueryAsync();
+    }
+    long legacyEchoSessionId;
+    long legacyResonatorSessionId;
+    await using (var legacyScanConnection = upgradeDatabase.CreateConnection())
+    {
+        await legacyScanConnection.OpenAsync();
+        await using var insertEchoSession = legacyScanConnection.CreateCommand();
+        insertEchoSession.CommandText = """
+            INSERT INTO ScanSessions (StartedAt, CompletedAt, Mode, Provider, Status)
+            VALUES ($started, $completed, 'Assisted', 'Ocr', 'Completed')
+            RETURNING Id;
+            """;
+        insertEchoSession.Parameters.AddWithValue("$started", DateTimeOffset.UtcNow.ToString("O"));
+        insertEchoSession.Parameters.AddWithValue("$completed", DateTimeOffset.UtcNow.ToString("O"));
+        legacyEchoSessionId = Convert.ToInt64(await insertEchoSession.ExecuteScalarAsync());
+
+        await using var insertResonatorSession = legacyScanConnection.CreateCommand();
+        insertResonatorSession.CommandText = """
+            INSERT INTO ScanSessions (StartedAt, CompletedAt, Mode, Provider, Status)
+            VALUES ($started, $completed, 'Assisted', 'Ocr', 'Completed')
+            RETURNING Id;
+            """;
+        insertResonatorSession.Parameters.AddWithValue("$started", DateTimeOffset.UtcNow.ToString("O"));
+        insertResonatorSession.Parameters.AddWithValue("$completed", DateTimeOffset.UtcNow.ToString("O"));
+        legacyResonatorSessionId = Convert.ToInt64(await insertResonatorSession.ExecuteScalarAsync());
+
+        await using var insertLegacyField = legacyScanConnection.CreateCommand();
+        insertLegacyField.CommandText = """
+            INSERT INTO ScanFieldResults
+                (ScanSessionId, EntityType, FieldKey, RawValue, ParsedValue, Source, ReviewStatus)
+            VALUES
+                ($sessionId, $entityType, '공격력', '100', '100', 'Ocr', 'Accepted');
+            """;
+        insertLegacyField.Parameters.AddWithValue("$sessionId", legacyEchoSessionId);
+        insertLegacyField.Parameters.AddWithValue("$entityType", "Echo");
+        await insertLegacyField.ExecuteNonQueryAsync();
+        insertLegacyField.Parameters["$sessionId"].Value = legacyResonatorSessionId;
+        insertLegacyField.Parameters["$entityType"].Value = "Resonator";
+        await insertLegacyField.ExecuteNonQueryAsync();
     }
     await upgradeDatabase.InitializeAsync();
     await using (var upgradeConnection = upgradeDatabase.CreateConnection())
@@ -35,8 +74,8 @@ try
         await upgradeConnection.OpenAsync();
         await using var upgradedVersion = upgradeConnection.CreateCommand();
         upgradedVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 7,
-            "기존 v4 데이터베이스는 최신 스캔 검토 스키마까지 업그레이드되어야 합니다.");
+        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 8,
+            "기존 v4 데이터베이스는 최신 스캔 화면 유형 스키마까지 업그레이드되어야 합니다.");
         await using var mappingTable = upgradeConnection.CreateCommand();
         mappingTable.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'LegacyImportMappings';";
         Assert(Convert.ToInt32(await mappingTable.ExecuteScalarAsync()) == 1,
@@ -45,6 +84,14 @@ try
         libraryTable.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'EchoLibrary';";
         Assert(Convert.ToInt32(await libraryTable.ExecuteScalarAsync()) == 1,
             "기존 DB 업그레이드 시 에코 보관함 테이블이 생성되어야 합니다.");
+        var migratedScanRepository = new ScanSessionRepository(upgradeDatabase);
+        var migratedSessions = await new ScanReviewUseCases(migratedScanRepository).GetRecentAsync();
+        Assert(migratedSessions.Single(x => x.Id == legacyEchoSessionId).ScreenType == ScanScreenType.Unknown &&
+            migratedSessions.Single(x => x.Id == legacyResonatorSessionId).ScreenType == ScanScreenType.ResonatorDetails,
+            "기존 Echo 스캔 유형은 추측하지 않고 Unknown으로, 명확한 Resonator 기록은 ResonatorDetails로 보존해야 합니다.");
+        var migratedFields = await migratedScanRepository.GetFieldsAsync(legacyEchoSessionId);
+        Assert(migratedFields.Single().ScreenType == ScanScreenType.Unknown,
+            "기존 OCR 필드도 부모 세션의 Unknown 화면 유형을 보존해야 합니다.");
     }
     await database.InitializeAsync();
     Assert(File.Exists(databasePath), "초기 실행 시 SQLite 파일이 생성되어야 합니다.");
@@ -54,7 +101,7 @@ try
         await connection.OpenAsync();
         await using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 7, "스키마 버전은 7이어야 합니다.");
+        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 8, "스키마 버전은 8이어야 합니다.");
         await using var foreignKeys = connection.CreateCommand();
         foreignKeys.CommandText = "PRAGMA foreign_keys;";
         Assert(Convert.ToInt32(await foreignKeys.ExecuteScalarAsync()) == 1, "외래 키가 활성화되어야 합니다.");
@@ -531,7 +578,7 @@ try
             "생성된 전체 백업은 SQLite 무결성 검사를 통과해야 합니다.");
         await using var backupVersion = backupConnection.CreateCommand();
         backupVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 7,
+        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 8,
             "백업에는 현재 데이터베이스 스키마 버전이 보존되어야 합니다.");
         await using var backupEchoCount = backupConnection.CreateCommand();
         backupEchoCount.CommandText = "SELECT COUNT(*) FROM EchoLibrary;";
