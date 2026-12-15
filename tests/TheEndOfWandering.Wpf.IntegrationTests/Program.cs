@@ -1324,10 +1324,19 @@ static void RunDomainRuleTests()
         new[] { new EchoSlotRecord { SlotIndex = 6, NameRaw = "Invalid" } },
         Array.Empty<EchoSlotRecord>()), "에코 비교는 1~5 범위 밖의 슬롯을 거부해야 합니다.");
     ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = " " } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 빈 이름을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo", Cost = 5 } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 잘못된 코스트를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo", Level = -1 } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 음수 레벨을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
         new[] { new EchoSlotRecord { SlotIndex = 1 }, new EchoSlotRecord { SlotIndex = 1 } },
         Array.Empty<EchoSlotRecord>()), "에코 비교는 중복 슬롯을 거부해야 합니다.");
     ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
-        new[] { new EchoSlotRecord { SlotIndex = 1, MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = double.PositiveInfinity } } },
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo", MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = double.PositiveInfinity } } },
         Array.Empty<EchoSlotRecord>()), "에코 비교는 비정상 스탯 숫자를 거부해야 합니다.");
     ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
         new[] { new EchoSlotRecord
