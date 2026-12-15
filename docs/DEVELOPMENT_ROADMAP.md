@@ -210,3 +210,6 @@ PR #30: https://github.com/alpaca0827/The-End-of-Wandering/pull/30
 - [ ] Windows CI 결과 확인
 
 Issue #31: https://github.com/alpaca0827/The-End-of-Wandering/issues/31
+
+
+- PR #32의 기반 브랜치를 에코 OCR 가져오기 수정 커밋으로 갱신했으며, 해당 기준으로 CI를 다시 실행한다.
