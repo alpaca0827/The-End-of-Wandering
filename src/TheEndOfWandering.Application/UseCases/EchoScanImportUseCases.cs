@@ -55,8 +55,10 @@ public sealed class EchoScanImportUseCases
 
         foreach (var field in ordered)
         {
-            if (field.ScanSessionId != sessionId || !string.Equals(field.EntityType, "Echo", StringComparison.Ordinal))
-                throw new InvalidOperationException("에코 스캔에서 생성된 필드만 가져올 수 있습니다.");
+            if (field.ScanSessionId != sessionId ||
+                !string.Equals(field.EntityType, "Echo", StringComparison.Ordinal) ||
+                field.ScreenType != ScanScreenType.EchoDetails)
+                throw new InvalidOperationException("에코 상세 화면에서 생성된 필드만 에코 보관함에 가져올 수 있습니다.");
             if (field.ReviewStatus is not ("Accepted" or "Corrected"))
                 throw new InvalidOperationException("승인 또는 수정 완료된 필드만 에코 보관함에 가져올 수 있습니다.");
             if (string.IsNullOrWhiteSpace(field.EntityKey))
