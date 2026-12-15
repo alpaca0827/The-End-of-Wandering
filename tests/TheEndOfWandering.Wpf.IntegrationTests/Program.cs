@@ -286,6 +286,13 @@ try
     Assert(archivedEcho.NameRaw == "Updated Library Echo" && archivedEcho.Level == 24 &&
         archivedEcho.MainStat.NumericValue == 45 && archivedEcho.SubStats.Single().StatKey == "CRIT_RATE",
         "보관함 에코 수정은 메타데이터와 주옵션/부옵션을 함께 갱신해야 합니다.");
+    await ExpectThrows<ArgumentException>(() => echoLibrary.UpdateAsync(archivedEchoId, "", 4, "Moonlit Clouds", 24,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 45, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 7, Unit = "%" } }),
+        "잘못된 보관함 에코 수정은 거부되어야 합니다.");
+    var afterInvalidUpdate = (await echoLibrary.GetAllAsync()).Single(x => x.Id == archivedEchoId);
+    Assert(afterInvalidUpdate.NameRaw == "Updated Library Echo" && afterInvalidUpdate.MainStat.NumericValue == 45,
+        "잘못된 보관함 에코 수정은 기존 데이터를 변경하면 안 됩니다.");
     equippedEchoes = await echoes.GetSlotsAsync(buildId);
     Assert(equippedEchoes.Single(x => x.SlotIndex == 2).NameRaw == "Library Echo",
         "보관함의 에코를 수정해도 이미 빌드에 복사된 스냅샷은 변경되면 안 됩니다.");
