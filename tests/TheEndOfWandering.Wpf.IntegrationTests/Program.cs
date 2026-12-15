@@ -92,6 +92,17 @@ try
         var migratedFields = await migratedScanRepository.GetFieldsAsync(legacyEchoSessionId);
         Assert(migratedFields.Single().ScreenType == ScanScreenType.Unknown,
             "기존 OCR 필드도 부모 세션의 Unknown 화면 유형을 보존해야 합니다.");
+        var migratedEchoUseCases = new EchoLibraryUseCases(
+            new EchoLibraryRepository(upgradeDatabase),
+            new EchoUseCases(new EchoRepository(upgradeDatabase)));
+        var migratedEchoImporter = new EchoScanImportUseCases(migratedScanRepository, migratedEchoUseCases);
+        await ExpectThrows<InvalidOperationException>(
+            () => migratedEchoImporter.ImportReviewedAsync(
+                legacyEchoSessionId, "Legacy Unknown Must Not Import", 4, null, 25,
+                migratedFields.Single().Id, Array.Empty<long>()),
+            "화면 유형을 알 수 없는 기존 에코 세션은 보관함에 가져오면 안 됩니다.");
+        Assert((await migratedEchoUseCases.GetAllAsync()).Count == 0,
+            "화면 유형이 불명확한 기존 에코 세션의 가져오기 실패는 보관함 데이터를 변경하면 안 됩니다.");
     }
     await database.InitializeAsync();
     Assert(File.Exists(databasePath), "초기 실행 시 SQLite 파일이 생성되어야 합니다.");
@@ -848,6 +859,8 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
     var saved = await review.GetFieldsAsync(sessionId);
     Assert(saved.All(x => x.ScreenType == ScanScreenType.EchoDetails),
         "에코 상세 스캔의 화면 유형은 재조회한 모든 필드에 보존되어야 합니다.");
+    Assert((await review.GetRecentAsync()).Single(x => x.Id == sessionId).ScreenType == ScanScreenType.EchoDetails,
+        "에코 상세 화면 유형은 스캔 세션 이력에 보존되어야 합니다.");
     await review.AcceptAsync(saved.Single(x => x.FieldKey == "방어력").Id);
     await review.AcceptAsync(saved.Single(x => x.FieldKey == "공격력").Id);
     await review.CorrectAsync(saved.Single(x => x.FieldKey == "크리티컬 피해").Id, "13.2%");
