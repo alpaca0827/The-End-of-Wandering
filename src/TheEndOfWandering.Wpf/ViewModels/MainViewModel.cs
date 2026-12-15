@@ -81,6 +81,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private long _echoLibraryLoadVersion;
     private long _buildHistoryLoadVersion;
     private long _buildComparisonLoadVersion;
+    private long _resonatorLoadVersion;
+    private bool _isLoadingResonators;
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<ScanFieldResult> ScanFields { get; } = new();
@@ -284,6 +286,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set
         {
             if (!SetField(ref _selectedResonator, value)) return;
+            if (!_isLoadingResonators)
+                _resonatorLoadVersion++;
             if (value is not null)
             {
                 NewResonatorName = value.Name;
@@ -571,17 +575,37 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public async Task LoadAsync(long? selectId = null)
     {
+        var loadVersion = ++_resonatorLoadVersion;
         try
         {
             await LoadEchoLibraryAsync();
             await LoadScanHistoryAsync();
+            if (loadVersion != _resonatorLoadVersion) return;
+
             var items = await _resonatorUseCases.GetAllAsync();
+            if (loadVersion != _resonatorLoadVersion) return;
+
             Resonators.Clear();
             foreach (var item in items) Resonators.Add(item);
-            SelectedResonator = selectId.HasValue ? Resonators.FirstOrDefault(x => x.Id == selectId.Value) : null;
+            _isLoadingResonators = true;
+            try
+            {
+                SelectedResonator = selectId.HasValue
+                    ? Resonators.FirstOrDefault(x => x.Id == selectId.Value)
+                    : null;
+            }
+            finally
+            {
+                _isLoadingResonators = false;
+            }
+
             StatusMessage = $"로컬 데이터베이스 연결됨 · {Resonators.Count}명의 공명자";
         }
-        catch (Exception ex) { StatusMessage = $"데이터를 불러오지 못했습니다: {ex.Message}"; }
+        catch (Exception ex)
+        {
+            if (loadVersion == _resonatorLoadVersion)
+                StatusMessage = $"데이터를 불러오지 못했습니다: {ex.Message}";
+        }
     }
 
     public async Task AddResonatorAsync()
