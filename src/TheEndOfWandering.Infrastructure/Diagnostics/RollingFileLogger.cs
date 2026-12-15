@@ -41,24 +41,21 @@ public sealed class RollingFileLogger
                 if (string.IsNullOrWhiteSpace(directory)) return;
                 Directory.CreateDirectory(directory);
 
-                var entry = new StringBuilder()
-                    .Append(DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture))
-                    .Append(" [").Append(level).Append("] ")
-                    .AppendLine(message ?? string.Empty);
-
+                var header = $"{DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)} [{level}] ";
+                var body = message ?? string.Empty;
                 if (exception is not null)
-                    entry.AppendLine(exception.ToString());
+                    body += Environment.NewLine + exception;
 
-                var entryText = entry.ToString();
-                var bytes = new UTF8Encoding(false).GetBytes(entryText);
-                if (bytes.LongLength > _maxFileBytes)
+                const string suffix = "\n[entry truncated]";
+                var availableBodyBytes = Math.Max(0, _maxFileBytes -
+                    Encoding.UTF8.GetByteCount(header) - Encoding.UTF8.GetByteCount(suffix) - 1);
+                if (Encoding.UTF8.GetByteCount(body) > availableBodyBytes)
                 {
-                    const string suffix = "\n[entry truncated]\n";
-                    var maxCharacters = (int)Math.Min(int.MaxValue, _maxFileBytes / 4);
-                    entryText = entryText[..Math.Min(entryText.Length, Math.Max(0, maxCharacters - suffix.Length))] + suffix;
-                    bytes = new UTF8Encoding(false).GetBytes(entryText);
+                    var maxCharacters = (int)Math.Min(int.MaxValue, availableBodyBytes / 4);
+                    body = body[..Math.Min(body.Length, maxCharacters)] + suffix;
                 }
 
+                var bytes = new UTF8Encoding(false).GetBytes(header + body + Environment.NewLine);
                 RotateIfNeeded(bytes.Length);
                 using var stream = new FileStream(_logPath, FileMode.Append, FileAccess.Write, FileShare.Read);
                 stream.Write(bytes, 0, bytes.Length);
