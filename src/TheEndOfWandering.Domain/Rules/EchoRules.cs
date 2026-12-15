@@ -37,6 +37,11 @@ public static class EchoRules
         foreach (var stat in validSubStats)
             ValidateStat(stat, nameof(subStats));
 
+        var mainStatKey = mainStat.StatKey.Trim();
+        if (validSubStats.Any(stat =>
+            string.Equals(stat.StatKey.Trim(), mainStatKey, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("주옵션과 부옵션에 같은 스탯 키를 중복 입력할 수 없습니다.", nameof(subStats));
+
         if (validSubStats.GroupBy(x => x.StatKey.Trim(), StringComparer.OrdinalIgnoreCase).Any(x => x.Count() > 1))
             throw new ArgumentException("같은 부옵션 키를 중복 입력할 수 없습니다.", nameof(subStats));
 
