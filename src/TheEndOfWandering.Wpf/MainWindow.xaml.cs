@@ -19,10 +19,10 @@ public partial class MainWindow : Window
 
     public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases,
         EchoLibraryUseCases echoLibraryUseCases, LegacyDatabaseImportUseCases legacyImportUseCases,
-        DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService, ScanUseCases scanUseCases, ScanReviewUseCases scanReviewUseCases)
+        DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService, ScanUseCases scanUseCases, ScanReviewUseCases scanReviewUseCases, EchoScanImportUseCases echoScanImportUseCases)
     {
         InitializeComponent();
-        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, scanUseCases, scanReviewUseCases);
+        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, scanUseCases, scanReviewUseCases, echoScanImportUseCases);
         _legacyImportUseCases = legacyImportUseCases;
         _databaseBackupService = databaseBackupService;
         _databaseRestoreService = databaseRestoreService;
@@ -49,6 +49,9 @@ public partial class MainWindow : Window
 
     private async void RejectScanField_Click(object sender, RoutedEventArgs e) =>
         await _viewModel.RejectSelectedScanFieldAsync();
+
+    private async void ImportReviewedEchoScan_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.ImportReviewedEchoScanAsync();
 
     private async void BackupDatabase_Click(object sender, RoutedEventArgs e)
     {
