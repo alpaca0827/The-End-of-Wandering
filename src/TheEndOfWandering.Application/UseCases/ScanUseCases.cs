@@ -15,6 +15,11 @@ public sealed record ScanResult(
 {
     public static ScanResult Fail(string reason, CapturedFrame? frame = null) =>
         new(false, reason, frame, Array.Empty<OcrTextBlock>(), Array.Empty<ScanFieldResult>());
+    private static void ValidateScreenType(ScanScreenType screenType)
+    {
+        if (screenType == ScanScreenType.Unknown || !Enum.IsDefined(screenType))
+            throw new ArgumentOutOfRangeException(nameof(screenType), screenType, "지원하지 않는 스캔 화면 유형입니다.");
+    }
 }
 
 /// <summary>캡처 → OCR → 라벨/값 파싱 → 스탯 키 매핑. 결과는 검토 대상이며 여기서 저장하지 않는다.</summary>
@@ -33,6 +38,7 @@ public sealed class ScanUseCases
 
     public async Task<ScanResult> ScanGameWindowAsync(ScanScreenType screenType, CancellationToken cancellationToken)
     {
+        ValidateScreenType(screenType);
         var capture = _capture.CaptureGameWindow();
         if (!capture.Success)
             return ScanResult.Fail(capture.FailureReason ?? "화면을 캡처하지 못했습니다.");
@@ -41,6 +47,7 @@ public sealed class ScanUseCases
 
     public async Task<ScanResult> ScanImageAsync(ScanScreenType screenType, CapturedFrame frame, CancellationToken cancellationToken)
     {
+        ValidateScreenType(screenType);
         ArgumentNullException.ThrowIfNull(frame);
         if (!_ocr.IsAvailable)
             return ScanResult.Fail(_ocr.UnavailableReason ?? "OCR 엔진을 사용할 수 없습니다.", frame);
