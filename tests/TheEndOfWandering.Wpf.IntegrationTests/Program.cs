@@ -10,6 +10,7 @@ using TheEndOfWandering.Application.Abstractions;
 using TheEndOfWandering.Domain.Rules;
 using TheEndOfWandering.Infrastructure.Diagnostics;
 
+RunApplicationDataPathTests();
 RunLoggerTests();
 RunDomainRuleTests();
 await RunScanUseCaseTestsAsync();
@@ -1239,6 +1240,53 @@ static void RunDomainRuleTests()
         comparison.Single(x => x.StatKey == "DEF").Result == "가져온 기록에 없음",
         "한쪽에만 존재하는 스탯은 각각 구분해야 합니다.");
     Console.WriteLine("PASS: Domain BuildRules and EchoRules validation.");
+}
+
+static void RunApplicationDataPathTests()
+{
+    var localRoot = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.DataPathTests", "local");
+    var expectedDefaultDirectory = Path.GetFullPath(Path.Combine(localRoot, "TheEndOfWandering"));
+    var defaults = ApplicationDataPaths.Resolve(Array.Empty<string>(), localRoot);
+    Assert(defaults.DataDirectory == expectedDefaultDirectory &&
+        defaults.DatabasePath == Path.Combine(expectedDefaultDirectory, "wandering.db"),
+        "기본 데이터 경로는 실행 파일 폴더가 아닌 LocalAppData 아래에 있어야 합니다.");
+
+    var customDirectory = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.DataPathTests", "custom");
+    var custom = ApplicationDataPaths.Resolve(new[] { "--data-directory", customDirectory }, localRoot);
+    Assert(custom.DataDirectory == Path.GetFullPath(customDirectory) &&
+        custom.DatabasePath == Path.Combine(Path.GetFullPath(customDirectory), "wandering.db"),
+        "--data-directory는 데이터 루트와 기본 DB 경로를 함께 변경해야 합니다.");
+
+    var customDatabase = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.DataPathTests", "isolated.db");
+    var databaseOnly = ApplicationDataPaths.Resolve(new[] { "--database", customDatabase }, localRoot);
+    Assert(databaseOnly.DataDirectory == expectedDefaultDirectory &&
+        databaseOnly.DatabasePath == Path.GetFullPath(customDatabase),
+        "기존 --database 옵션은 데이터 루트와 독립적으로 DB 파일만 변경해야 합니다.");
+
+    var both = ApplicationDataPaths.Resolve(
+        new[] { "--data-directory", customDirectory, $"--database={customDatabase}" }, localRoot);
+    Assert(both.DataDirectory == Path.GetFullPath(customDirectory) &&
+        both.DatabasePath == Path.GetFullPath(customDatabase),
+        "--data-directory와 --database를 함께 지정하면 명시적 DB 파일 경로가 우선해야 합니다.");
+
+    var relative = ApplicationDataPaths.Resolve(new[] { "--data-directory=relative-data" }, localRoot);
+    Assert(relative.DataDirectory == Path.GetFullPath("relative-data"),
+        "상대 경로 옵션은 현재 작업 디렉터리를 기준으로 절대 경로로 정규화해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(
+        () => ApplicationDataPaths.Resolve(new[] { "--data-directory" }, localRoot),
+        "데이터 디렉터리 경로가 빠진 옵션은 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => ApplicationDataPaths.Resolve(new[] { "--database=" }, localRoot),
+        "빈 DB 경로는 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => ApplicationDataPaths.Resolve(new[] { "--data-directory", "one", "--data-directory=two" }, localRoot),
+        "중복 데이터 디렉터리 옵션은 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => ApplicationDataPaths.Resolve(new[] { "--database", "one.db", "--database=two.db" }, localRoot),
+        "중복 DB 경로 옵션은 거부해야 합니다.");
+
+    Console.WriteLine("PASS: WPF application data path resolution and startup options.");
 }
 
 static void RunLoggerTests()
