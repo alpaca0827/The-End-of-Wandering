@@ -711,6 +711,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedEchoLibrarySet = "전체";
         SelectedEchoLibrarySort = "최근 저장순";
         SelectedLibraryEcho = null;
+        ClearEchoEditor();
     }
 
     private bool FilterEchoLibrary(object item)
