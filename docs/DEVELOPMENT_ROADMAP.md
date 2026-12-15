@@ -440,3 +440,13 @@ Issue #70: https://github.com/alpaca0827/The-End-of-Wandering/issues/70
 - [ ] Windows CI 결과 확인
 
 Issue #72: https://github.com/alpaca0827/The-End-of-Wandering/issues/72
+
+
+### 2026-12-15 — 빌드 변경 작업의 공명자 선택 범위 보호
+
+- [x] 빌드 기록 새로고침이 대상 공명자 ID를 명시적으로 받을 수 있도록 개선
+- [x] OCR Draft 생성, 수동 Draft 생성, 메타데이터 저장, 복제, 확정 작업 시작 시 대상 공명자 ID 고정
+- [x] 작업 중 공명자 선택이 바뀌면 이전 작업의 완료 후 UI 새로고침/선택/상태 변경을 건너뛰도록 보호
+- [ ] Windows CI 결과 확인
+
+Issue #74: https://github.com/alpaca0827/The-End-of-Wandering/issues/74
