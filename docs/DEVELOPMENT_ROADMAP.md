@@ -225,3 +225,13 @@ Issue #31: https://github.com/alpaca0827/The-End-of-Wandering/issues/31
 
 
 - [x] 빌드 메타데이터 비교 전 양쪽 기록의 레벨/돌파/공명 체인 범위를 검증하고 회귀 테스트 추가
+
+
+### 2026-12-15 — 에코 주옵션/부옵션 키 검증 일관성
+
+- [x] Domain 규칙에서 주옵션과 부옵션 사이의 대소문자 무시·공백 정규화 중복 키 거부
+- [x] SQLite Repository에서 동일 검증을 저장 트랜잭션 시작 전 독립 수행
+- [x] Application/Repository 회귀 테스트와 저장 실패 시 기존 슬롯 데이터 보존 테스트 추가
+- [ ] Windows CI 결과 확인
+
+Issue #33: https://github.com/alpaca0827/The-End-of-Wandering/issues/33
