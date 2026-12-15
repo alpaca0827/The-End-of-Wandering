@@ -1323,6 +1323,9 @@ static async Task RunDiagnosticsLogExportTestsAsync()
         await ExpectThrows<InvalidOperationException>(
             () => service.ExportAsync(activeLog, activeLog),
             "활성 로그 원본을 내보내기 결과로 덮어쓰면 안 됩니다.");
+        await ExpectThrows<InvalidOperationException>(
+            () => service.ExportAsync(activeLog, activeLog + ".5"),
+            "아직 생성되지 않은 순환 로그 파일 이름도 내보내기 결과 경로로 예약하면 안 됩니다.");
         await ExpectThrows<FileNotFoundException>(
             () => service.ExportAsync(Path.Combine(root, "missing", "app.log"), Path.Combine(root, "missing.zip")),
             "로그 파일이 하나도 없으면 내보내기를 거부해야 합니다.");
