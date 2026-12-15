@@ -92,6 +92,7 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex)
         {
+            _logger?.Error("Application startup failed.", ex);
             MessageBox.Show(
                 $"앱 초기화에 실패했습니다.\n{ex.Message}",
                 "The End of Wandering",
