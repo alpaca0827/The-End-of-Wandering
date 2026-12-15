@@ -45,7 +45,7 @@ public sealed class DatabaseInitializer
 
         var version = await GetVersionAsync(connection, cancellationToken);
 
-        if (version > 7)
+        if (version > 8)
             throw new InvalidOperationException($"지원하지 않는 데이터베이스 버전입니다. 현재 버전: {version}");
 
         if (version == 0)
@@ -85,7 +85,13 @@ public sealed class DatabaseInitializer
         }
 
         if (version == 6)
+        {
             await ApplyScanFieldUnitMigrationAsync(connection, cancellationToken);
+            version = 7;
+        }
+
+        if (version == 7)
+            await ApplyScanScreenTypeMigrationAsync(connection, cancellationToken);
 
         await using var check = connection.CreateCommand();
         check.CommandText = "PRAGMA foreign_key_check;";
@@ -448,6 +454,37 @@ public sealed class DatabaseInitializer
             VALUES (5, 'Track imported WinForms records', $appliedAt);
 
             PRAGMA user_version = 5;
+            """;
+        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task ApplyScanScreenTypeMigrationAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            ALTER TABLE ScanSessions
+            ADD COLUMN ScreenType TEXT NOT NULL DEFAULT 'Unknown'
+                CHECK (ScreenType IN ('Unknown', 'ResonatorDetails', 'EchoDetails', 'EchoLoadout'));
+
+            UPDATE ScanSessions
+            SET ScreenType = 'ResonatorDetails'
+            WHERE EXISTS (
+                SELECT 1
+                FROM ScanFieldResults f
+                WHERE f.ScanSessionId = ScanSessions.Id
+                  AND f.EntityType = 'Resonator'
+            );
+
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
+            VALUES (8, 'Persist exact scan screen type', $appliedAt);
+
+            PRAGMA user_version = 8;
             """;
         command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
