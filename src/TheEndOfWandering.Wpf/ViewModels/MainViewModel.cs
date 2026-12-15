@@ -81,6 +81,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private long _echoLibraryLoadVersion;
     private long _buildHistoryLoadVersion;
     private long _buildComparisonLoadVersion;
+    private long _selectedBuildStatsLoadVersion;
+    private long _selectedBuildEchoesLoadVersion;
     private long _resonatorLoadVersion;
     private bool _isLoadingResonators;
 
@@ -215,6 +217,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set
         {
             if (!SetField(ref _selectedBuild, value)) return;
+            _selectedBuildStatsLoadVersion++;
+            _selectedBuildEchoesLoadVersion++;
             OnPropertyChanged(nameof(CanConfirmSelectedBuild));
             OnPropertyChanged(nameof(CanCloneSelectedBuild));
             OnPropertyChanged(nameof(CanEditSelectedBuild));
@@ -722,10 +726,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private async Task LoadSelectedBuildStatsAsync(BuildRecord selected)
     {
+        var loadVersion = ++_selectedBuildStatsLoadVersion;
         try
         {
             var stats = await _buildUseCases.GetStatsAsync(selected.Id);
-            if (SelectedBuild?.Id != selected.Id) return;
+            if (loadVersion != _selectedBuildStatsLoadVersion || SelectedBuild?.Id != selected.Id) return;
 
             SelectedBuildStats.Clear();
             foreach (var stat in stats)
@@ -738,21 +743,30 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 });
             BuildStatComparisons.Clear();
         }
-        catch (Exception ex) { ShowError("빌드 스탯을 불러오지 못했습니다.", ex); }
+        catch (Exception ex)
+        {
+            if (loadVersion == _selectedBuildStatsLoadVersion && SelectedBuild?.Id == selected.Id)
+                ShowError("빌드 스탯을 불러오지 못했습니다.", ex);
+        }
     }
 
     private async Task LoadSelectedBuildEchoesAsync(BuildRecord selected)
     {
+        var loadVersion = ++_selectedBuildEchoesLoadVersion;
         try
         {
             var echoes = await _echoUseCases.GetSlotsAsync(selected.Id);
-            if (SelectedBuild?.Id == selected.Id)
+            if (loadVersion == _selectedBuildEchoesLoadVersion && SelectedBuild?.Id == selected.Id)
             {
                 SelectedBuildEchoes = echoes;
                 LoadEchoEditor();
             }
         }
-        catch (Exception ex) { ShowError("에코 구성을 불러오지 못했습니다.", ex); }
+        catch (Exception ex)
+        {
+            if (loadVersion == _selectedBuildEchoesLoadVersion && SelectedBuild?.Id == selected.Id)
+                ShowError("에코 구성을 불러오지 못했습니다.", ex);
+        }
     }
 
     private void LoadEchoEditor()
@@ -1053,6 +1067,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private async Task LoadBuildComparisonAsync(BuildRecord selected, BuildRecord? comparison)
     {
         var loadVersion = ++_buildComparisonLoadVersion;
+        _selectedBuildStatsLoadVersion++;
+        _selectedBuildEchoesLoadVersion++;
         BuildStatComparisons.Clear();
         BuildMetadataComparisons.Clear();
         BuildEchoComparisons.Clear();
