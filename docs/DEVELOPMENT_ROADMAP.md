@@ -500,7 +500,7 @@ Issue #82: https://github.com/alpaca0827/The-End-of-Wandering/issues/82
 - [x] 공명자 추가/수정/비활성화 후 에코 보관함과 스캔 이력을 불필요하게 다시 조회하지 않도록 개선
 - [x] 작업 중 선택이나 편집 입력이 바뀌었다면 완료 후 기존 UI 상태를 덮어쓰지 않도록 보호
 - [x] 최신 공명자 목록 조회가 실제로 반영된 경우에만 완료 상태 메시지 표시
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #84: https://github.com/alpaca0827/The-End-of-Wandering/issues/84
 
