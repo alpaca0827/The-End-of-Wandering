@@ -17,14 +17,15 @@ public sealed class ScanSessionRepository : IScanSessionRepository
 
     public async Task<long> SaveAsync(
         long? targetResonatorId,
-        string entityType,
+        ScanScreenType screenType,
         IReadOnlyCollection<ScanFieldResult> fields,
         string? errorMessage = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(fields);
-        if (entityType is not ("Resonator" or "Echo"))
-            throw new ArgumentException("지원하지 않는 스캔 대상입니다.", nameof(entityType));
+        if (!Enum.IsDefined(screenType) || screenType == ScanScreenType.Unknown)
+            throw new ArgumentOutOfRangeException(nameof(screenType), "지원하지 않는 스캔 화면입니다.");
+        var entityType = screenType == ScanScreenType.ResonatorDetails ? "Resonator" : "Echo";
 
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
@@ -35,9 +36,9 @@ public sealed class ScanSessionRepository : IScanSessionRepository
         sessionCommand.Transaction = (SqliteTransaction)transaction;
         sessionCommand.CommandText = """
             INSERT INTO ScanSessions
-                (StartedAt, CompletedAt, Mode, Provider, Status, TargetResonatorId, ErrorMessage)
+                (StartedAt, CompletedAt, Mode, Provider, Status, TargetResonatorId, ErrorMessage, ScreenType)
             VALUES
-                ($startedAt, $completedAt, 'Assisted', 'Ocr', $status, $targetResonatorId, $errorMessage)
+                ($startedAt, $completedAt, 'Assisted', 'Ocr', $status, $targetResonatorId, $errorMessage, $screenType)
             RETURNING Id;
             """;
         sessionCommand.Parameters.AddWithValue("$startedAt", now.ToString("O"));
@@ -45,6 +46,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
         sessionCommand.Parameters.AddWithValue("$status", string.IsNullOrWhiteSpace(errorMessage) ? "Completed" : "Failed");
         sessionCommand.Parameters.AddWithValue("$targetResonatorId", (object?)targetResonatorId ?? DBNull.Value);
         sessionCommand.Parameters.AddWithValue("$errorMessage", (object?)Normalize(errorMessage) ?? DBNull.Value);
+        sessionCommand.Parameters.AddWithValue("$screenType", screenType.ToString());
         var sessionId = Convert.ToInt64(await sessionCommand.ExecuteScalarAsync(cancellationToken));
 
         foreach (var field in fields)
@@ -91,7 +93,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
             SELECT s.Id, s.StartedAt, s.CompletedAt, s.Provider, s.Status,
                    s.TargetResonatorId, COUNT(f.Id),
                    SUM(CASE WHEN f.ReviewStatus = 'Pending' THEN 1 ELSE 0 END),
-                   s.ErrorMessage
+                   s.ErrorMessage, s.ScreenType
             FROM ScanSessions s
             LEFT JOIN ScanFieldResults f ON f.ScanSessionId = s.Id
             GROUP BY s.Id
@@ -112,7 +114,12 @@ public sealed class ScanSessionRepository : IScanSessionRepository
                 reader.IsDBNull(5) ? null : reader.GetInt64(5),
                 reader.GetInt32(6),
                 reader.IsDBNull(7) ? 0 : reader.GetInt32(7),
-                reader.IsDBNull(8) ? null : reader.GetString(8)));
+                reader.IsDBNull(8) ? null : reader.GetString(8))
+            {
+                ScreenType = Enum.TryParse<ScanScreenType>(reader.GetString(9), out var screenType)
+                    ? screenType
+                    : ScanScreenType.Unknown
+            });
         }
         return records;
     }
@@ -125,10 +132,12 @@ public sealed class ScanSessionRepository : IScanSessionRepository
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT Id, ScanSessionId, EntityType, EntityKey, FieldKey, RawValue,
-                   ParsedValue, Confidence, Source, ReviewStatus, ReviewedAt, Unit
-            FROM ScanFieldResults
-            WHERE ScanSessionId = $sessionId
+            SELECT f.Id, f.ScanSessionId, f.EntityType, f.EntityKey, f.FieldKey, f.RawValue,
+                   f.ParsedValue, f.Confidence, f.Source, f.ReviewStatus, f.ReviewedAt, f.Unit,
+                   s.ScreenType
+            FROM ScanFieldResults f
+            INNER JOIN ScanSessions s ON s.Id = f.ScanSessionId
+            WHERE f.ScanSessionId = $sessionId
             ORDER BY Id;
             """;
         command.Parameters.AddWithValue("$sessionId", sessionId);
@@ -146,7 +155,12 @@ public sealed class ScanSessionRepository : IScanSessionRepository
                 reader.IsDBNull(5) ? "" : reader.GetString(5), parsed,
                 reader.IsDBNull(7) ? null : reader.GetDouble(7), reader.GetString(8),
                 reader.GetString(9), reader.IsDBNull(10) ? null :
-                    DateTimeOffset.Parse(reader.GetString(10), CultureInfo.InvariantCulture), reader.IsDBNull(11) ? null : reader.GetString(11)));
+                    DateTimeOffset.Parse(reader.GetString(10), CultureInfo.InvariantCulture), reader.IsDBNull(11) ? null : reader.GetString(11))
+            {
+                ScreenType = Enum.TryParse<ScanScreenType>(reader.GetString(12), out var screenType)
+                    ? screenType
+                    : ScanScreenType.Unknown
+            });
         }
         return records;
     }
