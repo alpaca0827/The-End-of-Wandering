@@ -166,3 +166,21 @@ dotnet run --project .\src\TheEndOfWandering.Wpf\TheEndOfWandering.Wpf.csproj
 - [ ] 부옵션 원문 값 또는 숫자 값을 검색하면 해당 에코가 표시된다.
 - [ ] 대소문자와 관계없이 검색되며, 코스트/세트 필터와 함께 적용된다.
 - [ ] 검색어를 지우면 선택한 필터 조건에 맞는 전체 항목이 다시 표시된다.
+
+
+## 데이터 경로 옵션 확인
+
+- [ ] 옵션 없이 실행하면 기본 DB가 `%LOCALAPPDATA%\\TheEndOfWandering\\wandering.db`에 생성된다.
+- [ ] 임시 데이터 디렉터리를 지정하면 그 아래에 `wandering.db`가 생성되고 기존 기본 DB는 변경되지 않는다.
+- [ ] `--database`만 지정하면 데이터 루트는 유지되고 지정한 DB 파일만 사용한다.
+- [ ] `--data-directory`와 `--database`를 함께 지정하면 명시한 DB 파일 경로가 사용된다.
+- [ ] 데이터 디렉터리 또는 DB 경로 옵션이 로그 파일 위치를 변경하지 않는다.
+- [ ] 잘못된 경로 옵션은 시작 단계에서 오류를 표시하고 기존 DB를 수정하지 않는다.
+
+격리 테스트 실행 예시:
+
+```powershell
+dotnet run --project .\\src\\TheEndOfWandering.Wpf\\TheEndOfWandering.Wpf.csproj -- --data-directory "$env:TEMP\\TheEndOfWandering-TestData"
+```
+
+기존 DB를 시험에 사용하지 말고, 테스트가 끝난 뒤에도 실제 데이터 폴더를 임의로 삭제하지 않는다.
