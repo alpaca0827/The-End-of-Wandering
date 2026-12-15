@@ -1232,6 +1232,12 @@ static void RunDomainRuleTests()
         new BuildRecord { GameVersion = "3.1", Level = 90, Ascension = 6, ResonanceChain = 2 },
         new BuildRecord { GameVersion = "3.0", Level = 90, Ascension = 5, ResonanceChain = 2 });
     Assert(metadataComparison.Count == 4, "빌드 메타데이터 비교는 네 항목을 모두 포함해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildMetadataComparisonRules.Compare(
+        new BuildRecord { Level = 0 },
+        new BuildRecord()), "빌드 메타데이터 비교는 잘못된 레벨을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildMetadataComparisonRules.Compare(
+        new BuildRecord(),
+        new BuildRecord { ResonanceChain = -1 }), "빌드 메타데이터 비교는 음수 공명 체인을 거부해야 합니다.");
     Assert(metadataComparison.Single(x => x.Field == "게임 버전").Result == "값 차이" &&
         metadataComparison.Single(x => x.Field == "레벨").Result == "일치" &&
         metadataComparison.Single(x => x.Field == "돌파").Result == "값 차이" &&
