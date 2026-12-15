@@ -296,7 +296,7 @@ Issue #43: https://github.com/alpaca0827/The-End-of-Wandering/issues/43
 - [x] 유한한 0~1 범위의 OCR 신뢰도만 후보에 보존
 - [x] 분리 블록 및 한 줄 내 파싱 경로에 동일한 메타데이터 정규화 적용
 - [x] 비정상 좌표와 NaN/Infinity/범위 밖 신뢰도 회귀 테스트 추가
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인 — run 49520164078 성공
 
 Issue #45: https://github.com/alpaca0827/The-End-of-Wandering/issues/45
 
@@ -307,7 +307,7 @@ Issue #45: https://github.com/alpaca0827/The-End-of-Wandering/issues/45
 - [x] 사용자가 세션을 직접 선택할 때는 기존 자동 로딩 동작 유지
 - [x] 백그라운드 로딩 실패를 기존 UI 오류 알림 경로로 전달
 - [x] 이전 세션의 늦은 응답이 현재 선택 데이터를 덮어쓰지 않도록 세션 ID 검사 유지
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인 — run 49522118769 성공
 
 Issue #47: https://github.com/alpaca0827/The-End-of-Wandering/issues/47
 
@@ -317,7 +317,7 @@ Issue #47: https://github.com/alpaca0827/The-End-of-Wandering/issues/47
 - [x] 승인·수정·거부 후 별도 필드 조회를 제거하고 이력 갱신 한 번으로 통합
 - [x] 비동기 저장 전에 선택한 필드 ID와 수정 입력값을 캡처해 선택 변경에 따른 대상 혼선 방지
 - [x] 이력 갱신 시 현재 선택된 세션을 유지
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인 — run 49522336058 성공
 
 Issue #49: https://github.com/alpaca0827/The-End-of-Wandering/issues/49
 
@@ -328,7 +328,7 @@ Issue #49: https://github.com/alpaca0827/The-End-of-Wandering/issues/49
 - [x] 선택 빌드와 비교 대상 설정이 끝난 뒤 비교 데이터 단일 조회
 - [x] 사용자가 비교 대상을 직접 변경하는 기존 자동 갱신 동작 유지
 - [x] 선택 해제 시 불필요한 비교 조회 방지
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인 — run 49522498011 성공
 
 Issue #51: https://github.com/alpaca0827/The-End-of-Wandering/issues/51
 
