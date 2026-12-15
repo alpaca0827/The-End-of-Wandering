@@ -647,15 +647,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    private async Task LoadResonatorsAsync(long? selectId, long? requestVersion = null)
+    private async Task<bool> LoadResonatorsAsync(long? selectId, long? requestVersion = null)
     {
         var loadVersion = requestVersion ?? ++_resonatorLoadVersion;
-        if (loadVersion != _resonatorLoadVersion) return;
+        if (loadVersion != _resonatorLoadVersion) return false;
 
         try
         {
             var items = await _resonatorUseCases.GetAllAsync();
-            if (loadVersion != _resonatorLoadVersion) return;
+            if (loadVersion != _resonatorLoadVersion) return false;
 
             Resonators.Clear();
             foreach (var item in items) Resonators.Add(item);
@@ -672,11 +672,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
 
             StatusMessage = $"로컬 데이터베이스 연결됨 · {Resonators.Count}명의 공명자";
+            return true;
         }
         catch (Exception ex)
         {
             if (loadVersion == _resonatorLoadVersion)
                 StatusMessage = $"공명자 목록을 불러오지 못했습니다: {ex.Message}";
+            return false;
         }
     }
 
@@ -699,7 +701,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (!selectionChanged && !editorChanged)
                 ClearEditor();
 
-            await LoadResonatorsAsync(!selectionChanged && !editorChanged ? null : SelectedResonator?.Id);
+            var refreshed = await LoadResonatorsAsync(!selectionChanged && !editorChanged ? null : SelectedResonator?.Id);
+            if (!refreshed) return;
 
             if (editorChanged)
             {
@@ -735,7 +738,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var currentWeaponType = NewWeaponType;
             var editorChanged = currentName != name || currentElement != element || currentWeaponType != weaponType;
 
-            await LoadResonatorsAsync(currentSelectionId);
+            var refreshed = await LoadResonatorsAsync(currentSelectionId);
+            if (!refreshed) return;
 
             if (editorChanged)
             {
@@ -772,7 +776,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (currentSelectionId == resonator.Id)
                 ClearEditor();
 
-            await LoadResonatorsAsync(currentSelectionId == resonator.Id ? null : currentSelectionId);
+            var refreshed = await LoadResonatorsAsync(currentSelectionId == resonator.Id ? null : currentSelectionId);
+            if (!refreshed) return;
 
             if (currentSelectionId != resonator.Id)
             {
