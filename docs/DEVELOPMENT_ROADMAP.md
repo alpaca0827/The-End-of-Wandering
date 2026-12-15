@@ -401,3 +401,13 @@ Issue #62: https://github.com/alpaca0827/The-End-of-Wandering/issues/62
 - [ ] Windows CI 결과 확인
 
 Issue #64: https://github.com/alpaca0827/The-End-of-Wandering/issues/64
+
+
+### 2026-12-15 — 스캔 시작 시 선택 정보 고정
+
+- [x] 첫 비동기 작업 전에 화면 유형과 대상 공명자 ID를 스냅샷으로 보관
+- [x] 캡처/OCR 실행과 스캔 세션 저장에 동일한 스냅샷 사용
+- [x] 캡처 도중 화면 유형이나 공명자를 변경해도 결과 세션 메타데이터가 바뀌지 않도록 보호
+- [ ] Windows CI 결과 확인
+
+Issue #66: https://github.com/alpaca0827/The-End-of-Wandering/issues/66
