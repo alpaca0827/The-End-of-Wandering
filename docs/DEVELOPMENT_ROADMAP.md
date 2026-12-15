@@ -370,3 +370,13 @@ Issue #56: https://github.com/alpaca0827/The-End-of-Wandering/issues/56
 - [ ] Windows CI 결과 확인
 
 Issue #58: https://github.com/alpaca0827/The-End-of-Wandering/issues/58
+
+
+### 2026-12-15 — 빌드 이력 오래된 새로고침 응답 방지
+
+- [x] 빌드 이력 조회마다 증가하는 요청 버전 추가
+- [x] 최신 요청이며 현재 선택 공명자와 일치하는 결과만 화면에 반영
+- [x] 공명자 전환 시 기존 ID 검사와 생성·수정·복제·확정 후 새로고침 흐름 유지
+- [ ] Windows CI 결과 확인
+
+Issue #60: https://github.com/alpaca0827/The-End-of-Wandering/issues/60
