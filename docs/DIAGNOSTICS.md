@@ -45,3 +45,10 @@ Entries include a UTC timestamp, severity, message, and exception details when a
 - Exception messages and stack traces can contain local file paths or other diagnostic context. Review a log before sharing it publicly.
 - Logging is best-effort. An inaccessible log directory must not prevent the app from starting or handling an error.
 - This is diagnostic logging, not an audit trail or a replacement for database backups.
+
+
+## Log export
+
+The Settings page can create a ZIP containing only `app.log` and numbered rolling siblings (`app.log.1` through `app.log.10`) that currently exist. Other files in the log directory are not included. Export does not delete or alter the source logs and does not transmit data.
+
+Logs can contain exception details and local file paths. The app displays a warning before export; review the ZIP before sharing it. The export intentionally excludes screenshots, OCR image buffers, game data, databases, credentials, cookies, and tokens.
