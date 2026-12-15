@@ -709,23 +709,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (item is not EchoLibraryRecord echo) return false;
         if (SelectedEchoLibraryCost != "전체" && echo.Cost?.ToString() != SelectedEchoLibraryCost) return false;
         if (SelectedEchoLibrarySet != "전체" && !string.Equals(echo.SetKey, SelectedEchoLibrarySet, StringComparison.OrdinalIgnoreCase)) return false;
-        if (string.IsNullOrWhiteSpace(EchoLibrarySearchText)) return true;
-        var query = EchoLibrarySearchText.Trim();
-        return ContainsSearchValue(echo.NameRaw, query)
-            || ContainsSearchValue(echo.SetKey, query)
-            || ContainsSearchValue(echo.MainStat.StatKey, query)
-            || ContainsSearchValue(echo.MainStat.RawValue, query)
-            || ContainsSearchValue(echo.MainStat.NumericValue?.ToString(System.Globalization.CultureInfo.InvariantCulture), query)
-            || echo.SubStats.Any(stat =>
-                ContainsSearchValue(stat.StatKey, query)
-                || ContainsSearchValue(stat.RawValue, query)
-                || ContainsSearchValue(stat.NumericValue?.ToString(System.Globalization.CultureInfo.InvariantCulture), query)
-                || ContainsSearchValue(stat.Unit, query));
+        return EchoLibrarySearchRules.Matches(echo, EchoLibrarySearchText);
     }
-
-    private static bool ContainsSearchValue(string? value, string query) =>
-        !string.IsNullOrWhiteSpace(value) &&
-        value.Contains(query, StringComparison.OrdinalIgnoreCase);
 
     public Task<IReadOnlyList<EchoLibraryRecord>> GetEchoLibraryForBackupAsync() =>
         _echoLibraryUseCases.GetAllAsync();
