@@ -1105,6 +1105,10 @@ static void RunDomainRuleTests()
             new EchoStatInput { StatKey = "crit_rate", NumericValue = 6 }
         }), "중복 부옵션 검증 실패");
     ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 3, 20,
+        new EchoStatInput { StatKey = " ATK ", NumericValue = 1 },
+        new[] { new EchoStatInput { StatKey = "atk", NumericValue = 5 } }),
+        "주옵션과 대소문자/공백만 다른 부옵션 중복 검증 실패");
+    ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(1, 1, "Echo", 3, 20,
         new EchoStatInput { StatKey = "ATK", NumericValue = 1 },
         new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = double.PositiveInfinity } }), "무한대 부옵션 검증 실패");
     var metadataComparison = BuildMetadataComparisonRules.Compare(
