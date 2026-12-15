@@ -776,16 +776,16 @@ static async Task RunScanUseCaseTestsAsync()
         invalidCaptureProbe,
         invalidOcrProbe,
         new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
-    await ExpectThrows<ArgumentOutOfRangeException>(
+    await ExpectThrowsSync<ArgumentOutOfRangeException>(
         () => invalidUseCases.ScanGameWindowAsync(ScanScreenType.Unknown, CancellationToken.None),
         "미확인 화면 유형은 게임 창 캡처 전에 거부되어야 합니다.");
-    await ExpectThrows<ArgumentOutOfRangeException>(
+    await ExpectThrowsSync<ArgumentOutOfRangeException>(
         () => invalidUseCases.ScanGameWindowAsync((ScanScreenType)999, CancellationToken.None),
         "정의되지 않은 화면 유형은 게임 창 캡처 전에 거부되어야 합니다.");
-    await ExpectThrows<ArgumentOutOfRangeException>(
+    await ExpectThrowsSync<ArgumentOutOfRangeException>(
         () => invalidUseCases.ScanImageAsync(ScanScreenType.Unknown, frame, CancellationToken.None),
         "미확인 화면 유형은 OCR 실행 전에 거부되어야 합니다.");
-    await ExpectThrows<ArgumentOutOfRangeException>(
+    await ExpectThrowsSync<ArgumentOutOfRangeException>(
         () => invalidUseCases.ScanImageAsync((ScanScreenType)999, frame, CancellationToken.None),
         "정의되지 않은 화면 유형은 OCR 실행 전에 거부되어야 합니다.");
     Assert(invalidCaptureProbe.CaptureCount == 0 && invalidOcrProbe.RecognitionCount == 0,
@@ -1144,7 +1144,7 @@ static void RunDomainRuleTests()
         "모호한 숫자는 원문을 보존하고 값 없이 검증 메시지를 남겨야 합니다.");
     Assert(labelParser.Parse(ScanScreenType.Unknown, new[] { new OcrTextBlock { Text = "공격력 100" } }).Count == 0,
         "미확인 화면에서는 후보를 만들면 안 됩니다.");
-    ExpectThrows<ArgumentOutOfRangeException>(
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
         () => labelParser.Parse((ScanScreenType)999, new[] { new OcrTextBlock { Text = "공격력 100" } }),
         "정의되지 않은 화면 유형은 OCR 파서에서 거부해야 합니다.");
 
@@ -1611,7 +1611,7 @@ static void Assert(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 
-static void ExpectThrows<TException>(Action action, string message) where TException : Exception
+static void ExpectThrowsSync<TException>(Action action, string message) where TException : Exception
 {
     try { action(); }
     catch (TException) { return; }
