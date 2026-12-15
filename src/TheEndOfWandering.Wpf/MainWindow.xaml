@@ -877,7 +877,7 @@
                                         <TextBlock Text="LIBRARY" Style="{StaticResource Eyebrow}" />
                                         <TextBlock Text="에코 보관함" Style="{StaticResource Heading}" Margin="0,5,0,4" />
                                         <TextBlock Text="보관한 에코를 다시 선택한 빌드의 슬롯에 적용할 수 있습니다." Style="{StaticResource Caption}" Margin="0,0,0,12" />
-                                        <TextBox Text="{Binding EchoLibrarySearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="에코 이름, 세트 또는 주옵션 검색" />
+                                        <TextBox Text="{Binding EchoLibrarySearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="에코 이름, 세트, 주옵션 또는 부옵션의 스탯 이름·값 검색" />
                                         <UniformGrid Columns="3" Margin="0,8,0,0">
                                             <ComboBox ItemsSource="{Binding EchoLibraryCostOptions}" SelectedItem="{Binding SelectedEchoLibraryCost, Mode=TwoWay}"
                                                       ToolTip="코스트 필터" Margin="0,0,4,0" />
