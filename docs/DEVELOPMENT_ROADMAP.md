@@ -331,3 +331,14 @@ Issue #49: https://github.com/alpaca0827/The-End-of-Wandering/issues/49
 - [ ] Windows CI 결과 확인
 
 Issue #51: https://github.com/alpaca0827/The-End-of-Wandering/issues/51
+
+
+### 2026-12-15 — 선택 빌드 상세 데이터 단일 조회
+
+- [x] 선택 빌드 스탯/에코 슬롯 조회를 비교 데이터 로딩 흐름으로 통합
+- [x] 선택 빌드 편집기 데이터와 비교 결과가 동일한 조회 결과를 사용하도록 정리
+- [x] 비교 대상이 없을 때도 선택 빌드 상세 정보는 정상 로딩
+- [x] 비동기 응답 후 선택 빌드/비교 대상 ID를 재확인해 오래된 응답 반영 방지
+- [ ] Windows CI 결과 확인
+
+Issue #53: https://github.com/alpaca0827/The-End-of-Wandering/issues/53
