@@ -719,7 +719,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var loadVersion = ++_buildHistoryLoadVersion;
         try
         {
-            var items = await _buildUseCases.GetHistoryAsync(resonatorId);
+            var items = await _buildUseCases.GetHistoryAsync(resonatorId.Value);
             if (loadVersion != _buildHistoryLoadVersion || SelectedResonator?.Id != resonatorId) return;
             BuildHistory.Clear();
             foreach (var item in items) BuildHistory.Add(item);
