@@ -196,7 +196,7 @@ PR: https://github.com/alpaca0827/The-End-of-Wandering/pull/3
 - [x] 알 수 없는 라벨, 숫자 파싱 실패, 저장된 스탯 키와 정규화 결과 불일치 거부
 - [x] 주옵션/부옵션 표시 순서를 가져오기 시점에 일관되게 부여
 - [x] 승인된 미확인 라벨의 보관함 가져오기 거부 통합 테스트 추가
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인 — run 49511039511 성공
 
 PR #30: https://github.com/alpaca0827/The-End-of-Wandering/pull/30
 
@@ -207,7 +207,7 @@ PR #30: https://github.com/alpaca0827/The-End-of-Wandering/pull/30
 - [x] 에코 비교 입력의 null 항목, 1~5 범위 밖 슬롯, 중복 슬롯 거부
 - [x] 에코 주옵션/부옵션의 빈 키와 비정상 숫자 값 검증
 - [x] 기존 정상 비교 결과와 잘못된 입력 경계 통합 테스트 추가
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인 — run 49511744931 성공
 
 Issue #31: https://github.com/alpaca0827/The-End-of-Wandering/issues/31
 
@@ -232,7 +232,7 @@ Issue #31: https://github.com/alpaca0827/The-End-of-Wandering/issues/31
 - [x] Domain 규칙에서 주옵션과 부옵션 사이의 대소문자 무시·공백 정규화 중복 키 거부
 - [x] SQLite Repository에서 동일 검증을 저장 트랜잭션 시작 전 독립 수행
 - [x] Application/Repository 회귀 테스트와 저장 실패 시 기존 슬롯 데이터 보존 테스트 추가
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인 — run 49513379441 성공
 
 Issue #33: https://github.com/alpaca0827/The-End-of-Wandering/issues/33
 
@@ -243,6 +243,6 @@ Issue #33: https://github.com/alpaca0827/The-End-of-Wandering/issues/33
 - [x] 보관함 일괄 추가에서 모든 항목을 먼저 검증한 뒤 저장 시작
 - [x] 유스케이스를 우회한 Repository 직접 호출의 중복 키 거부 테스트 추가
 - [x] 일괄 추가 실패 시 부분 삽입 방지 및 수정 실패 시 기존 데이터 보존 테스트 추가
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인 — run 49513465743 성공
 
 Issue #35: https://github.com/alpaca0827/The-End-of-Wandering/issues/35
