@@ -61,8 +61,15 @@ public sealed class EchoScanImportUseCases
                 throw new InvalidOperationException("승인 또는 수정 완료된 필드만 에코 보관함에 가져올 수 있습니다.");
             if (string.IsNullOrWhiteSpace(field.EntityKey))
                 throw new InvalidOperationException($"'{field.FieldKey}' 필드의 스탯 종류를 확인할 수 없습니다.");
-            if (field.ParsedValue is null || double.IsNaN(field.ParsedValue.Value) || double.IsInfinity(field.ParsedValue.Value))
+
+            var normalized = EchoStatNormalizationRules.Normalize(field.FieldKey, field.RawValue);
+            if (!normalized.Success || normalized.Stat is null)
+                throw new InvalidOperationException($"'{field.FieldKey}' 필드를 에코 스탯으로 정규화할 수 없습니다. {normalized.Error}");
+            if (!normalized.NumericValueParsed || normalized.Stat.NumericValue is null ||
+                double.IsNaN(normalized.Stat.NumericValue.Value) || double.IsInfinity(normalized.Stat.NumericValue.Value))
                 throw new InvalidOperationException($"'{field.FieldKey}' 필드에 유효한 숫자 값이 없습니다.");
+            if (!string.Equals(field.EntityKey, normalized.Stat.StatKey, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"'{field.FieldKey}' 필드의 저장된 스탯 키와 정규화 결과가 일치하지 않습니다.");
         }
 
         var duplicateStatKey = ordered
@@ -72,8 +79,8 @@ public sealed class EchoScanImportUseCases
         if (duplicateStatKey is not null)
             throw new InvalidOperationException($"에코 주옵션과 부옵션에 '{duplicateStatKey.Key}' 스탯을 중복 지정할 수 없습니다.");
 
-        var main = ToEchoStat(ordered[0], 0);
-        var subStats = ordered.Skip(1).Select((field, index) => ToEchoStat(field, index)).ToArray();
+        var main = NormalizeEchoStat(ordered[0], 0);
+        var subStats = ordered.Skip(1).Select((field, index) => NormalizeEchoStat(field, index)).ToArray();
 
         return await _echoLibrary.AddAsync(
             name,
@@ -85,12 +92,10 @@ public sealed class EchoScanImportUseCases
             cancellationToken);
     }
 
-    private static EchoStatInput ToEchoStat(ScanFieldRecord field, int displayOrder) => new()
+    private static EchoStatInput NormalizeEchoStat(ScanFieldRecord field, int displayOrder)
     {
-        StatKey = field.EntityKey!,
-        NumericValue = field.ParsedValue,
-        RawValue = field.RawValue,
-        Unit = field.Unit ?? string.Empty,
-        DisplayOrder = displayOrder
-    };
+        var normalized = EchoStatNormalizationRules.Normalize(field.FieldKey, field.RawValue, displayOrder);
+        return normalized.Stat ?? throw new InvalidOperationException(
+            $"'{field.FieldKey}' 필드를 에코 스탯으로 정규화할 수 없습니다. {normalized.Error}");
+    }
 }
