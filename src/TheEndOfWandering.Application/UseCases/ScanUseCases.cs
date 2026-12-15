@@ -15,11 +15,6 @@ public sealed record ScanResult(
 {
     public static ScanResult Fail(string reason, CapturedFrame? frame = null) =>
         new(false, reason, frame, Array.Empty<OcrTextBlock>(), Array.Empty<ScanFieldResult>());
-    private static void ValidateScreenType(ScanScreenType screenType)
-    {
-        if (screenType == ScanScreenType.Unknown || !Enum.IsDefined(screenType))
-            throw new ArgumentOutOfRangeException(nameof(screenType), screenType, "지원하지 않는 스캔 화면 유형입니다.");
-    }
 }
 
 /// <summary>캡처 → OCR → 라벨/값 파싱 → 스탯 키 매핑. 결과는 검토 대상이며 여기서 저장하지 않는다.</summary>
@@ -59,5 +54,11 @@ public sealed class ScanUseCases
         return fields.Length == 0
             ? new ScanResult(false, "인식된 스탯이 없습니다. 게임 화면과 화면 유형을 확인해주세요.", frame, blocks, fields)
             : new ScanResult(true, null, frame, blocks, fields);
+    }
+
+    private static void ValidateScreenType(ScanScreenType screenType)
+    {
+        if (screenType == ScanScreenType.Unknown || !Enum.IsDefined(screenType))
+            throw new ArgumentOutOfRangeException(nameof(screenType), screenType, "지원하지 않는 스캔 화면 유형입니다.");
     }
 }
