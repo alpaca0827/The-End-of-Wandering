@@ -68,7 +68,7 @@ public sealed class EchoScanImportUseCases
         var main = ToEchoStat(ordered[0], 0);
         var subStats = ordered.Skip(1).Select((field, index) => ToEchoStat(field, index)).ToArray();
 
-        await _echoLibrary.AddAsync(
+        return await _echoLibrary.AddAsync(
             name,
             cost,
             setKey,
@@ -76,19 +76,6 @@ public sealed class EchoScanImportUseCases
             main,
             subStats,
             cancellationToken);
-
-        var imported = await _echoLibrary.GetAllAsync(cancellationToken);
-        var match = imported
-            .Where(echo => echo.NameRaw == name.Trim() &&
-                echo.Cost == cost &&
-                echo.Level == level &&
-                string.Equals(echo.SetKey, setKey, StringComparison.Ordinal))
-            .OrderByDescending(echo => echo.SavedAt)
-            .FirstOrDefault(echo =>
-                echo.MainStat.StatKey == main.StatKey &&
-                echo.MainStat.NumericValue == main.NumericValue &&
-                echo.SubStats.Count == subStats.Length);
-        return match?.Id ?? throw new InvalidOperationException("에코를 저장했지만 생성된 보관함 항목을 다시 찾지 못했습니다.");
     }
 
     private static EchoStatInput ToEchoStat(ScanFieldRecord field, int displayOrder) => new()
