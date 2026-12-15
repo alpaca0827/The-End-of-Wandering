@@ -342,13 +342,15 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (IsScanning)
             return;
 
+        var scanScreenType = SelectedScanScreenType;
+        var targetResonatorId = SelectedResonator?.Id;
         IsScanning = true;
         ScanFields.Clear();
         ScanResultMessage = "게임 창을 캡처하고 텍스트를 인식하고 있습니다.";
         try
         {
-            var result = await _scanUseCases.ScanGameWindowAsync(SelectedScanScreenType, CancellationToken.None);
-            var sessionId = await _scanReviewUseCases.SaveAsync(SelectedResonator?.Id, SelectedScanScreenType, result);
+            var result = await _scanUseCases.ScanGameWindowAsync(scanScreenType, CancellationToken.None);
+            var sessionId = await _scanReviewUseCases.SaveAsync(targetResonatorId, scanScreenType, result);
             await LoadScanHistoryAsync(sessionId);
             foreach (var field in result.Fields)
                 ScanFields.Add(field);
