@@ -320,7 +320,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             var result = await _scanUseCases.ScanGameWindowAsync(SelectedScanScreenType, CancellationToken.None);
-            var sessionId = await _scanReviewUseCases.SaveAsync(SelectedResonator?.Id, SelectedScanScreenType, result);
+            var targetResonatorId = SelectedScanScreenType == ScanScreenType.ResonatorDetails
+                ? SelectedResonator?.Id
+                : null;
+            var sessionId = await _scanReviewUseCases.SaveAsync(targetResonatorId, SelectedScanScreenType, result);
             await LoadScanHistoryAsync(sessionId);
             foreach (var field in result.Fields)
                 ScanFields.Add(field);
