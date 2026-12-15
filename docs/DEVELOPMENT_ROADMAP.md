@@ -310,3 +310,13 @@ Issue #45: https://github.com/alpaca0827/The-End-of-Wandering/issues/45
 - [ ] Windows CI 결과 확인
 
 Issue #47: https://github.com/alpaca0827/The-End-of-Wandering/issues/47
+
+
+### 2026-12-15 — 스캔 필드 검토 후 단일 새로고침
+
+- [x] 승인·수정·거부 후 별도 필드 조회를 제거하고 이력 갱신 한 번으로 통합
+- [x] 비동기 저장 전에 선택한 필드 ID와 수정 입력값을 캡처해 선택 변경에 따른 대상 혼선 방지
+- [x] 이력 갱신 시 현재 선택된 세션을 유지
+- [ ] Windows CI 결과 확인
+
+Issue #49: https://github.com/alpaca0827/The-End-of-Wandering/issues/49
