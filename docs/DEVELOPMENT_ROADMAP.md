@@ -339,7 +339,7 @@ Issue #51: https://github.com/alpaca0827/The-End-of-Wandering/issues/51
 - [x] 선택 빌드 편집기 데이터와 비교 결과가 동일한 조회 결과를 사용하도록 정리
 - [x] 비교 대상이 없을 때도 선택 빌드 상세 정보는 정상 로딩
 - [x] 비동기 응답 후 선택 빌드/비교 대상 ID를 재확인해 오래된 응답 반영 방지
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인 — run 49523610613 성공
 
 Issue #53: https://github.com/alpaca0827/The-End-of-Wandering/issues/53
 
@@ -357,7 +357,7 @@ Issue #53: https://github.com/alpaca0827/The-End-of-Wandering/issues/53
 - [x] 사용자가 조회 도중 세션을 직접 바꾸면 진행 중인 이력 응답을 무효화
 - [x] 이력 새로고침이 자체적으로 선택 세션을 설정할 때는 요청 버전 유지
 - [x] 기존 검토 필드 로딩의 세션 ID 보호 로직 유지
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인 — run 49523751259 성공
 
 Issue #56: https://github.com/alpaca0827/The-End-of-Wandering/issues/56
 
