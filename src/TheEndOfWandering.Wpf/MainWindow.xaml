@@ -1088,6 +1088,8 @@
                                             <Button Content="데이터 폴더 열기" Click="OpenDataDirectory_Click" Style="{StaticResource GhostButton}" Margin="0,0,8,0" />
                                             <Button Content="로그 폴더 열기" Click="OpenLogDirectory_Click" Style="{StaticResource GhostButton}" />
                                         </WrapPanel>
+                                        <Button Content="진단 로그 ZIP 내보내기" Click="ExportDiagnosticsLogs_Click"
+                                                Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,14,0,0" />
                                         <TextBlock Text="경로 변경은 앱을 종료한 뒤 --data-directory 또는 --database 시작 옵션으로 지정해야 합니다. 경로를 바꾸어도 기존 데이터는 자동 이동·삭제되지 않습니다."
                                                    Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,14,0,0" />
                                     </StackPanel>
