@@ -1289,6 +1289,24 @@ static void RunDomainRuleTests()
     Assert(comparison.Single(x => x.StatKey == "HP").Result == "확정 빌드에 없음" &&
         comparison.Single(x => x.StatKey == "DEF").Result == "가져온 기록에 없음",
         "한쪽에만 존재하는 스탯은 각각 구분해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildStatComparisonRules.Compare(
+        new[] { new BuildStatInput { StatKey = "ATK" }, new BuildStatInput { StatKey = "atk" } },
+        Array.Empty<BuildStatInput>()), "비교 입력의 중복 스탯 키는 명확한 검증 오류로 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildStatComparisonRules.Compare(
+        new[] { new BuildStatInput { StatKey = " " } },
+        Array.Empty<BuildStatInput>()), "비교 입력의 빈 스탯 키는 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildStatComparisonRules.Compare(
+        new[] { new BuildStatInput { StatKey = "ATK", NumericValue = double.NaN } },
+        Array.Empty<BuildStatInput>()), "비교 입력의 비정상 숫자는 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 6, NameRaw = "Invalid" } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 1~5 범위 밖의 슬롯을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1 }, new EchoSlotRecord { SlotIndex = 1 } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 중복 슬롯을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = double.PositiveInfinity } } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 비정상 스탯 숫자를 거부해야 합니다.");
     Console.WriteLine("PASS: Domain BuildRules and EchoRules validation.");
 }
 
