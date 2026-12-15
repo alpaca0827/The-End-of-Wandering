@@ -48,6 +48,15 @@ public static class BuildEchoComparisonRules
                 ValidateStat(echo.MainStat, parameterName);
             foreach (var stat in echo.SubStats)
                 ValidateStat(stat, parameterName);
+
+            var subStatKeys = echo.SubStats
+                .Select(x => x.StatKey.Trim())
+                .ToList();
+            if (subStatKeys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != subStatKeys.Count)
+                throw new ArgumentException("에코 부옵션 스탯 키는 중복될 수 없습니다.", parameterName);
+            if (echo.MainStat is not null &&
+                subStatKeys.Contains(echo.MainStat.StatKey.Trim(), StringComparer.OrdinalIgnoreCase))
+                throw new ArgumentException("에코 주옵션과 부옵션의 스탯 키는 중복될 수 없습니다.", parameterName);
         }
     }
 
