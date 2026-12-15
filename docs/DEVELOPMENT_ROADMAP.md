@@ -391,3 +391,13 @@ Issue #60: https://github.com/alpaca0827/The-End-of-Wandering/issues/60
 - [ ] Windows CI 결과 확인
 
 Issue #62: https://github.com/alpaca0827/The-End-of-Wandering/issues/62
+
+
+### 2026-12-15 — 빌드 비교 오래된 응답 방지
+
+- [x] 빌드 비교 요청마다 버전을 부여해 최신 요청만 상세/비교 컬렉션에 반영
+- [x] 같은 빌드 ID로 되돌아오는 빠른 선택 변경(ABA)에서도 이전 응답 무효화
+- [x] 대체된 비교 요청의 오류 알림 억제
+- [ ] Windows CI 결과 확인
+
+Issue #64: https://github.com/alpaca0827/The-End-of-Wandering/issues/64
