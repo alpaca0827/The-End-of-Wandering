@@ -450,3 +450,13 @@ Issue #72: https://github.com/alpaca0827/The-End-of-Wandering/issues/72
 - [ ] Windows CI 결과 확인
 
 Issue #74: https://github.com/alpaca0827/The-End-of-Wandering/issues/74
+
+
+### 2026-12-15 — 스캔/에코 라이브러리 새로고침의 오래된 오류 방지
+
+- [x] 대체된 스캔 기록 조회의 실패를 호출자에게 전달하지 않도록 보호
+- [x] 스캔 기록 갱신에 종속된 필드 조회도 기록/필드 요청 버전이 최신일 때만 오류 전달
+- [x] 대체된 에코 라이브러리 조회 실패 억제
+- [ ] Windows CI 결과 확인
+
+Issue #76: https://github.com/alpaca0827/The-End-of-Wandering/issues/76
