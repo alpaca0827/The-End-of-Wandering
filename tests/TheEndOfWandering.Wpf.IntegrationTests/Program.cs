@@ -1009,6 +1009,27 @@ static void RunDomainRuleTests()
     Assert(labelParser.Parse(ScanScreenType.Unknown, new[] { new OcrTextBlock { Text = "공격력 100" } }).Count == 0,
         "미확인 화면에서는 후보를 만들면 안 됩니다.");
 
+    var mixedGeometryFields = labelParser.Parse(ScanScreenType.EchoDetails, new[]
+    {
+        new OcrTextBlock { Text = "공격력", Bounds = new TextBounds(0, 0, 40, 12) },
+        new OcrTextBlock { Text = "아이콘 잡음" },
+        new OcrTextBlock { Text = "1500", Bounds = new TextBounds(100, 0, 30, 12) },
+        new OcrTextBlock { Text = "방어력" },
+        new OcrTextBlock { Text = "60" }
+    });
+    Assert(mixedGeometryFields.Count == 2 &&
+        mixedGeometryFields[0].FieldKey == "공격력" && mixedGeometryFields[0].ParsedValue == 1500 &&
+        mixedGeometryFields[1].FieldKey == "방어력" && mixedGeometryFields[1].ParsedValue == 60,
+        "일부 OCR 블록에만 좌표가 있어도 좌표가 있는 쌍은 기하 정보로, 나머지는 인접 순서로 짝지어야 합니다.");
+
+    var separatedRows = labelParser.Parse(ScanScreenType.EchoDetails, new[]
+    {
+        new OcrTextBlock { Text = "공격력", Bounds = new TextBounds(0, 0, 40, 12) },
+        new OcrTextBlock { Text = "1500", Bounds = new TextBounds(100, 40, 30, 12) }
+    });
+    Assert(separatedRows.Count == 0,
+        "좌표가 모두 있는 라벨과 값이 서로 다른 행이면 입력 순서가 인접해도 짝지으면 안 됩니다.");
+
     // 샘플: 속성 상세정보 화면 (영상 자막 줄 포함)
     var detailFields = labelParser.Parse(ScanScreenType.ResonatorDetails, new[]
     {
