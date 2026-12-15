@@ -7,7 +7,7 @@ public interface IScanSessionRepository
 {
     Task<long> SaveAsync(
         long? targetResonatorId,
-        string entityType,
+        ScanScreenType screenType,
         IReadOnlyCollection<ScanFieldResult> fields,
         string? errorMessage = null,
         CancellationToken cancellationToken = default);
