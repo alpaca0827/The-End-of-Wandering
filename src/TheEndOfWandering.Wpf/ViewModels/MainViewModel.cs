@@ -80,6 +80,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _isUpdatingBuildComparisonSelection;
     private long _echoLibraryLoadVersion;
     private long _buildHistoryLoadVersion;
+    private long _buildComparisonLoadVersion;
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<ScanFieldResult> ScanFields { get; } = new();
@@ -1025,6 +1026,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private async Task LoadBuildComparisonAsync(BuildRecord selected, BuildRecord? comparison)
     {
+        var loadVersion = ++_buildComparisonLoadVersion;
         BuildStatComparisons.Clear();
         BuildMetadataComparisons.Clear();
         BuildEchoComparisons.Clear();
@@ -1034,7 +1036,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var selectedStats = await _buildUseCases.GetStatsAsync(selected.Id);
             var selectedEchoes = await _echoUseCases.GetSlotsAsync(selected.Id);
 
-            if (SelectedBuild?.Id != selected.Id || ComparisonBuild?.Id != comparison?.Id)
+            if (loadVersion != _buildComparisonLoadVersion ||
+                SelectedBuild?.Id != selected.Id || ComparisonBuild?.Id != comparison?.Id)
                 return;
 
             SelectedBuildStats.Clear();
@@ -1058,7 +1061,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var comparisonStats = await _buildUseCases.GetStatsAsync(comparison.Id);
             var comparisonEchoes = await _echoUseCases.GetSlotsAsync(comparison.Id);
 
-            if (SelectedBuild?.Id != selected.Id || ComparisonBuild?.Id != comparison.Id)
+            if (loadVersion != _buildComparisonLoadVersion ||
+                SelectedBuild?.Id != selected.Id || ComparisonBuild?.Id != comparison.Id)
                 return;
 
             foreach (var item in BuildMetadataComparisonRules.Compare(selected, comparison))
@@ -1080,7 +1084,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            ShowError("빌드 비교 정보를 불러오지 못했습니다.", ex);
+            if (loadVersion == _buildComparisonLoadVersion &&
+                SelectedBuild?.Id == selected.Id && ComparisonBuild?.Id == comparison?.Id)
+                ShowError("빌드 비교 정보를 불러오지 못했습니다.", ex);
         }
     }
 
