@@ -699,7 +699,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (!selectionChanged && !editorChanged)
                 ClearEditor();
 
-            await LoadResonatorsAsync(selectionChanged ? SelectedResonator?.Id : null);
+            await LoadResonatorsAsync(!selectionChanged && !editorChanged ? null : SelectedResonator?.Id);
 
             if (editorChanged)
             {
