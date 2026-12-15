@@ -1267,6 +1267,21 @@ static void RunDomainRuleTests()
         new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo A", Cost = 3 } });
     Assert(changedEchoComparison[0].Result == "값 차이",
         "에코의 코스트가 다르면 값 차이로 표시해야 합니다.");
+    var whitespaceEchoKeyComparison = BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord
+        {
+            SlotIndex = 1, NameRaw = "Echo A",
+            MainStat = new EchoStatInput { StatKey = " ATK ", NumericValue = 100 },
+            SubStats = new List<EchoStatInput> { new() { StatKey = " CRIT_RATE ", NumericValue = 5 } }
+        } },
+        new[] { new EchoSlotRecord
+        {
+            SlotIndex = 1, NameRaw = "Echo A",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+            SubStats = new List<EchoStatInput> { new() { StatKey = "CRIT_RATE", NumericValue = 5 } }
+        } });
+    Assert(whitespaceEchoKeyComparison[0].Result == "일치",
+        "에코 스탯 키 앞뒤 공백은 비교 결과에 영향을 주지 않아야 합니다.");
 
     var comparison = BuildStatComparisonRules.Compare(
         new[]
@@ -1286,6 +1301,13 @@ static void RunDomainRuleTests()
         "서로 다른 숫자 스탯은 값 차이로 표시해야 합니다.");
     Assert(comparison.Single(x => x.StatKey == "CRIT_RATE").Result == "일치",
         "같은 숫자와 단위의 스탯은 일치로 표시해야 합니다.");
+    var whitespaceKeyComparison = BuildStatComparisonRules.Compare(
+        new[] { new BuildStatInput { StatKey = " ATK ", NumericValue = 1500 } },
+        new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 1500 } });
+    Assert(whitespaceKeyComparison.Count == 1 &&
+        whitespaceKeyComparison[0].StatKey == "ATK" &&
+        whitespaceKeyComparison[0].Result == "일치",
+        "스탯 키 앞뒤 공백은 비교 결과에 영향을 주지 않아야 합니다.");
     Assert(comparison.Single(x => x.StatKey == "HP").Result == "확정 빌드에 없음" &&
         comparison.Single(x => x.StatKey == "DEF").Result == "가져온 기록에 없음",
         "한쪽에만 존재하는 스탯은 각각 구분해야 합니다.");
