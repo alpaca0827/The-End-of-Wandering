@@ -42,6 +42,12 @@ public static class BuildEchoComparisonRules
 
         foreach (var echo in slots)
         {
+            if (string.IsNullOrWhiteSpace(echo.NameRaw))
+                throw new ArgumentException("에코 이름은 비어 있을 수 없습니다.", parameterName);
+            if (echo.Cost is < 0 or > 4)
+                throw new ArgumentOutOfRangeException(parameterName, "에코 코스트는 0~4 범위여야 합니다.");
+            if (echo.Level is < 0)
+                throw new ArgumentOutOfRangeException(parameterName, "에코 레벨은 음수일 수 없습니다.");
             if (echo.SubStats is null || echo.SubStats.Any(x => x is null))
                 throw new ArgumentException("에코 부옵션 목록은 null 항목을 포함할 수 없습니다.", parameterName);
             if (echo.MainStat is not null)
@@ -93,9 +99,9 @@ public static class BuildEchoComparisonRules
     {
         if (echo is null) return "—";
         var main = echo.MainStat is null ? "주옵션 없음"
-            : $"{echo.MainStat.StatKey}: {FormatValue(echo.MainStat)}";
+            : $"{echo.MainStat.StatKey.Trim()}: {FormatValue(echo.MainStat)}";
         var sub = string.Join(", ", echo.SubStats.OrderBy(x => x.DisplayOrder)
-            .Select(x => $"{x.StatKey}: {FormatValue(x)}"));
+            .Select(x => $"{x.StatKey.Trim()}: {FormatValue(x)}"));
         return $"{echo.NameRaw} | 코스트 {echo.Cost?.ToString() ?? "—"} | {echo.SetKey ?? "세트 없음"} | Lv.{echo.Level?.ToString() ?? "—"} | {main} | 부옵션: {(string.IsNullOrWhiteSpace(sub) ? "없음" : sub)}";
     }
 
