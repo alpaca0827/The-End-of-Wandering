@@ -8,6 +8,7 @@ using TheEndOfWandering.Domain.Models;
 using TheEndOfWandering.Domain.Rules;
 using TheEndOfWandering.Wpf.ViewModels;
 using TheEndOfWandering.Infrastructure.Data;
+using TheEndOfWandering.Infrastructure.Diagnostics;
 
 namespace TheEndOfWandering.Wpf;
 
@@ -57,6 +58,42 @@ public partial class MainWindow : Window
 
     private async void ImportReviewedEchoScan_Click(object sender, RoutedEventArgs e) =>
         await _viewModel.ImportReviewedEchoScanAsync();
+
+    private async void ExportDiagnosticsLogs_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "진단 로그 ZIP 저장",
+            Filter = "ZIP 파일 (*.zip)|*.zip",
+            DefaultExt = ".zip",
+            AddExtension = true,
+            FileName = $"the-end-of-wandering-logs-{DateTime.Now:yyyyMMdd-HHmmss}.zip"
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        var confirmation = MessageBox.Show(
+            "진단 로그에는 예외 정보와 PC의 로컬 파일 경로가 포함될 수 있습니다.\n" +
+            "다른 사람에게 전달하기 전에 ZIP 내용을 확인하세요.\n" +
+            "내보내기는 이 PC에서 파일을 생성할 뿐, 데이터를 전송하지 않습니다. 계속할까요?",
+            "진단 로그 개인정보 안내", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            var app = (App)System.Windows.Application.Current;
+            var count = await new DiagnosticsLogExportService().ExportAsync(app.DiagnosticsLogPath, dialog.FileName);
+            MessageBox.Show($"진단 로그 {count}개 파일을 ZIP으로 내보냈습니다.",
+                "로그 내보내기 완료", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"진단 로그를 내보내지 못했습니다.\\n{ex.Message}",
+                "로그 내보내기 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
 
     private void CopyDataDirectory_Click(object sender, RoutedEventArgs e) => CopyPath(DataDirectoryPathText.Text);
     private void CopyDatabasePath_Click(object sender, RoutedEventArgs e) => CopyPath(DatabasePathText.Text);
