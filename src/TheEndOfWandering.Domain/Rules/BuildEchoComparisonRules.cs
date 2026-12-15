@@ -83,7 +83,7 @@ public static class BuildEchoComparisonRules
     private static bool StatEquals(EchoStatInput? left, EchoStatInput? right)
     {
         if (left is null || right is null) return left is null && right is null;
-        return string.Equals(left.StatKey, right.StatKey, StringComparison.OrdinalIgnoreCase) &&
+        return string.Equals(left.StatKey.Trim(), right.StatKey.Trim(), StringComparison.OrdinalIgnoreCase) &&
             left.NumericValue == right.NumericValue &&
             string.Equals(left.RawValue.Trim(), right.RawValue.Trim(), StringComparison.Ordinal) &&
             string.Equals(left.Unit, right.Unit, StringComparison.Ordinal);
