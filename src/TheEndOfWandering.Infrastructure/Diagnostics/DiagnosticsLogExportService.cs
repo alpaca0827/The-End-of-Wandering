@@ -19,16 +19,15 @@ public sealed class DiagnosticsLogExportService
             throw new ArgumentException("활성 로그 파일 이름은 app.log여야 합니다.", nameof(activeLogPath));
 
         var fullDestinationPath = Path.GetFullPath(destinationPath);
-        var sourcePaths = Enumerable.Range(0, 11)
+        var reservedLogPaths = Enumerable.Range(0, 11)
             .Select(index => index == 0 ? fullLogPath : fullLogPath + "." + index)
-            .Where(File.Exists)
             .ToArray();
+        if (reservedLogPaths.Any(path => string.Equals(path, fullDestinationPath, StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("로그 파일 경로에는 내보내기 결과를 저장할 수 없습니다.");
 
+        var sourcePaths = reservedLogPaths.Where(File.Exists).ToArray();
         if (sourcePaths.Length == 0)
             throw new FileNotFoundException("내보낼 진단 로그 파일이 없습니다.", fullLogPath);
-
-        if (sourcePaths.Any(path => string.Equals(path, fullDestinationPath, StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidOperationException("로그 원본 파일을 내보내기 대상으로 덮어쓸 수 없습니다.");
 
         var destinationDirectory = Path.GetDirectoryName(fullDestinationPath)
             ?? throw new InvalidOperationException("내보내기 폴더를 확인할 수 없습니다.");
