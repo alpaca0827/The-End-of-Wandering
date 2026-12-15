@@ -792,7 +792,9 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
         new ScanFieldResult(new ScanFieldCandidate { FieldKey = "방어력", RawValue = "41.8%", ParsedValue = 41.8, Unit = "%" }, "DEF_PCT"),
         new ScanFieldResult(new ScanFieldCandidate { FieldKey = "공격력", RawValue = "150", ParsedValue = 150 }, "ATK"),
         new ScanFieldResult(new ScanFieldCandidate { FieldKey = "크리티컬 피해", RawValue = "12.6%", ParsedValue = 12.6, Unit = "%" }, "CRIT_DMG"),
-        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "HP", RawValue = "8.6%", ParsedValue = 8.6, Unit = "%" }, "HP_PCT")
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "HP", RawValue = "8.6%", ParsedValue = 8.6, Unit = "%" }, "HP_PCT"),
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "방어력 중복", RawValue = "9.0%", ParsedValue = 9.0, Unit = "%" }, "DEF_PCT"),
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "공격력 중복", RawValue = "7.9%", ParsedValue = 7.9, Unit = "%" }, "ATK")
     };
     var sessionId = await review.SaveAsync(null, ScanScreenType.EchoDetails,
         new ScanResult(true, null, null, Array.Empty<OcrTextBlock>(), fields));
@@ -801,6 +803,8 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
     await review.AcceptAsync(saved.Single(x => x.FieldKey == "공격력").Id);
     await review.CorrectAsync(saved.Single(x => x.FieldKey == "크리티컬 피해").Id, "13.2%");
     await review.RejectAsync(saved.Single(x => x.FieldKey == "HP").Id);
+    await review.AcceptAsync(saved.Single(x => x.FieldKey == "방어력 중복").Id);
+    await review.AcceptAsync(saved.Single(x => x.FieldKey == "공격력 중복").Id);
 
     var importer = new EchoScanImportUseCases(scanRepository, echoLibrary);
     var mainId = saved.Single(x => x.FieldKey == "방어력").Id;
@@ -830,12 +834,64 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
         () => importer.ImportReviewedAsync(sessionId, "Duplicate Echo", 4, null, 25,
             mainId, new[] { mainId }),
         "주옵션 필드를 부옵션에 중복 지정하면 안 됩니다.");
+    var duplicateMainId = saved.Single(x => x.FieldKey == "방어력 중복").Id;
+    var duplicateSubId = saved.Single(x => x.FieldKey == "공격력 중복").Id;
+    await ExpectThrows<InvalidOperationException>(
+        () => importer.ImportReviewedAsync(sessionId, "Duplicate Main Stat Echo", 4, null, 25,
+            mainId, new[] { duplicateMainId }),
+        "주옵션과 부옵션에 같은 스탯 키를 지정하면 안 됩니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => importer.ImportReviewedAsync(sessionId, "Duplicate Sub Stat Echo", 4, null, 25,
+            mainId, new[] { subIds[0], duplicateSubId }),
+        "서로 다른 OCR 필드라도 같은 부옵션 키를 중복 지정하면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(
+        () => importer.ImportReviewedAsync(sessionId, "", 4, null, 25, mainId, subIds),
+        "에코 OCR 가져오기는 빈 이름을 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => importer.ImportReviewedAsync(sessionId, "Invalid Level Echo", 4, null, -1, mainId, subIds),
+        "에코 OCR 가져오기는 음수 레벨을 거부해야 합니다.");
     await ExpectThrows<ArgumentOutOfRangeException>(
         () => importer.ImportReviewedAsync(sessionId, "Invalid Cost Echo", 5, null, 25,
             mainId, subIds),
         "에코 OCR 가져오기는 유효하지 않은 코스트를 거부해야 합니다.");
 
-    Console.WriteLine("PASS: Reviewed Echo scan import into the un-equipped library.");
+    var beforeFailedImport = (await echoLibrary.GetAllAsync()).Count;
+    await using (var triggerConnection = database.CreateConnection())
+    {
+        await triggerConnection.OpenAsync();
+        await using var createTrigger = triggerConnection.CreateCommand();
+        createTrigger.CommandText = """
+            CREATE TRIGGER FailReviewedEchoImport
+            BEFORE INSERT ON EchoLibraryStats
+            WHEN NEW.StatKey = 'CRIT_DMG'
+            BEGIN
+                SELECT RAISE(ABORT, 'Simulated reviewed Echo import failure');
+            END;
+            """;
+        await createTrigger.ExecuteNonQueryAsync();
+    }
+
+    try
+    {
+        await ExpectThrows<SqliteException>(
+            () => importer.ImportReviewedAsync(sessionId, "Rollback Reviewed Echo", 4, null, 25,
+                mainId, subIds),
+            "에코 옵션 저장 중 DB 오류가 발생하면 가져오기가 실패해야 합니다.");
+        var afterFailedImport = await echoLibrary.GetAllAsync();
+        Assert(afterFailedImport.Count == beforeFailedImport &&
+            afterFailedImport.All(x => x.NameRaw != "Rollback Reviewed Echo"),
+            "에코 OCR 가져오기 도중 DB 오류가 발생하면 에코와 옵션이 모두 롤백되어야 합니다.");
+    }
+    finally
+    {
+        await using var triggerConnection = database.CreateConnection();
+        await triggerConnection.OpenAsync();
+        await using var dropTrigger = triggerConnection.CreateCommand();
+        dropTrigger.CommandText = "DROP TRIGGER IF EXISTS FailReviewedEchoImport;";
+        await dropTrigger.ExecuteNonQueryAsync();
+    }
+
+    Console.WriteLine("PASS: Reviewed Echo scan import into the un-equipped library, duplicate-stat validation, and transaction rollback.");
 }
 
 static void RunDomainRuleTests()
