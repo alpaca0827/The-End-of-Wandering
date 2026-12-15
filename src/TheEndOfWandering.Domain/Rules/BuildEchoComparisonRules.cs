@@ -12,6 +12,9 @@ public static class BuildEchoComparisonRules
         ArgumentNullException.ThrowIfNull(selected);
         ArgumentNullException.ThrowIfNull(compared);
 
+        ValidateSlots(selected, nameof(selected));
+        ValidateSlots(compared, nameof(compared));
+
         var left = selected.ToDictionary(x => x.SlotIndex);
         var right = compared.ToDictionary(x => x.SlotIndex);
 
@@ -26,6 +29,35 @@ public static class BuildEchoComparisonRules
                 : EchoEquals(a, b) ? "일치" : "값 차이";
             return new BuildEchoComparison(slot, leftText, rightText, result);
         }).ToArray();
+    }
+
+    private static void ValidateSlots(IReadOnlyCollection<EchoSlotRecord> slots, string parameterName)
+    {
+        if (slots.Any(x => x is null))
+            throw new ArgumentException("에코 슬롯 목록에 null 항목이 포함되어 있습니다.", parameterName);
+        if (slots.Any(x => x.SlotIndex is < 1 or > 5))
+            throw new ArgumentOutOfRangeException(parameterName, "에코 슬롯 번호는 1~5여야 합니다.");
+        if (slots.GroupBy(x => x.SlotIndex).Any(x => x.Count() > 1))
+            throw new ArgumentException("에코 슬롯 번호는 중복될 수 없습니다.", parameterName);
+
+        foreach (var echo in slots)
+        {
+            if (echo.SubStats is null || echo.SubStats.Any(x => x is null))
+                throw new ArgumentException("에코 부옵션 목록은 null 항목을 포함할 수 없습니다.", parameterName);
+            if (echo.MainStat is not null)
+                ValidateStat(echo.MainStat, parameterName);
+            foreach (var stat in echo.SubStats)
+                ValidateStat(stat, parameterName);
+        }
+    }
+
+    private static void ValidateStat(EchoStatInput stat, string parameterName)
+    {
+        if (string.IsNullOrWhiteSpace(stat.StatKey))
+            throw new ArgumentException("에코 스탯 키는 비어 있을 수 없습니다.", parameterName);
+        if (stat.NumericValue.HasValue &&
+            (double.IsNaN(stat.NumericValue.Value) || double.IsInfinity(stat.NumericValue.Value)))
+            throw new ArgumentException("에코 스탯 숫자 값은 유한한 값이어야 합니다.", parameterName);
     }
 
     private static bool EchoEquals(EchoSlotRecord left, EchoSlotRecord right)
