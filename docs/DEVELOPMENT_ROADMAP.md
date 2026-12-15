@@ -171,3 +171,20 @@ WPF에는 공명자 수동 등록, 빌드/스탯/에코 입력 및 SQLite 저장
 PR: https://github.com/alpaca0827/The-End-of-Wandering/pull/3
 
 실제 게임 창 캡처는 사용자가 실행한 Windows 환경에서 검증해야 하며, 자동화 테스트는 캡처/OCR 유스케이스의 성공·실패 경계를 확인한다.
+
+
+---
+
+## 2026-12-15 후속 개발 진행
+
+아래 항목은 현재 Draft PR에서 구현 및 CI 검증 중인 변경 사항이다. 아직 병합된 기능으로 간주하지 않는다.
+
+- [x] OCR 블록별 좌표 유무를 고려한 라벨/값 연결 보완 — [PR #20](https://github.com/alpaca0827/The-End-of-Wandering/pull/20), CI 통과
+- [x] WPF 기본 데이터 경로와 `--data-directory` 시작 옵션 정리 — [PR #22](https://github.com/alpaca0827/The-End-of-Wandering/pull/22), CI 통과
+- [x] WPF 설정 화면에 데이터/DB/로그 경로 표시 및 폴더 열기 — [PR #24](https://github.com/alpaca0827/The-End-of-Wandering/pull/24), CI 통과
+- [x] 순환 진단 로그만 포함하는 ZIP 내보내기와 개인정보 안내 — [PR #26](https://github.com/alpaca0827/The-End-of-Wandering/pull/26), CI 통과
+- [ ] 에코 OCR 라벨/값을 정규화된 `EchoStatInput`으로 변환하는 도메인 규칙 — [PR #28](https://github.com/alpaca0827/The-End-of-Wandering/pull/28), CI 확인 중
+- [ ] 설정 화면의 클립보드/탐색기/파일 대화상자 실제 Windows 상호작용 검증
+- [ ] 실제 명조 화면 기반 OCR 인식 정확도 및 해상도별 수동 검증
+
+실제 게임을 실행하지 않아도 가능한 도메인 규칙, 데이터 경로, 백업/진단 기능의 테스트를 우선 진행한다. Windows UI 상호작용 확인이 필요한 시점에만 로컬 실행을 요청한다.
