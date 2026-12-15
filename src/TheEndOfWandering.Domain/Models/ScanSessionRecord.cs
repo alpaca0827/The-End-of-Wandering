@@ -26,4 +26,7 @@ public sealed record ScanFieldRecord(
     string Source,
     string ReviewStatus,
     DateTimeOffset? ReviewedAt,
-    string? Unit);
+    string? Unit)
+{
+    public ScanScreenType ScreenType { get; init; } = ScanScreenType.Unknown;
+}
