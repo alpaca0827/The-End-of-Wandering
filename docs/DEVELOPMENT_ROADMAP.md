@@ -478,7 +478,7 @@ Issue #78: https://github.com/alpaca0827/The-End-of-Wandering/issues/78
 - [x] 탐색 컨텍스트가 그대로일 때만 새 스캔 세션을 자동 선택
 - [x] 스캔 중 다른 세션으로 이동했다면 해당 세션을 유지하며 이력만 새로고침
 - [x] 스캔 중 세션 선택을 해제했다면 완료 후 새 세션을 강제로 선택하지 않음
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #80: https://github.com/alpaca0827/The-End-of-Wandering/issues/80
 
@@ -489,7 +489,7 @@ Issue #80: https://github.com/alpaca0827/The-End-of-Wandering/issues/80
 - [x] 에코 수정 완료 후 기존 항목이 계속 선택된 경우에만 갱신된 항목 객체로 교체
 - [x] 에코 삭제 완료 후 삭제 대상이 계속 선택된 경우에만 선택 해제
 - [x] 장착 완료 메시지에 저장 시작 시점의 슬롯 번호 사용
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #82: https://github.com/alpaca0827/The-End-of-Wandering/issues/82
 
