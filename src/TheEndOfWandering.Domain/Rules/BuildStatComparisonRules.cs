@@ -15,8 +15,8 @@ public static class BuildStatComparisonRules
         ValidateStats(importedStats, nameof(importedStats));
         ValidateStats(confirmedStats, nameof(confirmedStats));
 
-        var imported = importedStats.ToDictionary(x => x.StatKey, StringComparer.OrdinalIgnoreCase);
-        var confirmed = confirmedStats.ToDictionary(x => x.StatKey, StringComparer.OrdinalIgnoreCase);
+        var imported = importedStats.ToDictionary(x => x.StatKey.Trim(), StringComparer.OrdinalIgnoreCase);
+        var confirmed = confirmedStats.ToDictionary(x => x.StatKey.Trim(), StringComparer.OrdinalIgnoreCase);
         var keys = imported.Keys.Concat(confirmed.Keys)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(x => x, StringComparer.OrdinalIgnoreCase);
