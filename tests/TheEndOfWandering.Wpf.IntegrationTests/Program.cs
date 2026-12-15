@@ -776,16 +776,16 @@ static async Task RunScanUseCaseTestsAsync()
         invalidCaptureProbe,
         invalidOcrProbe,
         new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
-    ExpectThrowsSync<ArgumentOutOfRangeException>(
+    await ExpectThrows<ArgumentOutOfRangeException>(
         () => invalidUseCases.ScanGameWindowAsync(ScanScreenType.Unknown, CancellationToken.None),
         "미확인 화면 유형은 게임 창 캡처 전에 거부되어야 합니다.");
-    ExpectThrowsSync<ArgumentOutOfRangeException>(
+    await ExpectThrows<ArgumentOutOfRangeException>(
         () => invalidUseCases.ScanGameWindowAsync((ScanScreenType)999, CancellationToken.None),
         "정의되지 않은 화면 유형은 게임 창 캡처 전에 거부되어야 합니다.");
-    ExpectThrowsSync<ArgumentOutOfRangeException>(
+    await ExpectThrows<ArgumentOutOfRangeException>(
         () => invalidUseCases.ScanImageAsync(ScanScreenType.Unknown, frame, CancellationToken.None),
         "미확인 화면 유형은 OCR 실행 전에 거부되어야 합니다.");
-    ExpectThrowsSync<ArgumentOutOfRangeException>(
+    await ExpectThrows<ArgumentOutOfRangeException>(
         () => invalidUseCases.ScanImageAsync((ScanScreenType)999, frame, CancellationToken.None),
         "정의되지 않은 화면 유형은 OCR 실행 전에 거부되어야 합니다.");
     Assert(invalidCaptureProbe.CaptureCount == 0 && invalidOcrProbe.RecognitionCount == 0,
