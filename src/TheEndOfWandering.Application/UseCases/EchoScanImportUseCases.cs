@@ -65,6 +65,13 @@ public sealed class EchoScanImportUseCases
                 throw new InvalidOperationException($"'{field.FieldKey}' 필드에 유효한 숫자 값이 없습니다.");
         }
 
+        var duplicateStatKey = ordered
+            .Select(field => field.EntityKey!.Trim())
+            .GroupBy(key => key, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(group => group.Count() > 1);
+        if (duplicateStatKey is not null)
+            throw new InvalidOperationException($"에코 주옵션과 부옵션에 '{duplicateStatKey.Key}' 스탯을 중복 지정할 수 없습니다.");
+
         var main = ToEchoStat(ordered[0], 0);
         var subStats = ordered.Skip(1).Select((field, index) => ToEchoStat(field, index)).ToArray();
 
