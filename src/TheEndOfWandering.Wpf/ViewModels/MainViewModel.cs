@@ -12,6 +12,14 @@ namespace TheEndOfWandering.Wpf.ViewModels;
 
 public sealed record ScanScreenOption(string DisplayName, ScanScreenType Value);
 
+public sealed class EchoScanFieldOption
+{
+    public long Id { get; init; }
+    public string DisplayText { get; init; } = "";
+    public string StatKey { get; init; } = "";
+    public bool IsSelected { get; set; }
+}
+
 public sealed class MainViewModel : INotifyPropertyChanged
 {
     private readonly ResonatorUseCases _resonatorUseCases;
@@ -54,6 +62,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _selectedEchoLibrarySort = "최근 저장순";
     private readonly ScanUseCases _scanUseCases;
     private readonly ScanReviewUseCases _scanReviewUseCases;
+    private readonly EchoScanImportUseCases _echoScanImportUseCases;
+    private EchoScanFieldOption? _selectedEchoMainScanField;
+    private string _echoScanName = "";
+    private string _echoScanCost = "";
+    private string _echoScanSetKey = "";
+    private string _echoScanLevel = "";
     private ScanSessionRecord? _selectedScanSession;
     private ScanFieldRecord? _selectedScanReviewField;
     private string _scanCorrectionValue = "";
@@ -65,6 +79,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ScanFieldResult> ScanFields { get; } = new();
     public ObservableCollection<ScanSessionRecord> ScanSessions { get; } = new();
     public ObservableCollection<ScanFieldRecord> ScanReviewFields { get; } = new();
+    public ObservableCollection<EchoScanFieldOption> EchoScanImportFields { get; } = new();
+    public EchoScanFieldOption? SelectedEchoMainScanField
+    {
+        get => _selectedEchoMainScanField;
+        set
+        {
+            if (SetField(ref _selectedEchoMainScanField, value))
+                OnPropertyChanged(nameof(CanImportEchoScan));
+        }
+    }
+    public string EchoScanName { get => _echoScanName; set => SetField(ref _echoScanName, value); }
+    public string EchoScanCost { get => _echoScanCost; set => SetField(ref _echoScanCost, value); }
+    public string EchoScanSetKey { get => _echoScanSetKey; set => SetField(ref _echoScanSetKey, value); }
+    public string EchoScanLevel { get => _echoScanLevel; set => SetField(ref _echoScanLevel, value); }
+    public bool CanImportEchoScan =>
+        SelectedScanSession is not null &&
+        SelectedEchoMainScanField is not null &&
+        EchoScanImportFields.Any(x => x.Id == SelectedEchoMainScanField.Id);
     public ScanSessionRecord? SelectedScanSession
     {
         get => _selectedScanSession;
@@ -248,7 +280,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int ResonatorCount => Resonators.Count;
     public int BuildHistoryCount => BuildHistory.Count;
 
-    public MainViewModel(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases, EchoLibraryUseCases echoLibraryUseCases, ScanUseCases scanUseCases, ScanReviewUseCases scanReviewUseCases)
+    public MainViewModel(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases, EchoLibraryUseCases echoLibraryUseCases, ScanUseCases scanUseCases, ScanReviewUseCases scanReviewUseCases, EchoScanImportUseCases echoScanImportUseCases)
     {
         _resonatorUseCases = resonatorUseCases;
         _buildUseCases = buildUseCases;
@@ -256,6 +288,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _echoLibraryUseCases = echoLibraryUseCases;
         _scanUseCases = scanUseCases;
         _scanReviewUseCases = scanReviewUseCases;
+        _echoScanImportUseCases = echoScanImportUseCases;
         Resonators.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ResonatorCount));
         BuildHistory.CollectionChanged += (_, _) => OnPropertyChanged(nameof(BuildHistoryCount));
         BuildHistoryView = CollectionViewSource.GetDefaultView(BuildHistory);
@@ -325,7 +358,69 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ScanReviewFields.Clear();
         foreach (var field in fields) ScanReviewFields.Add(field);
         SelectedScanReviewField = null;
+        RefreshEchoScanImportFields();
         OnPropertyChanged(nameof(CanApplyScanResults));
+    }
+
+    private void RefreshEchoScanImportFields()
+    {
+        EchoScanImportFields.Clear();
+        foreach (var field in ScanReviewFields.Where(x =>
+            x.EntityType == "Echo" &&
+            !string.IsNullOrWhiteSpace(x.EntityKey) &&
+            x.ParsedValue is not null &&
+            !double.IsNaN(x.ParsedValue.Value) &&
+            !double.IsInfinity(x.ParsedValue.Value) &&
+            x.ReviewStatus is "Accepted" or "Corrected"))
+        {
+            EchoScanImportFields.Add(new EchoScanFieldOption
+            {
+                Id = field.Id,
+                StatKey = field.EntityKey!,
+                DisplayText = $"{field.FieldKey} · {field.RawValue} → {field.ParsedValue} {field.Unit}".Trim()
+            });
+        }
+
+        SelectedEchoMainScanField = EchoScanImportFields.FirstOrDefault();
+        OnPropertyChanged(nameof(CanImportEchoScan));
+    }
+
+    public async Task ImportReviewedEchoScanAsync()
+    {
+        if (!CanImportEchoScan || SelectedScanSession is null || SelectedEchoMainScanField is null)
+            return;
+        if (string.IsNullOrWhiteSpace(EchoScanName))
+        {
+            MessageBox.Show("에코 이름을 입력해 주세요. OCR은 에코 이름이나 세트를 추측하지 않습니다.",
+                "입력 확인", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (!TryParseOptionalInt(EchoScanCost, 0, out var cost) || cost > 4 ||
+            !TryParseOptionalInt(EchoScanLevel, 0, out var level))
+        {
+            MessageBox.Show("코스트는 0~4, 레벨은 0 이상의 정수로 입력해 주세요.",
+                "입력 확인", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            var mainId = SelectedEchoMainScanField.Id;
+            var subIds = EchoScanImportFields
+                .Where(x => x.IsSelected && x.Id != mainId)
+                .Select(x => x.Id)
+                .ToArray();
+            var id = await _echoScanImportUseCases.ImportReviewedAsync(
+                SelectedScanSession.Id, EchoScanName, cost, EchoScanSetKey, level, mainId, subIds);
+            await LoadEchoLibraryAsync();
+            SelectedLibraryEcho = EchoLibrary.FirstOrDefault(x => x.Id == id);
+            StatusMessage = $"검토한 에코 OCR 결과를 보관함에 저장했습니다. (#{id})";
+            ScanResultMessage = StatusMessage;
+        }
+        catch (Exception ex)
+        {
+            ShowError("검토한 에코 OCR 결과를 보관함에 저장하지 못했습니다.", ex);
+        }
     }
 
     public async Task AcceptSelectedScanFieldAsync()
