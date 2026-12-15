@@ -138,7 +138,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
             FROM ScanFieldResults f
             INNER JOIN ScanSessions s ON s.Id = f.ScanSessionId
             WHERE f.ScanSessionId = $sessionId
-            ORDER BY Id;
+            ORDER BY f.Id;
             """;
         command.Parameters.AddWithValue("$sessionId", sessionId);
         var records = new List<ScanFieldRecord>();
