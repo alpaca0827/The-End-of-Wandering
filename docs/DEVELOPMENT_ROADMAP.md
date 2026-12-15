@@ -199,3 +199,14 @@ PR: https://github.com/alpaca0827/The-End-of-Wandering/pull/3
 - [ ] Windows CI 결과 확인
 
 PR #30: https://github.com/alpaca0827/The-End-of-Wandering/pull/30
+
+
+### 2026-12-15 — 빌드 비교 입력 검증 강화
+
+- [x] 공명자 스탯 비교 입력의 null 항목, 빈 키, 대소문자 무시 중복 키, NaN/Infinity 거부
+- [x] 에코 비교 입력의 null 항목, 1~5 범위 밖 슬롯, 중복 슬롯 거부
+- [x] 에코 주옵션/부옵션의 빈 키와 비정상 숫자 값 검증
+- [x] 기존 정상 비교 결과와 잘못된 입력 경계 통합 테스트 추가
+- [ ] Windows CI 결과 확인
+
+Issue #31: https://github.com/alpaca0827/The-End-of-Wandering/issues/31
