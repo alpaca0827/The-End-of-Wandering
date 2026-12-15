@@ -360,3 +360,13 @@ Issue #53: https://github.com/alpaca0827/The-End-of-Wandering/issues/53
 - [ ] Windows CI 결과 확인
 
 Issue #56: https://github.com/alpaca0827/The-End-of-Wandering/issues/56
+
+
+### 2026-12-15 — 에코 보관함 오래된 새로고침 응답 방지
+
+- [x] 에코 보관함 조회마다 증가하는 요청 버전 추가
+- [x] 최신 요청 결과만 보관함 컬렉션과 세트 필터 옵션에 반영
+- [x] 기존 추가·수정·삭제·복원 이후 새로고침 호출 경로 유지
+- [ ] Windows CI 결과 확인
+
+Issue #58: https://github.com/alpaca0827/The-End-of-Wandering/issues/58
