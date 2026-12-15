@@ -470,3 +470,14 @@ Issue #76: https://github.com/alpaca0827/The-End-of-Wandering/issues/76
 - [ ] Windows CI 결과 확인
 
 Issue #78: https://github.com/alpaca0827/The-End-of-Wandering/issues/78
+
+
+### 2026-12-15 — 스캔 완료 후 탐색 선택 유지
+
+- [x] 스캔 시작 시 공명자와 기존 스캔 세션 선택을 함께 스냅샷
+- [x] 탐색 컨텍스트가 그대로일 때만 새 스캔 세션을 자동 선택
+- [x] 스캔 중 다른 세션으로 이동했다면 해당 세션을 유지하며 이력만 새로고침
+- [x] 스캔 중 세션 선택을 해제했다면 완료 후 새 세션을 강제로 선택하지 않음
+- [ ] Windows CI 결과 확인
+
+Issue #80: https://github.com/alpaca0827/The-End-of-Wandering/issues/80
