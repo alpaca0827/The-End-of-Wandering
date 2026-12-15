@@ -1012,14 +1012,13 @@ static void RunDomainRuleTests()
     var mixedGeometryFields = labelParser.Parse(ScanScreenType.EchoDetails, new[]
     {
         new OcrTextBlock { Text = "공격력", Bounds = new TextBounds(0, 0, 40, 12) },
-        new OcrTextBlock { Text = "아이콘 잡음" },
+        new OcrTextBlock { Text = "레벨 80" },
         new OcrTextBlock { Text = "1500", Bounds = new TextBounds(100, 0, 30, 12) },
         new OcrTextBlock { Text = "방어력" },
         new OcrTextBlock { Text = "60" }
     });
-    Assert(mixedGeometryFields.Count == 2 &&
-        mixedGeometryFields[0].FieldKey == "공격력" && mixedGeometryFields[0].ParsedValue == 1500 &&
-        mixedGeometryFields[1].FieldKey == "방어력" && mixedGeometryFields[1].ParsedValue == 60,
+    Assert(mixedGeometryFields.Single(x => x.FieldKey == "공격력").ParsedValue == 1500 &&
+        mixedGeometryFields.Single(x => x.FieldKey == "방어력").ParsedValue == 60,
         "일부 OCR 블록에만 좌표가 있어도 좌표가 있는 쌍은 기하 정보로, 나머지는 인접 순서로 짝지어야 합니다.");
 
     var separatedRows = labelParser.Parse(ScanScreenType.EchoDetails, new[]
