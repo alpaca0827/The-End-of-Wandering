@@ -352,6 +352,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         var scanScreenType = SelectedScanScreenType;
         var targetResonatorId = SelectedResonator?.Id;
+        var initialScanSessionId = SelectedScanSession?.Id;
         IsScanning = true;
         ScanFields.Clear();
         ScanResultMessage = "게임 창을 캡처하고 텍스트를 인식하고 있습니다.";
@@ -359,7 +360,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             var result = await _scanUseCases.ScanGameWindowAsync(scanScreenType, CancellationToken.None);
             var sessionId = await _scanReviewUseCases.SaveAsync(targetResonatorId, scanScreenType, result);
-            await LoadScanHistoryAsync(sessionId);
+            var currentScanSessionId = SelectedScanSession?.Id;
+            var selectionContextUnchanged = SelectedResonator?.Id == targetResonatorId &&
+                currentScanSessionId == initialScanSessionId;
+            if (selectionContextUnchanged)
+                await LoadScanHistoryAsync(sessionId);
+            else if (currentScanSessionId is not null)
+                await LoadScanHistoryAsync(currentScanSessionId);
             foreach (var field in result.Fields)
                 ScanFields.Add(field);
 
