@@ -896,6 +896,44 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
 
 static void RunDomainRuleTests()
 {
+    var searchableEcho = new EchoLibraryRecord
+    {
+        NameRaw = "Tempest Mephis",
+        SetKey = "Sierra Gale",
+        MainStat = new EchoStatInput { StatKey = "CRIT_DMG", RawValue = "44.0%", NumericValue = 44.0, Unit = "%" },
+        SubStats = new List<EchoStatInput>
+        {
+            new() { StatKey = "ATK_PERCENT", RawValue = "7.9%", NumericValue = 7.9, Unit = "%" },
+            new() { StatKey = "ENERGY_REGEN", RawValue = "12.4%", NumericValue = 12.4, Unit = "%" }
+        }
+    };
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "Tempest") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "sierra gale"),
+        "에코 이름과 세트 이름을 대소문자 구분 없이 검색해야 합니다.");
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "CRIT_DMG") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "44.0%") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "44"),
+        "주옵션의 키, 원본 문자열, 숫자 값을 검색해야 합니다.");
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "ATK_PERCENT") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "7.9%") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "7.9"),
+        "부옵션의 키, 원본 문자열, 숫자 값을 검색해야 합니다.");
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "energy_regen") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "%"),
+        "부옵션 키와 단위를 대소문자 구분 없이 검색해야 합니다.");
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "  Tempest  ") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "   "),
+        "검색어 앞뒤 공백은 제거하고 빈 검색어는 전체 항목과 일치해야 합니다.");
+    Assert(!EchoLibrarySearchRules.Matches(searchableEcho, "없는 검색어"),
+        "검색 대상에 없는 문자열은 일치하지 않아야 합니다.");
+    Assert(!EchoLibrarySearchRules.Matches(new EchoLibraryRecord
+    {
+        NameRaw = "Empty Echo",
+        MainStat = new EchoStatInput(),
+        SubStats = new List<EchoStatInput>()
+    }, "12.4"),
+        "다른 에코의 스탯 값이 검색 결과에 섞이면 안 됩니다.");
     var ocrBlock = new OcrTextBlock
     {
         Text = "공격력 1,500",
