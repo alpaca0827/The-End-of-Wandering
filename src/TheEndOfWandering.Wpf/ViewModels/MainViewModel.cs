@@ -540,6 +540,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (!CanApplyScanResults || SelectedResonator is null)
             return;
 
+        var resonatorId = SelectedResonator.Id;
         var stats = ScanReviewFields
             .Where(x => x.EntityType == "Resonator" &&
                 !string.IsNullOrWhiteSpace(x.EntityKey) &&
@@ -562,11 +563,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             var id = await _buildUseCases.CreateDraftAsync(
-                SelectedResonator.Id,
+                resonatorId,
                 collectionMethod: "Ocr",
                 userNote: "OCR 스캔에서 가져온 값 · 확정 전 사용자 검토 필요",
                 stats: stats);
-            await LoadBuildHistoryAsync();
+            if (SelectedResonator?.Id != resonatorId) return;
+            await LoadBuildHistoryAsync(resonatorId);
+            if (SelectedResonator?.Id != resonatorId) return;
             SelectedBuild = BuildHistory.FirstOrDefault(x => x.Id == id);
             StatusMessage = $"OCR 결과 {stats.Length}개 스탯을 검토용 Draft 빌드로 저장했습니다.";
             ScanResultMessage = "Draft 빌드에 복사했습니다. 빌드 기록에서 값을 확인한 뒤 직접 확정해 주세요.";
@@ -681,6 +684,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return;
         }
 
+        var resonatorId = SelectedResonator.Id;
         try
         {
             var stats = BuildStats.Select(x => new BuildStatInput
@@ -692,10 +696,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }).ToList();
 
             var id = await _buildUseCases.CreateDraftAsync(
-                SelectedResonator.Id, gameVersion: BuildGameVersion, level: level,
+                resonatorId, gameVersion: BuildGameVersion, level: level,
                 ascension: ascension, resonanceChain: chain, userNote: BuildNote, stats: stats);
-            await LoadBuildHistoryAsync();
-            StatusMessage = $"임시 빌드와 스탯을 저장했습니다. (#{id})";
+            if (SelectedResonator?.Id != resonatorId) return;
+            await LoadBuildHistoryAsync(resonatorId);
+            if (SelectedResonator?.Id == resonatorId)
+                StatusMessage = $"임시 빌드와 스탯을 저장했습니다. (#{id})";
         }
         catch (Exception ex) { ShowError("빌드를 저장하지 못했습니다.", ex); }
     }
@@ -706,10 +712,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return SelectedBuildHistoryStatus == "전체" || build.Status == SelectedBuildHistoryStatus;
     }
 
-    public async Task LoadBuildHistoryAsync()
+    public async Task LoadBuildHistoryAsync(long? targetResonatorId = null)
     {
-        if (SelectedResonator is null) return;
-        var resonatorId = SelectedResonator.Id;
+        var resonatorId = targetResonatorId ?? SelectedResonator?.Id;
+        if (resonatorId is null || SelectedResonator?.Id != resonatorId.Value) return;
         var loadVersion = ++_buildHistoryLoadVersion;
         try
         {
@@ -1152,11 +1158,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+        var build = SelectedBuild;
+        var resonatorId = SelectedResonator?.Id;
         try
         {
-            var build = SelectedBuild;
             await _buildUseCases.UpdateMetadataAsync(build.Id, SelectedBuildGameVersion, level, ascension, chain, SelectedBuildNote);
-            await LoadBuildHistoryAsync();
+            if (resonatorId is null || SelectedResonator?.Id != resonatorId) return;
+            await LoadBuildHistoryAsync(resonatorId);
+            if (SelectedResonator?.Id != resonatorId) return;
             SelectedBuild = BuildHistory.FirstOrDefault(x => x.Id == build.Id);
             StatusMessage = $"빌드 #{build.Id}의 메타데이터를 저장했습니다.";
         }
@@ -1195,6 +1204,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (SelectedBuild is null || !CanCloneSelectedBuild) return;
 
         var source = SelectedBuild;
+        var resonatorId = SelectedResonator?.Id;
         var confirmation = MessageBox.Show(
             $"'{source.ResonatorName}'의 선택한 빌드를 새 임시 빌드로 복사할까요?\n스탯과 에코 구성이 복사되며, 원본 기록은 변경되지 않습니다.",
             "빌드 복사", MessageBoxButton.YesNo, MessageBoxImage.Question);
@@ -1203,7 +1213,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             var newBuildId = await _buildUseCases.CloneDraftAsync(source.Id);
-            await LoadBuildHistoryAsync();
+            if (resonatorId is null || SelectedResonator?.Id != resonatorId) return;
+            await LoadBuildHistoryAsync(resonatorId);
+            if (SelectedResonator?.Id != resonatorId) return;
             SelectedBuild = BuildHistory.FirstOrDefault(x => x.Id == newBuildId);
             StatusMessage = $"빌드 #{source.Id}의 구성을 새 Draft #{newBuildId}(으)로 복사했습니다.";
         }
@@ -1219,11 +1231,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return;
         }
         var selectedId = SelectedBuild.Id;
+        var resonatorId = SelectedResonator?.Id;
         try
         {
             await _buildUseCases.ConfirmAsync(selectedId);
-            await LoadBuildHistoryAsync();
-            StatusMessage = $"빌드 #{selectedId}을(를) 확정하고 현재 빌드로 지정했습니다.";
+            if (resonatorId is null || SelectedResonator?.Id != resonatorId) return;
+            await LoadBuildHistoryAsync(resonatorId);
+            if (SelectedResonator?.Id == resonatorId)
+                StatusMessage = $"빌드 #{selectedId}을(를) 확정하고 현재 빌드로 지정했습니다.";
         }
         catch (Exception ex) { ShowError("빌드를 확정하지 못했습니다.", ex); }
     }
