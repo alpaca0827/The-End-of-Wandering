@@ -20,15 +20,6 @@ public partial class App : System.Windows.Application
     private RollingFileLogger? _logger;
 
 
-    static App()
-    {
-        // Cap every WPF animation clock. Each animation tick forces a re-composite of whatever sits under it
-        // (including the full-window backdrop), so an uncapped 60fps timeline is the main GPU cost.
-        System.Windows.Media.Animation.Timeline.DesiredFrameRateProperty.OverrideMetadata(
-            typeof(System.Windows.Media.Animation.Timeline),
-            new FrameworkPropertyMetadata { DefaultValue = 40 });
-    }
-
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
