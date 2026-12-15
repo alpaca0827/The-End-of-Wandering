@@ -367,7 +367,7 @@ Issue #56: https://github.com/alpaca0827/The-End-of-Wandering/issues/56
 - [x] 에코 보관함 조회마다 증가하는 요청 버전 추가
 - [x] 최신 요청 결과만 보관함 컬렉션과 세트 필터 옵션에 반영
 - [x] 기존 추가·수정·삭제·복원 이후 새로고침 호출 경로 유지
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #58: https://github.com/alpaca0827/The-End-of-Wandering/issues/58
 
@@ -377,7 +377,7 @@ Issue #58: https://github.com/alpaca0827/The-End-of-Wandering/issues/58
 - [x] 빌드 이력 조회마다 증가하는 요청 버전 추가
 - [x] 최신 요청이며 현재 선택 공명자와 일치하는 결과만 화면에 반영
 - [x] 공명자 전환 시 기존 ID 검사와 생성·수정·복제·확정 후 새로고침 흐름 유지
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #60: https://github.com/alpaca0827/The-End-of-Wandering/issues/60
 
@@ -388,7 +388,7 @@ Issue #60: https://github.com/alpaca0827/The-End-of-Wandering/issues/60
 - [x] 같은 세션에서 새로고침이 겹쳐도 이전 응답이 최신 필드 목록을 덮어쓰지 않도록 보호
 - [x] 세션 선택 변경 시 진행 중인 필드 조회 무효화
 - [x] 이전 요청에서 발생한 오류가 새 요청의 성공 이후 사용자에게 표시되지 않도록 보호
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #62: https://github.com/alpaca0827/The-End-of-Wandering/issues/62
 
@@ -398,7 +398,7 @@ Issue #62: https://github.com/alpaca0827/The-End-of-Wandering/issues/62
 - [x] 빌드 비교 요청마다 버전을 부여해 최신 요청만 상세/비교 컬렉션에 반영
 - [x] 같은 빌드 ID로 되돌아오는 빠른 선택 변경(ABA)에서도 이전 응답 무효화
 - [x] 대체된 비교 요청의 오류 알림 억제
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #64: https://github.com/alpaca0827/The-End-of-Wandering/issues/64
 
@@ -408,7 +408,7 @@ Issue #64: https://github.com/alpaca0827/The-End-of-Wandering/issues/64
 - [x] 첫 비동기 작업 전에 화면 유형과 대상 공명자 ID를 스냅샷으로 보관
 - [x] 캡처/OCR 실행과 스캔 세션 저장에 동일한 스냅샷 사용
 - [x] 캡처 도중 화면 유형이나 공명자를 변경해도 결과 세션 메타데이터가 바뀌지 않도록 보호
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #66: https://github.com/alpaca0827/The-End-of-Wandering/issues/66
 
@@ -418,7 +418,7 @@ Issue #66: https://github.com/alpaca0827/The-End-of-Wandering/issues/66
 - [x] 공명자 목록 조회마다 요청 버전을 부여해 최신 조회만 목록에 반영
 - [x] 조회 중 사용자가 공명자 선택을 변경하면 진행 중인 목록 조회의 선택 덮어쓰기 방지
 - [x] 대체된 목록 조회의 오류가 현재 상태 메시지를 덮어쓰지 않도록 보호
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #68: https://github.com/alpaca0827/The-End-of-Wandering/issues/68
 
@@ -428,7 +428,7 @@ Issue #68: https://github.com/alpaca0827/The-End-of-Wandering/issues/68
 - [x] 빌드 스탯/에코 상세 독립 조회에 각각 요청 버전 적용
 - [x] 선택 빌드 변경 및 통합 비교 조회 시작 시 이전 상세 조회 무효화
 - [x] 대체된 상세 조회의 결과와 오류 알림 억제
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #70: https://github.com/alpaca0827/The-End-of-Wandering/issues/70
 
@@ -437,7 +437,7 @@ Issue #70: https://github.com/alpaca0827/The-End-of-Wandering/issues/70
 
 - [x] 빌드 기록 조회 시작 시 대상 공명자 ID를 고정
 - [x] 최신 요청이 아니거나 대상 공명자가 바뀐 요청의 오류 알림 억제
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #72: https://github.com/alpaca0827/The-End-of-Wandering/issues/72
 
@@ -447,7 +447,7 @@ Issue #72: https://github.com/alpaca0827/The-End-of-Wandering/issues/72
 - [x] 빌드 기록 새로고침이 대상 공명자 ID를 명시적으로 받을 수 있도록 개선
 - [x] OCR Draft 생성, 수동 Draft 생성, 메타데이터 저장, 복제, 확정 작업 시작 시 대상 공명자 ID 고정
 - [x] 작업 중 공명자 선택이 바뀌면 이전 작업의 완료 후 UI 새로고침/선택/상태 변경을 건너뛰도록 보호
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #74: https://github.com/alpaca0827/The-End-of-Wandering/issues/74
 
@@ -457,7 +457,7 @@ Issue #74: https://github.com/alpaca0827/The-End-of-Wandering/issues/74
 - [x] 대체된 스캔 기록 조회의 실패를 호출자에게 전달하지 않도록 보호
 - [x] 스캔 기록 갱신에 종속된 필드 조회도 기록/필드 요청 버전이 최신일 때만 오류 전달
 - [x] 대체된 에코 라이브러리 조회 실패 억제
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #76: https://github.com/alpaca0827/The-End-of-Wandering/issues/76
 
@@ -467,7 +467,7 @@ Issue #76: https://github.com/alpaca0827/The-End-of-Wandering/issues/76
 - [x] 승인/수정/거부 작업 시작 시 대상 세션 ID를 고정
 - [x] 작업 완료 후 처음 선택한 세션이 계속 선택된 경우에만 해당 세션 기록 새로고침
 - [x] 에코 OCR 가져오기는 전역 보관함을 갱신하되, 세션/기존 보관함 선택이 바뀌었다면 새 항목 자동 선택을 건너뜀
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #78: https://github.com/alpaca0827/The-End-of-Wandering/issues/78
 
