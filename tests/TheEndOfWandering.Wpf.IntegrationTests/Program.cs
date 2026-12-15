@@ -1307,6 +1307,26 @@ static void RunDomainRuleTests()
     ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
         new[] { new EchoSlotRecord { SlotIndex = 1, MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = double.PositiveInfinity } } },
         Array.Empty<EchoSlotRecord>()), "에코 비교는 비정상 스탯 숫자를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord
+        {
+            SlotIndex = 1,
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+            SubStats = new List<EchoStatInput>
+            {
+                new() { StatKey = "CRIT_RATE", NumericValue = 5 },
+                new() { StatKey = "crit_rate", NumericValue = 6 }
+            }
+        } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 중복 부옵션 키를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord
+        {
+            SlotIndex = 1,
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+            SubStats = new List<EchoStatInput> { new() { StatKey = "atk", NumericValue = 5 } }
+        } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 주옵션과 부옵션의 중복 키를 거부해야 합니다.");
     Console.WriteLine("PASS: Domain BuildRules and EchoRules validation.");
 }
 
