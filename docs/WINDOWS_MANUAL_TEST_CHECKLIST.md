@@ -22,6 +22,8 @@ dotnet run --project .\src\TheEndOfWandering.Wpf\TheEndOfWandering.Wpf.csproj
 ## 공명자 및 빌드
 
 - [ ] 앱이 오류 없이 시작되고 메인 대시보드가 표시됨
+- [ ] 앱 실행 후 `%LOCALAPPDATA%\\TheEndOfWandering\\Logs\\app.log`에 시작 로그가 생성됨
+- [ ] 앱을 정상 종료하면 종료 로그가 추가되고, `--database` 경로 변경이 로그 위치에 영향을 주지 않음
 - [ ] 사이드바에서 공명자, 빌드 기록, 에코 관리 섹션으로 이동 가능
 - [ ] 공명자 수동 등록 후 목록에 표시됨
 - [ ] 공명자 정보 수정 및 비활성화가 동작함
