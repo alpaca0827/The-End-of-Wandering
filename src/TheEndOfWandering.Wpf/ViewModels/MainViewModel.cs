@@ -711,10 +711,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (SelectedEchoLibrarySet != "전체" && !string.Equals(echo.SetKey, SelectedEchoLibrarySet, StringComparison.OrdinalIgnoreCase)) return false;
         if (string.IsNullOrWhiteSpace(EchoLibrarySearchText)) return true;
         var query = EchoLibrarySearchText.Trim();
-        return echo.NameRaw.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || (echo.SetKey?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
-            || echo.MainStat.StatKey.Contains(query, StringComparison.OrdinalIgnoreCase);
+        return ContainsSearchValue(echo.NameRaw, query)
+            || ContainsSearchValue(echo.SetKey, query)
+            || ContainsSearchValue(echo.MainStat.StatKey, query)
+            || ContainsSearchValue(echo.MainStat.RawValue, query)
+            || ContainsSearchValue(echo.MainStat.NumericValue?.ToString(System.Globalization.CultureInfo.InvariantCulture), query)
+            || echo.SubStats.Any(stat =>
+                ContainsSearchValue(stat.StatKey, query)
+                || ContainsSearchValue(stat.RawValue, query)
+                || ContainsSearchValue(stat.NumericValue?.ToString(System.Globalization.CultureInfo.InvariantCulture), query)
+                || ContainsSearchValue(stat.Unit, query));
     }
+
+    private static bool ContainsSearchValue(string? value, string query) =>
+        !string.IsNullOrWhiteSpace(value) &&
+        value.Contains(query, StringComparison.OrdinalIgnoreCase);
 
     public Task<IReadOnlyList<EchoLibraryRecord>> GetEchoLibraryForBackupAsync() =>
         _echoLibraryUseCases.GetAllAsync();
