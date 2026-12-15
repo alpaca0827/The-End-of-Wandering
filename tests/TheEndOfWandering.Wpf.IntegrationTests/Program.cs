@@ -1245,6 +1245,12 @@ static void RunLoggerTests()
             !File.Exists(rollingLogger.LogPath + ".3"),
             "로그는 설정된 보관 개수만큼만 순환 보관해야 합니다.");
 
+        var oversizedLogger = new RollingFileLogger(Path.Combine(root, "oversized"), 128, 1);
+        oversizedLogger.Error("large diagnostic entry", new InvalidOperationException(new string('z', 2000)));
+        Assert(new FileInfo(oversizedLogger.LogPath).Length <= 128 &&
+            File.ReadAllText(oversizedLogger.LogPath).Contains("[entry truncated]"),
+            "하나의 예외 항목이 로그 파일의 최대 크기를 초과하지 않도록 잘라야 합니다.");
+
         var blockedPath = Path.Combine(root, "not-a-directory");
         File.WriteAllText(blockedPath, "file");
         var resilientLogger = new RollingFileLogger(blockedPath);
