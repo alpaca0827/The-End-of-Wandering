@@ -428,6 +428,11 @@ public partial class MainWindow : Window
         await _viewModel.RemoveEchoSlotAsync();
     }
 
+    private async void ApplyEchoLibraryScoreSort_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.ApplyEchoLibraryScoreSortAsync();
+    }
+
     private void ResetEchoLibraryFilters_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.ResetEchoLibraryFilters();
