@@ -37,7 +37,7 @@ try
     {
         await upgradeConnection.OpenAsync();
         await using var resetVersion = upgradeConnection.CreateCommand();
-        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7); ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7, 8); DROP INDEX IF EXISTS IX_GameResonators_Rarity_Name; ALTER TABLE GameResonators DROP COLUMN Rarity; ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
         await resetVersion.ExecuteNonQueryAsync();
     }
     await upgradeDatabase.InitializeAsync();
@@ -46,8 +46,12 @@ try
         await upgradeConnection.OpenAsync();
         await using var upgradedVersion = upgradeConnection.CreateCommand();
         upgradedVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 7,
-            "기존 v4 데이터베이스는 최신 스캔 검토 스키마까지 업그레이드되어야 합니다.");
+        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 8,
+            "기존 v4 데이터베이스는 최신 공명자 카탈로그 스키마까지 업그레이드되어야 합니다.");
+        await using var catalogCount = upgradeConnection.CreateCommand();
+        catalogCount.CommandText = "SELECT COUNT(*) FROM GameResonators WHERE GameKey LIKE 'wuwa:%';";
+        Assert(Convert.ToInt32(await catalogCount.ExecuteScalarAsync()) == 58,
+            "기존 v4 데이터베이스 업그레이드 시 출시 공명자 58명이 추가되어야 합니다.");
         await using var mappingTable = upgradeConnection.CreateCommand();
         mappingTable.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'LegacyImportMappings';";
         Assert(Convert.ToInt32(await mappingTable.ExecuteScalarAsync()) == 1,
@@ -65,7 +69,7 @@ try
         await connection.OpenAsync();
         await using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 7, "스키마 버전은 7이어야 합니다.");
+        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 8, "스키마 버전은 8이어야 합니다.");
         await using var foreignKeys = connection.CreateCommand();
         foreignKeys.CommandText = "PRAGMA foreign_keys;";
         Assert(Convert.ToInt32(await foreignKeys.ExecuteScalarAsync()) == 1, "외래 키가 활성화되어야 합니다.");
@@ -149,6 +153,17 @@ try
 
     var resonators = new ResonatorRepository(database);
     var resonatorUseCases = new ResonatorUseCases(resonators);
+    var seededResonators = (await resonatorUseCases.GetAllAsync())
+        .Where(x => x.GameKey.StartsWith("wuwa:", StringComparison.Ordinal)).ToList();
+    Assert(seededResonators.Count == 58 && seededResonators.Count(x => x.Rarity == 5) == 46 &&
+        seededResonators.Count(x => x.Rarity == 4) == 12,
+        "기본 공명자 카탈로그에는 출시된 5성 46명과 4성 12명이 등록되어야 합니다.");
+    Assert(seededResonators.Count(x => x.GameKey == "wuwa:rover") == 1 &&
+        seededResonators.Single(x => x.GameKey == "wuwa:rover").ElementKey is null,
+        "방랑자의 속성 변형은 하나의 공명자로 관리하고 속성 변경 가능 상태로 표시해야 합니다.");
+    await database.InitializeAsync();
+    Assert((await resonatorUseCases.GetAllAsync()).Count(x => x.GameKey.StartsWith("wuwa:", StringComparison.Ordinal)) == 58,
+        "데이터베이스를 재초기화해도 기본 공명자가 중복 등록되면 안 됩니다.");
     await resonatorUseCases.AddManualAsync("Integration Resonator", "Aero", "Sword");
     var resonator = (await resonatorUseCases.GetAllAsync()).Single(x => x.Name == "Integration Resonator");
     Assert(resonator.Name == "Integration Resonator", "Application 유스케이스를 통해 공명자를 등록하고 조회할 수 있어야 합니다.");
