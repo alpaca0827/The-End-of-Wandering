@@ -38,8 +38,9 @@ public sealed class PartyPresetRepository : IPartyPresetRepository
             }
         }
 
-        foreach (var preset in presets)
+        for (var presetIndex = 0; presetIndex < presets.Count; presetIndex++)
         {
+            var preset = presets[presetIndex];
             var members = new List<PartyPresetMember>();
             await using var command = connection.CreateCommand();
             command.CommandText = """
@@ -61,7 +62,7 @@ public sealed class PartyPresetRepository : IPartyPresetRepository
                     ResonatorName = reader.IsDBNull(3) ? null : reader.GetString(3)
                 });
             }
-            presets[presets.IndexOf(preset)] = new PartyPresetRecord
+            presets[presetIndex] = new PartyPresetRecord
             {
                 Id = preset.Id,
                 Name = preset.Name,
@@ -82,9 +83,9 @@ public sealed class PartyPresetRepository : IPartyPresetRepository
         IReadOnlyCollection<PartyPresetMember> members,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(members);
-        if (members.Count != 3)
-            throw new ArgumentException("파티 구성원 슬롯은 정확히 3개여야 합니다.", nameof(members));
+        if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 80)
+            throw new ArgumentException("파티 이름은 1~80자로 입력해야 합니다.", nameof(name));
+        ValidateMembers(members);
 
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
@@ -183,6 +184,20 @@ public sealed class PartyPresetRepository : IPartyPresetRepository
 
         await transaction.CommitAsync(cancellationToken);
         return savedId;
+    }
+
+    private static void ValidateMembers(IReadOnlyCollection<PartyPresetMember> members)
+    {
+        ArgumentNullException.ThrowIfNull(members);
+        if (members.Count != 3 || members.Any(x => x is null) ||
+            !members.Select(x => x.SlotIndex).OrderBy(x => x).SequenceEqual(new[] { 1, 2, 3 }))
+            throw new ArgumentException("파티 슬롯은 1, 2, 3번을 각각 한 번씩 지정해야 합니다.", nameof(members));
+        if (members.Any(x => x.ResonatorId is <= 0 || x.BuildId is <= 0 ||
+                             (x.BuildId.HasValue && !x.ResonatorId.HasValue)))
+            throw new ArgumentException("공명자와 빌드 참조가 올바르지 않습니다.", nameof(members));
+        var ids = members.Where(x => x.ResonatorId.HasValue).Select(x => x.ResonatorId!.Value).ToArray();
+        if (ids.Length != ids.Distinct().Count())
+            throw new ArgumentException("같은 공명자를 한 파티에 중복 배치할 수 없습니다.", nameof(members));
     }
 
     public async Task DeleteAsync(long presetId, CancellationToken cancellationToken = default)
