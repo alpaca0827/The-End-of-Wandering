@@ -510,6 +510,6 @@ Issue #84: https://github.com/alpaca0827/The-End-of-Wandering/issues/84
 - [x] 목록 새로고침 요청 버전과 사용자의 선택 변경 버전을 별도로 관리
 - [x] 선택 변경이 발생해도 최신 공명자 목록 조회 결과는 반영
 - [x] 조회 시작 이후 선택이 바뀌었다면 원래 요청의 선택 대상 대신 현재 사용자 선택 유지
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인 — run 49528622973 성공
 
 Issue #86: https://github.com/alpaca0827/The-End-of-Wandering/issues/86
