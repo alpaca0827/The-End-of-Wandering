@@ -744,8 +744,12 @@
                                         </ItemsControl>
 
                                         <DockPanel Margin="0,2,0,10">
-                                            <Button DockPanel.Dock="Right" Content="에코 이미지 폴더" Click="OpenEchoImages_Click"
-                                                    Style="{StaticResource GhostButton}" Padding="10,6" />
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Content="이미지 새로고침" Click="RefreshEchoImages_Click"
+                                                        Style="{StaticResource GhostButton}" Padding="10,6" Margin="0,0,6,0" />
+                                                <Button Content="에코 이미지 폴더" Click="OpenEchoImages_Click"
+                                                        Style="{StaticResource GhostButton}" Padding="10,6" />
+                                            </StackPanel>
                                             <TextBlock Text="장착 에코" Style="{StaticResource SubHeading}" VerticalAlignment="Center" />
                                         </DockPanel>
                                         <TextBlock Text="에코 이름과 같은 파일명으로 PNG/JPG/JPEG 이미지를 EchoImages 폴더에 넣으면 표시됩니다."
