@@ -880,6 +880,18 @@
                                         <TextBlock Text="에코 보관함" Style="{StaticResource Heading}" Margin="0,5,0,4" />
                                         <TextBlock Text="보관한 에코를 다시 선택한 빌드의 슬롯에 적용할 수 있습니다." Style="{StaticResource Caption}" Margin="0,0,0,12" />
                                         <TextBox Text="{Binding EchoLibrarySearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="에코 이름, 세트, 주옵션 또는 부옵션의 스탯 이름·값 검색" />
+                                        <TextBlock Text="사용자 지정 스탯 가중치" Style="{StaticResource Eyebrow}" Margin="0,12,0,5" />
+                                        <TextBox Text="{Binding EchoLibraryWeightsText, UpdateSourceTrigger=PropertyChanged}"
+                                                 AcceptsReturn="True" Height="58" TextWrapping="Wrap"
+                                                 VerticalScrollBarVisibility="Auto"
+                                                 ToolTip="한 줄에 스탯 키=가중치 형식으로 입력하세요. 예: CRIT_RATE=2" />
+                                        <DockPanel Margin="0,6,0,0">
+                                            <Button Content="가중치 적용 및 점수순 정렬" Click="ApplyEchoLibraryScoreSort_Click"
+                                                    Style="{StaticResource PrimaryButton}" Padding="12,6"
+                                                    DockPanel.Dock="Right" />
+                                            <TextBlock Text="{Binding EchoLibraryScoreMessage}" Style="{StaticResource Caption}"
+                                                       TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                        </DockPanel>
                                         <UniformGrid Columns="3" Margin="0,8,0,0">
                                             <ComboBox ItemsSource="{Binding EchoLibraryCostOptions}" SelectedItem="{Binding SelectedEchoLibraryCost, Mode=TwoWay}"
                                                       ToolTip="코스트 필터" Margin="0,0,4,0" />
