@@ -552,3 +552,17 @@ Issue #86: https://github.com/alpaca0827/The-End-of-Wandering/issues/86
 PR #99: https://github.com/alpaca0827/The-End-of-Wandering/pull/99
 
 점수 공식이나 기본 가중치는 임의로 고정하지 않는다. 실제 사용자 인터페이스에서 가중치를 입력하고 결과를 확인하는 작업은 별도 단계로 진행하며, 그 단계에서는 Windows 앱 실행 검증이 필요하다.
+
+
+### 2026-12-16 — 에코 보관함 사용자 지정 점수 정렬 UI
+
+- [x] 에코 보관함에 사용자 지정 `STAT_KEY=WEIGHT` 입력 영역 추가
+- [x] 줄바꿈/세미콜론 구분, 소수/음수 가중치 파싱 및 잘못된 값/중복 키 검증
+- [x] 사용자 가중치 적용 후 점수순 정렬 연결
+- [x] 기존 검색/코스트/세트 필터와 점수 정렬 결합
+- [x] 가중치 미적용/숫자 미확인 스탯 개수 안내
+- [x] 겹치는 비동기 점수 계산의 오래된 응답 방지
+- [x] Windows CI 통과 — run 49742942941
+- [ ] Windows 앱에서 가중치 입력, 점수순 정렬, 검색/필터 조합 로컬 검증
+
+PR #101: https://github.com/alpaca0827/The-End-of-Wandering/pull/101
