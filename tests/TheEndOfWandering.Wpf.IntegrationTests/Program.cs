@@ -37,7 +37,7 @@ try
     {
         await upgradeConnection.OpenAsync();
         await using var resetVersion = upgradeConnection.CreateCommand();
-        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7, 8, 9); DROP INDEX IF EXISTS IX_GameResonators_ReleaseDate_Name; ALTER TABLE GameResonators DROP COLUMN ReleaseDate; DROP INDEX IF EXISTS IX_GameResonators_Rarity_Name; ALTER TABLE GameResonators DROP COLUMN Rarity; ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7, 8, 9, 10); DROP TRIGGER IF EXISTS TR_PartyPresetMembers_ValidateBuildInsert; DROP TRIGGER IF EXISTS TR_PartyPresetMembers_ValidateBuildUpdate; DROP INDEX IF EXISTS IX_PartyPresetMembers_UniqueResonator; DROP INDEX IF EXISTS IX_PartyPresetMembers_Resonator; DROP INDEX IF EXISTS IX_PartyPresets_UpdatedAt; DROP TABLE IF EXISTS PartyPresetMembers; DROP TABLE IF EXISTS PartyPresets; DROP INDEX IF EXISTS IX_GameResonators_ReleaseDate_Name; ALTER TABLE GameResonators DROP COLUMN ReleaseDate; DROP INDEX IF EXISTS IX_GameResonators_Rarity_Name; ALTER TABLE GameResonators DROP COLUMN Rarity; ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
         await resetVersion.ExecuteNonQueryAsync();
     }
     await upgradeDatabase.InitializeAsync();
