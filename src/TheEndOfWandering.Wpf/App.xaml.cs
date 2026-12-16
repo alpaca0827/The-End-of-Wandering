@@ -34,6 +34,7 @@ public partial class App : System.Windows.Application
         {
             DataPaths = ApplicationDataPaths.Resolve(e.Args);
             Directory.CreateDirectory(Path.Combine(DataPaths.DataDirectory, "ResonatorImages"));
+            Directory.CreateDirectory(Path.Combine(DataPaths.DataDirectory, "EchoImages"));
             Database = new DatabaseInitializer(DataPaths.DatabasePath);
             await Database.InitializeAsync();
             var resonatorUseCases = new ResonatorUseCases(new ResonatorRepository(Database));
