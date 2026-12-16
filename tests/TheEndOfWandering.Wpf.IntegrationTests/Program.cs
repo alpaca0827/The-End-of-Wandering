@@ -15,6 +15,7 @@ RunApplicationDataPathTests();
 RunLoggerTests();
 await RunDiagnosticsLogExportTestsAsync();
 RunEchoStatNormalizationTests();
+RunEchoStatScoringTests();
 RunDomainRuleTests();
 await RunScanUseCaseTestsAsync();
 
@@ -1123,6 +1124,75 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
     }
 
     Console.WriteLine("PASS: Reviewed Echo scan import into the un-equipped library, duplicate-stat validation, and transaction rollback.");
+}
+
+static void RunEchoStatScoringTests()
+{
+    var result = EchoStatScoringRules.Calculate(
+        new[]
+        {
+            new EchoStatInput { StatKey = " CRIT_RATE ", NumericValue = 8.6, Unit = "%" },
+            new EchoStatInput { StatKey = "ATK_PCT", NumericValue = 10.1, Unit = "%" },
+            new EchoStatInput { StatKey = "CRIT_DMG", RawValue = "44.0%" }
+        },
+        new Dictionary<string, double>(StringComparer.Ordinal)
+        {
+            ["crit_rate"] = 2,
+            ["ATK_PCT"] = 1.5,
+            ["DEF_PCT"] = 0.5
+        });
+
+    Assert(Math.Abs(result.TotalScore - 32.35) < 0.000001 &&
+        result.Contributions.Count == 2 &&
+        result.Contributions[0].StatKey == "CRIT_RATE" &&
+        result.Contributions[0].WeightedValue == 17.2 &&
+        result.Contributions[1].WeightedValue == 15.15,
+        "사용자 가중치로 스탯별 기여도와 총점을 계산해야 합니다.");
+    Assert(result.UnscoredStatKeys.SequenceEqual(new[] { "CRIT_DMG" }) &&
+        result.UnweightedStatKeys.Count == 0 &&
+        result.UnusedWeightKeys.SequenceEqual(new[] { "DEF_PCT" }),
+        "숫자 미확인, 가중치 누락, 사용되지 않은 가중치를 서로 구분해야 합니다.");
+
+    var negativeWeight = EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "DEF", NumericValue = 100 } },
+        new Dictionary<string, double> { ["DEF"] = -0.25 });
+    Assert(negativeWeight.TotalScore == -25,
+        "사용자 지정 가중치는 특정 스탯을 감점하는 음수도 허용해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[]
+        {
+            new EchoStatInput { StatKey = "ATK", NumericValue = 10 },
+            new EchoStatInput { StatKey = " atk ", NumericValue = 20 }
+        },
+        new Dictionary<string, double>()),
+        "공백 및 대소문자 정규화 후 중복 스탯 키를 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = 10 } },
+        new Dictionary<string, double>
+        {
+            ["ATK"] = 1,
+            [" atk "] = 2
+        }),
+        "정규화 후 중복 가중치 키를 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = 10 } },
+        new Dictionary<string, double> { ["ATK"] = double.NaN }),
+        "NaN 가중치를 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = double.PositiveInfinity } },
+        new Dictionary<string, double> { ["ATK"] = 1 }),
+        "무한대 스탯 값을 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = double.MaxValue } },
+        new Dictionary<string, double> { ["ATK"] = 2 }),
+        "가중치 적용 결과가 숫자 범위를 넘으면 거부해야 합니다.");
+
+    Console.WriteLine("PASS: Configurable echo stat scoring.");
 }
 
 static void RunEchoStatNormalizationTests()
