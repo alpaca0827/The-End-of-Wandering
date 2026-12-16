@@ -1848,6 +1848,17 @@ static async Task RunEchoWeightProfileStoreTestsAsync()
             () => store.LoadAsync(),
             "손상되거나 잘못된 저장 프로필은 불러오지 않아야 합니다.");
 
+        await File.WriteAllBytesAsync(
+            Path.Combine(root, "echo-weight-profile.txt"),
+            new byte[] { 0x41, 0xC3, 0x28 });
+        await ExpectThrows<System.Text.DecoderFallbackException>(
+            () => store.LoadAsync(),
+            "잘못된 UTF-8 바이트가 포함된 저장 파일은 거부해야 합니다.");
+
+        await ExpectThrows<System.Text.EncoderFallbackException>(
+            () => store.SaveAsync("ATK=\\uD800"),
+            "잘못된 UTF-16 문자가 포함된 프로필은 저장하면 안 됩니다.");
+
         await File.WriteAllTextAsync(
             Path.Combine(root, "echo-weight-profile.txt"),
             new string('x', EchoWeightProfileStore.MaximumProfileLength + 1));
