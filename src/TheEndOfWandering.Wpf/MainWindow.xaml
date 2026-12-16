@@ -25,6 +25,7 @@
         <converters:EchoPortraitConverter x:Key="EchoPortraitConverter" />
         <converters:ElementIconConverter x:Key="ElementIconConverter" />
         <converters:ElementBrushConverter x:Key="ElementBrushConverter" />
+        <converters:StatDisplayNameConverter x:Key="StatDisplayNameConverter" />
 
         <!-- caption buttons -->
         <Style x:Key="CaptionButton" TargetType="Button">
@@ -731,7 +732,7 @@
                                                 <DataTemplate>
                                                     <Border Style="{StaticResource InsetCard}" Margin="0,0,6,6" Padding="10,8">
                                                         <StackPanel>
-                                                            <TextBlock Text="{Binding StatKey}" Style="{StaticResource Caption}" />
+                                                            <TextBlock Text="{Binding StatKey, Converter={StaticResource StatDisplayNameConverter}}" Style="{StaticResource Caption}" />
                                                             <TextBlock FontSize="17" FontWeight="Bold" Foreground="{StaticResource DawnBrush}">
                                                                 <Run Text="{Binding NumericValue, StringFormat={}{0:0.##}}" />
                                                                 <Run Text="{Binding Unit}" />
@@ -774,7 +775,9 @@
                                                             <TextBlock Text="{Binding NameRaw}" FontWeight="SemiBold" Margin="0,8,0,2"
                                                                        TextTrimming="CharacterEllipsis" />
                                                             <TextBlock Text="{Binding Cost, StringFormat='코스트 {0}'}" Style="{StaticResource Caption}" />
-                                                            <TextBlock Text="{Binding MainStat.StatKey}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
+                                                            <TextBlock Text="{Binding SetKey}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Level, StringFormat='Lv. {0}'}" Style="{StaticResource Caption}" />
+                                                            <TextBlock Text="{Binding MainStat.StatKey, Converter={StaticResource StatDisplayNameConverter}}" Style="{StaticResource Caption}" Margin="0,4,0,0" />
                                                             <TextBlock Text="{Binding MainStat.NumericValue, StringFormat={}{0:0.##}}"
                                                                        Foreground="{StaticResource AccentBrush}" FontWeight="Bold" />
                                                             <ItemsControl ItemsSource="{Binding SubStats}" Margin="0,5,0,0">
@@ -783,7 +786,7 @@
                                                                         <DockPanel LastChildFill="True">
                                                                             <TextBlock DockPanel.Dock="Right" Text="{Binding NumericValue, StringFormat={}{0:0.##}}"
                                                                                        Foreground="{StaticResource MutedTextBrush}" FontSize="9" />
-                                                                            <TextBlock Text="{Binding StatKey}" Foreground="{StaticResource MutedTextBrush}"
+                                                                            <TextBlock Text="{Binding StatKey, Converter={StaticResource StatDisplayNameConverter}}" Foreground="{StaticResource MutedTextBrush}"
                                                                                        FontSize="9" TextTrimming="CharacterEllipsis" />
                                                                         </DockPanel>
                                                                     </DataTemplate>
