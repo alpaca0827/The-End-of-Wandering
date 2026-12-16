@@ -324,8 +324,7 @@ public sealed class PartyPresetWindow : Window
             ? "빌드 연결 안 함"
             : $"{_record.Status} · {_record.CapturedAt.LocalDateTime:yyyy-MM-dd HH:mm}" +
               (_record.IsCurrent ? " · 현재" : "");
-        private BuildChoice(BuildRecord? record) => _record = record;
-        public BuildChoice(BuildRecord record) => _record = record;
+        public BuildChoice(BuildRecord? record) => _record = record;
         public override string ToString() => Name;
     }
 }
