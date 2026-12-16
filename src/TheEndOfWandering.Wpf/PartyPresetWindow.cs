@@ -136,6 +136,7 @@ public sealed class PartyPresetWindow : Window
 
         var actions = new WrapPanel { Margin = new Thickness(0, 18, 0, 0) };
         actions.Children.Add(Button("저장", async (_, _) => await SaveAsync(), true));
+        actions.Children.Add(Button("이미지 저장", async (_, _) => await ExportImageAsync(), false));
         actions.Children.Add(Button("삭제", async (_, _) => await DeleteAsync(), false));
         actions.Children.Add(Button("닫기", (_, _) => Close(), false));
         editor.Children.Add(actions);
@@ -256,6 +257,59 @@ public sealed class PartyPresetWindow : Window
         }
     }
 
+    private async Task ExportImageAsync()
+    {
+        if (_selectedPresetId is not long id)
+        {
+            _status.Text = "이미지로 저장할 파티를 먼저 저장하고 선택하세요.";
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "파티 구성 이미지 저장",
+            Filter = "PNG 이미지 (*.png)|*.png",
+            DefaultExt = ".png",
+            AddExtension = true,
+            FileName = $"{_nameBox.Text.Trim()}_party.png"
+        };
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            var preset = (await _partyUseCases.GetAllAsync()).FirstOrDefault(x => x.Id == id);
+            if (preset is null)
+            {
+                _status.Text = "선택한 파티를 찾을 수 없습니다. 목록을 새로고침해 주세요.";
+                return;
+            }
+
+            var resonators = _resonators.ToDictionary(x => x.Id);
+            var buildLabels = new Dictionary<long, string>();
+            foreach (var member in preset.Members.Where(x => x.ResonatorId.HasValue && x.BuildId.HasValue))
+            {
+                var history = await _buildUseCases.GetHistoryAsync(member.ResonatorId!.Value);
+                var build = history.FirstOrDefault(x => x.Id == member.BuildId!.Value);
+                if (build is not null)
+                {
+                    buildLabels[build.Id] = $"{build.Status} · {build.CapturedAt.LocalDateTime:yyyy.MM.dd}" +
+                                            (build.IsCurrent ? " · 현재" : "");
+                }
+            }
+
+            PartyPresetImageExporter.Save(preset, resonators, buildLabels, dialog.FileName);
+            _status.Text = $"파티 이미지를 저장했습니다: {dialog.FileName}";
+            MessageBox.Show(this, "파티 구성 이미지를 PNG 파일로 저장했습니다.",
+                "이미지 저장 완료", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"이미지를 저장하지 못했습니다: {ex.Message}";
+            MessageBox.Show(this, ex.Message, "이미지 저장 오류",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
     private async Task DeleteAsync()
     {
         if (_selectedPresetId is not long id)
