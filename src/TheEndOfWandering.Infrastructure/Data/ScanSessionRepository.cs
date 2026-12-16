@@ -182,6 +182,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
             SET RawValue = CASE WHEN $reviewStatus = 'Corrected' THEN $rawValue ELSE RawValue END,
                 ParsedValue = CASE WHEN $reviewStatus = 'Corrected' THEN $parsedValue ELSE ParsedValue END,
                 Unit = CASE WHEN $reviewStatus = 'Corrected' THEN $unit ELSE Unit END,
+                EntityKey = CASE WHEN $reviewStatus = 'Corrected' THEN $entityKey ELSE EntityKey END,
                 ReviewStatus = $reviewStatus,
                 ReviewedAt = $reviewedAt
             WHERE Id = $fieldId AND ReviewStatus = 'Pending'
