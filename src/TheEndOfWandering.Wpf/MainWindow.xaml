@@ -886,9 +886,12 @@
                                                  VerticalScrollBarVisibility="Auto"
                                                  ToolTip="한 줄에 스탯 키=가중치 형식으로 입력하세요. 예: CRIT_RATE=2" />
                                         <DockPanel Margin="0,6,0,0">
-                                            <Button Content="가중치 적용 및 점수순 정렬" Click="ApplyEchoLibraryScoreSort_Click"
-                                                    Style="{StaticResource PrimaryButton}" Padding="12,6"
-                                                    DockPanel.Dock="Right" />
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Content="가중치 저장" Click="SaveEchoLibraryWeights_Click"
+                                                        Style="{StaticResource GhostButton}" Padding="10,6" Margin="0,0,5,0" />
+                                                <Button Content="가중치 적용 및 점수순 정렬" Click="ApplyEchoLibraryScoreSort_Click"
+                                                        Style="{StaticResource PrimaryButton}" Padding="12,6" />
+                                            </StackPanel>
                                             <TextBlock Text="{Binding EchoLibraryScoreMessage}" Style="{StaticResource Caption}"
                                                        TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
                                         </DockPanel>
