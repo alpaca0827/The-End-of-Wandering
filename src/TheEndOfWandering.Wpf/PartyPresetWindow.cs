@@ -271,7 +271,7 @@ public sealed class PartyPresetWindow : Window
             Filter = "PNG 이미지 (*.png)|*.png",
             DefaultExt = ".png",
             AddExtension = true,
-            FileName = $"{_nameBox.Text.Trim()}_party.png"
+            FileName = $"{CreateSafeFileName(_nameBox.Text)}_party.png"
         };
         if (dialog.ShowDialog(this) != true)
             return;
@@ -310,6 +310,16 @@ public sealed class PartyPresetWindow : Window
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
+    private static string CreateSafeFileName(string value)
+    {
+        var invalidCharacters = Path.GetInvalidFileNameChars();
+        var safeName = new string(value.Trim()
+            .Select(character => invalidCharacters.Contains(character) ? '_' : character)
+            .ToArray())
+            .Trim('.', ' ');
+        return string.IsNullOrWhiteSpace(safeName) ? "party" : safeName;
+    }
+
     private async Task DeleteAsync()
     {
         if (_selectedPresetId is not long id)
