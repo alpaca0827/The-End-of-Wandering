@@ -601,3 +601,20 @@ Issue #106: https://github.com/alpaca0827/The-End-of-Wandering/issues/106
 - [ ] Windows CI 결과 확인
 
 Issue #108: https://github.com/alpaca0827/The-End-of-Wandering/issues/108
+
+
+### 2026-12-16 — 파티 프리셋 저장 기반 1차 구현
+
+- [x] 파티 프리셋과 3개 멤버 슬롯 Domain 모델 추가
+- [x] 이름/슬롯 범위/중복 공명자/빌드 참조 조건을 Application 경계에서 검증
+- [x] SQLite 스키마 v10에 파티 프리셋 및 슬롯 테이블 추가
+- [x] 신규 DB와 기존 v9 DB가 순차 마이그레이션을 통해 v10으로 올라가도록 구성
+- [x] 프리셋 CRUD 및 슬롯 1~3 순서, 빈 슬롯 저장/조회 구현
+- [x] 선택한 빌드가 같은 공명자에 속하는지 트랜잭션 내에서 확인
+- [x] 잘못된 빌드 참조로 수정이 실패해도 기존 프리셋을 보존하도록 구성
+- [x] DB 백업 복원에서 스키마 v10 및 파티 테이블 검증 지원
+- [ ] Windows CI 결과 확인
+- [ ] 다음 단계: WPF 파티 편집 화면과 사이드바 연결
+- [ ] 파티 구성 이미지 내보내기 및 시뮬레이션은 후속 단계
+
+Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
