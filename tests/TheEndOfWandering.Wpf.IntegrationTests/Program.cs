@@ -17,6 +17,7 @@ await RunDiagnosticsLogExportTestsAsync();
 RunEchoStatNormalizationTests();
 RunEchoStatScoringTests();
 RunEchoLibraryScoringTests();
+RunEchoStatWeightProfileTests();
 RunDomainRuleTests();
 await RunScanUseCaseTestsAsync();
 
@@ -1125,6 +1126,35 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
     }
 
     Console.WriteLine("PASS: Reviewed Echo scan import into the un-equipped library, duplicate-stat validation, and transaction rollback.");
+}
+
+static void RunEchoStatWeightProfileTests()
+{
+    var parsed = EchoStatWeightProfileRules.Parse("CRIT_RATE = 2\nCRIT_DMG=1.25; ATK_PCT=-0.5");
+    Assert(parsed.Count == 3 && parsed["crit_rate"] == 2 &&
+        parsed["CRIT_DMG"] == 1.25 && parsed["atk_pct"] == -0.5,
+        "가중치 프로필은 줄바꿈/세미콜론 구분, 공백 제거, 소수 및 음수 값을 지원해야 합니다.");
+
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("ATK=1\natk=2"),
+        "대소문자 무시 중복 가중치 키를 거부해야 합니다.");
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("ATK=NaN"),
+        "NaN 가중치를 프로필에서 거부해야 합니다.");
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("ATK=Infinity"),
+        "무한대 가중치를 프로필에서 거부해야 합니다.");
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("ATK=one"),
+        "숫자가 아닌 가중치를 거부해야 합니다.");
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("ATK=1=2"),
+        "구분자가 여러 개인 잘못된 항목을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => EchoStatWeightProfileRules.Parse("  "),
+        "빈 가중치 프로필을 거부해야 합니다.");
+
+    Console.WriteLine("PASS: Echo stat weight profile parsing.");
 }
 
 static void RunEchoLibraryScoringTests()
