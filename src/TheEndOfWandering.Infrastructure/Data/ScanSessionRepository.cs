@@ -194,6 +194,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
             ? correctedValue.Value.ToString("R", CultureInfo.InvariantCulture)
             : DBNull.Value);
         command.Parameters.AddWithValue("$unit", (object?)Normalize(correctedUnit) ?? DBNull.Value);
+        command.Parameters.AddWithValue("$entityKey", (object?)Normalize(correctedEntityKey) ?? DBNull.Value);
         command.Parameters.AddWithValue("$reviewedAt", DateTimeOffset.UtcNow.ToString("O"));
         command.Parameters.AddWithValue("$fieldId", fieldId);
         if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
