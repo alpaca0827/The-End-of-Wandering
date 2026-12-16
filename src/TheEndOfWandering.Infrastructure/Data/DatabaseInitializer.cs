@@ -660,6 +660,30 @@ public sealed class DatabaseInitializer
             CREATE INDEX IX_PartyPresetMembers_Resonator
             ON PartyPresetMembers(ResonatorId);
 
+            CREATE UNIQUE INDEX IX_PartyPresetMembers_UniqueResonator
+            ON PartyPresetMembers(PresetId, ResonatorId)
+            WHERE ResonatorId IS NOT NULL;
+
+            CREATE TRIGGER TR_PartyPresetMembers_ValidateBuildInsert
+            BEFORE INSERT ON PartyPresetMembers
+            WHEN NEW.BuildId IS NOT NULL
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds b
+                    WHERE b.Id = NEW.BuildId AND b.ResonatorId = NEW.ResonatorId
+                ) THEN RAISE(ABORT, 'Party preset build must belong to the selected resonator') END;
+            END;
+
+            CREATE TRIGGER TR_PartyPresetMembers_ValidateBuildUpdate
+            BEFORE UPDATE OF ResonatorId, BuildId ON PartyPresetMembers
+            WHEN NEW.BuildId IS NOT NULL
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds b
+                    WHERE b.Id = NEW.BuildId AND b.ResonatorId = NEW.ResonatorId
+                ) THEN RAISE(ABORT, 'Party preset build must belong to the selected resonator') END;
+            END;
+
             INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
             VALUES (10, 'Add local party presets', $appliedAt);
 
