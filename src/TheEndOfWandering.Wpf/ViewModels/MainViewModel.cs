@@ -168,7 +168,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string EchoLibrarySearchText { get => _echoLibrarySearchText; set { if (SetField(ref _echoLibrarySearchText, value)) EchoLibraryView.Refresh(); } }
     public string SelectedEchoLibraryCost { get => _selectedEchoLibraryCost; set { if (SetField(ref _selectedEchoLibraryCost, value)) EchoLibraryView.Refresh(); } }
     public string SelectedEchoLibrarySet { get => _selectedEchoLibrarySet; set { if (SetField(ref _selectedEchoLibrarySet, value)) EchoLibraryView.Refresh(); } }
-    public string SelectedEchoLibrarySort { get => _selectedEchoLibrarySort; set { if (SetField(ref _selectedEchoLibrarySort, value)) ApplyEchoLibrarySort(); } }
+    public string SelectedEchoLibrarySort
+    {
+        get => _selectedEchoLibrarySort;
+        set
+        {
+            if (!SetField(ref _selectedEchoLibrarySort, value)) return;
+            if (value != "가중 점수순")
+                _echoLibraryScoreLoadVersion++;
+            ApplyEchoLibrarySort();
+        }
+    }
     public string EchoLibraryWeightsText { get => _echoLibraryWeightsText; set => SetField(ref _echoLibraryWeightsText, value); }
     public string EchoLibraryScoreMessage { get => _echoLibraryScoreMessage; private set => SetField(ref _echoLibraryScoreMessage, value); }
     public ScanScreenType SelectedScanScreenType
@@ -998,26 +1008,62 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public async Task ApplyEchoLibraryScoreSortAsync()
     {
-        var loadVersion = ++_echoLibraryScoreLoadVersion;
+        var scoreVersion = ++_echoLibraryScoreLoadVersion;
+        var libraryVersion = _echoLibraryLoadVersion;
         try
         {
             var weights = EchoStatWeightProfileRules.Parse(EchoLibraryWeightsText);
             var ranked = await _echoLibraryUseCases.GetRankedByScoreAsync(weights);
-            if (loadVersion != _echoLibraryScoreLoadVersion)
+            if (scoreVersion != _echoLibraryScoreLoadVersion ||
+                libraryVersion != _echoLibraryLoadVersion)
                 return;
 
             _echoLibraryScores = ranked.ToDictionary(item => item.Echo.Id, item => item.Score.TotalScore);
             SelectedEchoLibrarySort = "가중 점수순";
-
-            var unweightedCount = ranked.Sum(item =>
-                item.Score.UnweightedStatKeys.Count + item.Score.UnscoredStatKeys.Count);
-            EchoLibraryScoreMessage = $"에코 {ranked.Count}개 점수 계산 완료 · 가중치 미적용/숫자 미확인 스탯 {unweightedCount}개";
+            UpdateEchoLibraryScoreMessage(ranked);
         }
         catch (Exception ex)
         {
-            if (loadVersion == _echoLibraryScoreLoadVersion)
+            if (scoreVersion == _echoLibraryScoreLoadVersion &&
+                libraryVersion == _echoLibraryLoadVersion)
                 EchoLibraryScoreMessage = $"점수를 계산하지 못했습니다: {ex.Message}";
         }
+    }
+
+    private async Task RefreshEchoLibraryScoresAsync(int libraryVersion)
+    {
+        var scoreVersion = ++_echoLibraryScoreLoadVersion;
+        try
+        {
+            var weights = EchoStatWeightProfileRules.Parse(EchoLibraryWeightsText);
+            var ranked = await _echoLibraryUseCases.GetRankedByScoreAsync(weights);
+            if (scoreVersion != _echoLibraryScoreLoadVersion ||
+                libraryVersion != _echoLibraryLoadVersion ||
+                SelectedEchoLibrarySort != "가중 점수순")
+                return;
+
+            _echoLibraryScores = ranked.ToDictionary(item => item.Echo.Id, item => item.Score.TotalScore);
+            UpdateEchoLibraryScoreMessage(ranked);
+            EchoLibraryView.Refresh();
+        }
+        catch (Exception ex)
+        {
+            if (scoreVersion != _echoLibraryScoreLoadVersion ||
+                libraryVersion != _echoLibraryLoadVersion ||
+                SelectedEchoLibrarySort != "가중 점수순")
+                return;
+
+            _echoLibraryScores = new Dictionary<long, double>();
+            EchoLibraryScoreMessage = $"에코 목록 갱신 후 점수를 다시 계산하지 못했습니다: {ex.Message}";
+            SelectedEchoLibrarySort = "최근 저장순";
+        }
+    }
+
+    private void UpdateEchoLibraryScoreMessage(IReadOnlyCollection<EchoLibraryScore> ranked)
+    {
+        var unweightedCount = ranked.Sum(item =>
+            item.Score.UnweightedStatKeys.Count + item.Score.UnscoredStatKeys.Count);
+        EchoLibraryScoreMessage = $"에코 {ranked.Count}개 점수 계산 완료 · 가중치 미적용/숫자 미확인 스탯 {unweightedCount}개";
     }
 
     public void ResetEchoLibraryFilters()
@@ -1050,6 +1096,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private async Task LoadEchoLibraryAsync()
     {
         var loadVersion = ++_echoLibraryLoadVersion;
+        _echoLibraryScoreLoadVersion++;
         IReadOnlyList<EchoLibraryRecord> items;
         try
         {
@@ -1071,6 +1118,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var setKey in items.Select(x => x.SetKey).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
             EchoLibrarySetOptions.Add(setKey!);
         EchoLibraryView.Refresh();
+
+        if (SelectedEchoLibrarySort == "가중 점수순")
+            await RefreshEchoLibraryScoresAsync(loadVersion);
     }
 
     
