@@ -82,6 +82,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private long _scanReviewFieldsLoadVersion;
     private bool _isUpdatingBuildComparisonSelection;
     private long _echoLibraryLoadVersion;
+    private long _echoLibraryScoreLoadVersion;
     private long _buildHistoryLoadVersion;
     private long _buildComparisonLoadVersion;
     private long _selectedBuildStatsLoadVersion;
@@ -997,10 +998,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public async Task ApplyEchoLibraryScoreSortAsync()
     {
+        var loadVersion = ++_echoLibraryScoreLoadVersion;
         try
         {
             var weights = EchoStatWeightProfileRules.Parse(EchoLibraryWeightsText);
             var ranked = await _echoLibraryUseCases.GetRankedByScoreAsync(weights);
+            if (loadVersion != _echoLibraryScoreLoadVersion)
+                return;
+
             _echoLibraryScores = ranked.ToDictionary(item => item.Echo.Id, item => item.Score.TotalScore);
             SelectedEchoLibrarySort = "가중 점수순";
 
@@ -1010,7 +1015,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            EchoLibraryScoreMessage = $"점수를 계산하지 못했습니다: {ex.Message}";
+            if (loadVersion == _echoLibraryScoreLoadVersion)
+                EchoLibraryScoreMessage = $"점수를 계산하지 못했습니다: {ex.Message}";
         }
     }
 
