@@ -174,8 +174,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set
         {
             if (!SetField(ref _selectedEchoLibrarySort, value)) return;
-            if (value != "가중 점수순")
-                _echoLibraryScoreLoadVersion++;
+            if (value == "가중 점수순")
+            {
+                ApplyEchoLibrarySort();
+                _ = ApplyEchoLibraryScoreSortAsync();
+                return;
+            }
+
+            _echoLibraryScoreLoadVersion++;
             ApplyEchoLibrarySort();
         }
     }
@@ -1024,9 +1030,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            if (scoreVersion == _echoLibraryScoreLoadVersion &&
-                libraryVersion == _echoLibraryLoadVersion)
-                EchoLibraryScoreMessage = $"점수를 계산하지 못했습니다: {ex.Message}";
+            if (scoreVersion != _echoLibraryScoreLoadVersion ||
+                libraryVersion != _echoLibraryLoadVersion)
+                return;
+
+            EchoLibraryScoreMessage = $"점수를 계산하지 못했습니다: {ex.Message}";
+            if (SelectedEchoLibrarySort == "가중 점수순")
+            {
+                _echoLibraryScores = new Dictionary<long, double>();
+                SelectedEchoLibrarySort = "최근 저장순";
+            }
         }
     }
 
