@@ -1037,7 +1037,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
-    private async Task RefreshEchoLibraryScoresAsync(int libraryVersion)
+    private async Task RefreshEchoLibraryScoresAsync(long libraryVersion)
     {
         var scoreVersion = ++_echoLibraryScoreLoadVersion;
         try
