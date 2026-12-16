@@ -513,3 +513,11 @@ Issue #84: https://github.com/alpaca0827/The-End-of-Wandering/issues/84
 - [x] Windows CI 결과 확인 — run 49528622973 성공
 
 Issue #86: https://github.com/alpaca0827/The-End-of-Wandering/issues/86
+
+## OCR 스캔 취소 경계 보강
+
+- 게임 창 캡처 전에 취소 토큰을 확인해 이미 취소된 작업은 캡처를 시작하지 않습니다.
+- 이미지 OCR 호출 전과 OCR 완료 직후에도 취소를 확인해, 취소를 즉시 관찰하지 못하는 OCR 공급자가 반환하더라도 결과 파싱을 진행하지 않습니다.
+- Tesseract 엔진 잠금 대기 중 취소된 작업은 잠금을 획득한 뒤 실제 인식에 진입하지 않습니다.
+- 통합 테스트에 캡처 전 취소, OCR 전 취소, OCR 공급자 실행 중 취소 시나리오를 추가했습니다.
+- Issue #88: https://github.com/alpaca0827/The-End-of-Wandering/issues/88
