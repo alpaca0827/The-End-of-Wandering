@@ -312,7 +312,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             if (value is not null)
             {
                 NewResonatorName = value.Name;
-                NewElement = value.ElementKey ?? "";
+                NewElement = value.ElementDisplayName == "미지정" ? "" : value.ElementDisplayName;
                 NewWeaponType = value.WeaponTypeKey ?? "";
                 _ = LoadBuildHistoryAsync();
             }
@@ -665,6 +665,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 StatusMessage = $"데이터를 불러오지 못했습니다: {ex.Message}";
         }
     }
+
+    public Task RefreshResonatorImagesAsync() =>
+        LoadResonatorsAsync(SelectedResonator?.Id);
 
     private async Task<bool> LoadResonatorsAsync(
         long? selectId,
