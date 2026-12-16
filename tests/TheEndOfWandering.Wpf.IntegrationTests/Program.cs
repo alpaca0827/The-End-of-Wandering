@@ -770,6 +770,25 @@ static async Task RunScanUseCaseTestsAsync()
         result.Fields[1].StatKey == "CRIT_RATE" && result.Fields[1].Candidate.ParsedValue == 65.5,
         "스캔 유스케이스는 OCR 후보를 도메인 스탯 키로 매핑해야 합니다.");
 
+    var invalidFrames = new[]
+    {
+        new CapturedFrame(Array.Empty<byte>(), 1920, 1080, DateTimeOffset.UtcNow),
+        new CapturedFrame(null!, 1920, 1080, DateTimeOffset.UtcNow),
+        new CapturedFrame(new byte[] { 1, 2, 3 }, 0, 1080, DateTimeOffset.UtcNow),
+        new CapturedFrame(new byte[] { 1, 2, 3 }, 1920, -1, DateTimeOffset.UtcNow)
+    };
+    foreach (var invalidFrame in invalidFrames)
+    {
+        var invalidFrameOcr = new TestOcrProvider(new[] { new OcrTextBlock { Text = "공격력 100" } });
+        var invalidFrameUseCases = new ScanUseCases(capture, invalidFrameOcr,
+            new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+        var invalidFrameResult = await invalidFrameUseCases.ScanImageAsync(
+            ScanScreenType.ResonatorDetails, invalidFrame, CancellationToken.None);
+        Assert(!invalidFrameResult.Success && invalidFrameResult.Frame == invalidFrame &&
+            invalidFrameOcr.RecognitionCount == 0,
+            "잘못된 캡처 프레임은 OCR 공급자를 호출하지 않고 실패 결과로 반환해야 합니다.");
+    }
+
     using (var cancelledBeforeCapture = new CancellationTokenSource())
     {
         cancelledBeforeCapture.Cancel();
