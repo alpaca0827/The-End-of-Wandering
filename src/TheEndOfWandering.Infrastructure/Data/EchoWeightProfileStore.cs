@@ -6,6 +6,7 @@ namespace TheEndOfWandering.Infrastructure.Data;
 public sealed class EchoWeightProfileStore
 {
     public const int MaximumProfileLength = 4096;
+    private static readonly UTF8Encoding StrictUtf8 = new(false, true);
     private readonly string _profilePath;
 
     public EchoWeightProfileStore(string dataDirectory)
@@ -25,7 +26,7 @@ public sealed class EchoWeightProfileStore
         if (info.Length > MaximumProfileLength)
             throw new InvalidDataException("저장된 가중치 프로필이 허용 크기를 초과합니다.");
 
-        var profile = await File.ReadAllTextAsync(_profilePath, Encoding.UTF8, cancellationToken);
+        var profile = await File.ReadAllTextAsync(_profilePath, StrictUtf8, cancellationToken);
         if (string.IsNullOrWhiteSpace(profile))
             return null;
 
@@ -36,7 +37,7 @@ public sealed class EchoWeightProfileStore
     public async Task SaveAsync(string profile, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(profile);
-        if (Encoding.UTF8.GetByteCount(profile) > MaximumProfileLength)
+        if (StrictUtf8.GetByteCount(profile) > MaximumProfileLength)
             throw new ArgumentOutOfRangeException(nameof(profile), "가중치 프로필은 4KB 이하여야 합니다.");
 
         EchoStatWeightProfileRules.Parse(profile);
@@ -47,7 +48,7 @@ public sealed class EchoWeightProfileStore
         var temporaryPath = _profilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            await File.WriteAllTextAsync(temporaryPath, profile, new UTF8Encoding(false), cancellationToken);
+            await File.WriteAllTextAsync(temporaryPath, profile, StrictUtf8, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             File.Move(temporaryPath, _profilePath, true);
         }
