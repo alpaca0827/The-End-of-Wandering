@@ -1145,8 +1145,8 @@ static void RunEchoStatScoringTests()
     Assert(Math.Abs(result.TotalScore - 32.35) < 0.000001 &&
         result.Contributions.Count == 2 &&
         result.Contributions[0].StatKey == "CRIT_RATE" &&
-        result.Contributions[0].WeightedValue == 17.2 &&
-        result.Contributions[1].WeightedValue == 15.15,
+        Math.Abs(result.Contributions[0].WeightedValue - 17.2) < 0.000001 &&
+        Math.Abs(result.Contributions[1].WeightedValue - 15.15) < 0.000001,
         "사용자 가중치로 스탯별 기여도와 총점을 계산해야 합니다.");
     Assert(result.UnscoredStatKeys.SequenceEqual(new[] { "CRIT_DMG" }) &&
         result.UnweightedStatKeys.Count == 0 &&
