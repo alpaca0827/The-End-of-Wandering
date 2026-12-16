@@ -534,6 +534,7 @@ Issue #86: https://github.com/alpaca0827/The-End-of-Wandering/issues/86
 
 ### 2026-12-16 — 게임 화면 캡처 GDI 리소스 정리
 
-- [ ] 화면 DC, 메모리 DC, 비트맵 핸들의 생성 실패를 각각 확인
-- [ ] BitBlt 실패를 포함한 모든 종료 경로에서 선택된 GDI 객체를 복원한 뒤 핸들 해제
-- [ ] 실제 게임 창 캡처는 Windows 로컬 테스트에서 별도 확인 — [Issue #96](https://github.com/alpaca0827/The-End-of-Wandering/issues/96)
+- [x] 화면 DC, 메모리 DC, 비트맵 핸들의 생성 실패를 각각 확인
+- [x] BitBlt 실패를 포함한 모든 종료 경로에서 선택된 GDI 객체를 복원한 뒤 핸들 해제
+- [x] Windows CI run 49739660665에서 WPF/WinForms 빌드 및 테스트 성공
+- [ ] 실제 게임 창 캡처와 반복 캡처 후 리소스 안정성 확인 — [Issue #96](https://github.com/alpaca0827/The-End-of-Wandering/issues/96)
