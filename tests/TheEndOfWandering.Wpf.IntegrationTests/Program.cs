@@ -16,6 +16,7 @@ RunLoggerTests();
 await RunDiagnosticsLogExportTestsAsync();
 RunEchoStatNormalizationTests();
 RunEchoStatScoringTests();
+RunEchoLibraryScoringTests();
 RunDomainRuleTests();
 await RunScanUseCaseTestsAsync();
 
@@ -1124,6 +1125,82 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
     }
 
     Console.WriteLine("PASS: Reviewed Echo scan import into the un-equipped library, duplicate-stat validation, and transaction rollback.");
+}
+
+static void RunEchoLibraryScoringTests()
+{
+    var echoes = new[]
+    {
+        new EchoLibraryRecord
+        {
+            Id = 2,
+            NameRaw = "Zeta",
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+            SubStats = new List<EchoStatInput>
+            {
+                new() { StatKey = "CRIT_RATE", NumericValue = 8.6, Unit = "%" },
+                new() { StatKey = "ATK_PCT", NumericValue = 10.1, Unit = "%" }
+            }
+        },
+        new EchoLibraryRecord
+        {
+            Id = 1,
+            NameRaw = "Alpha",
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+            SubStats = new List<EchoStatInput>
+            {
+                new() { StatKey = "CRIT_RATE", NumericValue = 5, Unit = "%" }
+            }
+        },
+        new EchoLibraryRecord
+        {
+            Id = 3,
+            NameRaw = "No values",
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", RawValue = "44%" },
+            SubStats = new List<EchoStatInput>()
+        }
+    };
+
+    var ranked = EchoLibraryScoringRules.Rank(
+        echoes,
+        new Dictionary<string, double>
+        {
+            ["CRIT_DMG"] = 1,
+            ["CRIT_RATE"] = 2,
+            ["ATK_PCT"] = 1
+        });
+
+    Assert(ranked.Count == 3 &&
+        ranked[0].Echo.NameRaw == "Zeta" &&
+        ranked[1].Echo.NameRaw == "Alpha" &&
+        ranked[2].Echo.NameRaw == "No values",
+        "에코 보관함은 가중 점수가 높은 순서로 정렬해야 합니다.");
+    Assert(Math.Abs(ranked[0].Score.TotalScore - 71.3) < 0.000001 &&
+        Math.Abs(ranked[1].Score.TotalScore - 54) < 0.000001 &&
+        ranked[2].Score.UnscoredStatKeys.SequenceEqual(new[] { "CRIT_DMG" }),
+        "에코별 주옵션과 부옵션을 함께 점수화하고 원본 숫자가 없는 항목은 점수에서 제외해야 합니다.");
+
+    var ties = EchoLibraryScoringRules.Rank(
+        new[]
+        {
+            new EchoLibraryRecord
+            {
+                Id = 10,
+                NameRaw = "Beta",
+                MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 10 }
+            },
+            new EchoLibraryRecord
+            {
+                Id = 11,
+                NameRaw = "Alpha",
+                MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 10 }
+            }
+        },
+        new Dictionary<string, double> { ["ATK"] = 1 });
+    Assert(ties[0].Echo.NameRaw == "Alpha" && ties[1].Echo.NameRaw == "Beta",
+        "동점 에코는 이름순으로 안정적으로 정렬해야 합니다.");
+
+    Console.WriteLine("PASS: Echo library weighted ranking.");
 }
 
 static void RunEchoStatScoringTests()
