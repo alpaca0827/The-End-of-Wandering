@@ -412,6 +412,13 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo { FileName = directory, UseShellExecute = true });
     }
 
+    private async void RefreshResonatorImages_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.RefreshResonatorImagesAsync();
+        MessageBox.Show("공명자 이미지 목록을 새로고침했습니다.", "이미지 새로고침",
+            MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     private async void AddResonator_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.AddResonatorAsync();
