@@ -224,3 +224,18 @@
   ```powershell
   dotnet run --project .\\src\\TheEndOfWandering.Wpf\\TheEndOfWandering.Wpf.csproj -- --database "$env:TEMP\\TheEndOfWandering-Test\\wandering.db"
   ```
+
+
+## 2026-12-16 파티 프리셋 저장 기반 — UI 이전 단계
+
+- Domain에 파티 프리셋과 1~3번 슬롯 모델을 추가했습니다.
+- Application에 프리셋 조회/생성/수정/삭제 유스케이스와 입력 검증을 추가했습니다.
+- SQLite 스키마 v10에서 프리셋 메타데이터와 세 멤버 슬롯을 저장합니다.
+- 슬롯은 공명자/빌드가 모두 비어 있을 수 있으며, 빌드는 반드시 같은 슬롯의 공명자에 속해야 합니다.
+- 한 파티에 같은 공명자를 중복 배치할 수 없고, 슬롯은 정확히 1~3번으로 구성됩니다.
+- 프리셋 수정은 단일 트랜잭션이며, 잘못된 빌드 참조나 저장 오류가 발생하면 기존 프리셋을 보존합니다.
+- 전체 DB 백업/복원 검증은 스키마 v10 및 파티 테이블을 인식하도록 갱신했습니다.
+- SQLite 통합 테스트에 CRUD, 빈 슬롯, 정렬, 중복 공명자, 다른 공명자의 빌드 연결 거부, 실패한 수정의 기존 데이터 보존을 추가했습니다.
+- 현재 변경은 Domain/Application/Infrastructure와 자동화 테스트까지만 포함하며 WPF 편집 화면은 아직 연결하지 않았습니다.
+- WPF UI 구현 후 Windows 데스크톱에서 파티 생성·편집·삭제와 선택 빌드 연결을 수동 검증해야 합니다.
+
