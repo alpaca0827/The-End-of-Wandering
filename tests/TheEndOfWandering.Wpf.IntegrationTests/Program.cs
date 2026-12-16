@@ -1949,6 +1949,33 @@ static async Task RunPartyPresetTestsAsync(
         saved.Members[1].ResonatorId is null && saved.Members[2].ResonatorId is null,
         "파티 프리셋은 이름, 설명, 순서가 있는 세 슬롯과 빈 슬롯을 함께 저장해야 합니다.");
 
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var crossBuild = connection.CreateCommand();
+        crossBuild.CommandText = """
+            UPDATE PartyPresetMembers
+            SET ResonatorId = $otherResonatorId, BuildId = $buildId
+            WHERE PresetId = $presetId AND SlotIndex = 2;
+            """;
+        crossBuild.Parameters.AddWithValue("$otherResonatorId", otherResonatorId);
+        crossBuild.Parameters.AddWithValue("$buildId", buildId);
+        crossBuild.Parameters.AddWithValue("$presetId", presetId);
+        await ExpectThrows<SqliteException>(() => crossBuild.ExecuteNonQueryAsync(),
+            "SQLite 트리거도 다른 공명자의 빌드 연결을 차단해야 합니다.");
+
+        await using var duplicateResonator = connection.CreateCommand();
+        duplicateResonator.CommandText = """
+            UPDATE PartyPresetMembers
+            SET ResonatorId = $resonatorId
+            WHERE PresetId = $presetId AND SlotIndex = 2;
+            """;
+        duplicateResonator.Parameters.AddWithValue("$resonatorId", resonatorId);
+        duplicateResonator.Parameters.AddWithValue("$presetId", presetId);
+        await ExpectThrows<SqliteException>(() => duplicateResonator.ExecuteNonQueryAsync(),
+            "SQLite 고유 인덱스도 파티 내 공명자 중복을 차단해야 합니다.");
+    }
+
     await useCases.UpdateAsync(presetId, "수정된 파티", null, members);
     var updated = (await useCases.GetAllAsync()).Single(x => x.Id == presetId);
     Assert(updated.Name == "수정된 파티" && updated.Description is null,
