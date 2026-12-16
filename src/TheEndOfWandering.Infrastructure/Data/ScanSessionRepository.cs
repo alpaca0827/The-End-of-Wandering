@@ -157,6 +157,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
         string? correctedRawValue = null,
         double? correctedValue = null,
         string? correctedUnit = null,
+        string? correctedEntityKey = null,
         CancellationToken cancellationToken = default)
     {
         if (fieldId <= 0)
