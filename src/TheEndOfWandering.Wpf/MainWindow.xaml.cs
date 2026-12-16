@@ -419,6 +419,21 @@ public partial class MainWindow : Window
             MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
+    private void OpenEchoImages_Click(object sender, RoutedEventArgs e)
+    {
+        var app = (App)System.Windows.Application.Current;
+        var directory = Path.Combine(app.DataPaths.DataDirectory, "EchoImages");
+        Directory.CreateDirectory(directory);
+        Process.Start(new ProcessStartInfo { FileName = directory, UseShellExecute = true });
+    }
+
+    private void RefreshEchoImages_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.RefreshEchoImages();
+        MessageBox.Show("에코 이미지 목록을 새로고침했습니다.", "이미지 새로고침",
+            MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     private async void AddResonator_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.AddResonatorAsync();
