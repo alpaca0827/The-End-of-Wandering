@@ -156,6 +156,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
         string reviewStatus,
         string? correctedRawValue = null,
         double? correctedValue = null,
+        string? correctedUnit = null,
         CancellationToken cancellationToken = default)
     {
         if (fieldId <= 0)
@@ -166,8 +167,11 @@ public sealed class ScanSessionRepository : IScanSessionRepository
             throw new ArgumentException("승인 작업에는 수정 값을 지정할 수 없습니다.");
         if (reviewStatus == "Corrected" &&
             (string.IsNullOrWhiteSpace(correctedRawValue) || correctedValue is null ||
-             double.IsNaN(correctedValue.Value) || double.IsInfinity(correctedValue.Value)))
-            throw new ArgumentException("수정 작업에는 유효한 원문과 숫자 값이 필요합니다.");
+             double.IsNaN(correctedValue.Value) || double.IsInfinity(correctedValue.Value) ||
+             correctedUnit is not ("" or "%")))
+            throw new ArgumentException("수정 작업에는 유효한 원문, 숫자 값 및 단위가 필요합니다.");
+        if (reviewStatus != "Corrected" && correctedUnit is not null)
+            throw new ArgumentException("수정 단위는 수정 작업에만 지정할 수 있습니다.", nameof(correctedUnit));
 
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
@@ -176,6 +180,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
             UPDATE ScanFieldResults
             SET RawValue = CASE WHEN $reviewStatus = 'Corrected' THEN $rawValue ELSE RawValue END,
                 ParsedValue = CASE WHEN $reviewStatus = 'Corrected' THEN $parsedValue ELSE ParsedValue END,
+                Unit = CASE WHEN $reviewStatus = 'Corrected' THEN $unit ELSE Unit END,
                 ReviewStatus = $reviewStatus,
                 ReviewedAt = $reviewedAt
             WHERE Id = $fieldId AND ReviewStatus = 'Pending'
@@ -186,6 +191,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
         command.Parameters.AddWithValue("$parsedValue", correctedValue.HasValue
             ? correctedValue.Value.ToString("R", CultureInfo.InvariantCulture)
             : DBNull.Value);
+        command.Parameters.AddWithValue("$unit", (object?)Normalize(correctedUnit) ?? DBNull.Value);
         command.Parameters.AddWithValue("$reviewedAt", DateTimeOffset.UtcNow.ToString("O"));
         command.Parameters.AddWithValue("$fieldId", fieldId);
         if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
