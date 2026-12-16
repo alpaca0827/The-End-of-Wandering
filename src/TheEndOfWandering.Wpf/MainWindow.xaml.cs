@@ -46,7 +46,7 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                MessageBox.Show($"저장된 에코 가중치를 불러오지 못했습니다.\\n{ex.Message}",
+                MessageBox.Show($"저장된 에코 가중치를 불러오지 못했습니다.\n{ex.Message}",
                     "가중치 불러오기 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
             await _viewModel.LoadAsync();
@@ -102,7 +102,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"진단 로그를 내보내지 못했습니다.\\n{ex.Message}",
+            MessageBox.Show($"진단 로그를 내보내지 못했습니다.\n{ex.Message}",
                 "로그 내보내기 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -119,7 +119,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"경로를 클립보드에 복사하지 못했습니다.\\n{ex.Message}",
+            MessageBox.Show($"경로를 클립보드에 복사하지 못했습니다.\n{ex.Message}",
                 "경로 복사 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -139,7 +139,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"폴더를 열지 못했습니다.\\n{ex.Message}",
+            MessageBox.Show($"폴더를 열지 못했습니다.\n{ex.Message}",
                 "폴더 열기 오류", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -454,7 +454,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"에코 가중치 프로필을 저장하지 못했습니다.\\n{ex.Message}",
+            MessageBox.Show($"에코 가중치 프로필을 저장하지 못했습니다.\n{ex.Message}",
                 "가중치 저장 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
