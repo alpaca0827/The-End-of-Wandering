@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -1135,6 +1136,22 @@ static void RunEchoStatWeightProfileTests()
     Assert(parsed.Count == 3 && parsed["crit_rate"] == 2 &&
         parsed["CRIT_DMG"] == 1.25 && parsed["atk_pct"] == -0.5,
         "가중치 프로필은 줄바꿈/세미콜론 구분, 공백 제거, 소수 및 음수 값을 지원해야 합니다.");
+
+    var originalCulture = CultureInfo.CurrentCulture;
+    try
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+        var invariantParsed = EchoStatWeightProfileRules.Parse("ATK=1.25");
+        Assert(invariantParsed["ATK"] == 1.25,
+            "가중치 소수점은 운영체제의 현재 문화권과 관계없이 점(.)으로 해석해야 합니다.");
+        ExpectThrowsSync<FormatException>(
+            () => EchoStatWeightProfileRules.Parse("ATK=1,25"),
+            "문화권에 따라 달라지는 쉼표 소수점은 프로필에서 허용하면 안 됩니다.");
+    }
+    finally
+    {
+        CultureInfo.CurrentCulture = originalCulture;
+    }
 
     ExpectThrowsSync<FormatException>(
         () => EchoStatWeightProfileRules.Parse("ATK=1\natk=2"),
