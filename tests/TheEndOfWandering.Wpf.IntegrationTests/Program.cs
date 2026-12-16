@@ -970,6 +970,9 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
 
     await ExpectThrows<InvalidOperationException>(() => useCases.AcceptAsync(stored[1].Id),
         "숫자 파싱에 실패한 필드는 바로 승인할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => repository.ReviewFieldAsync(stored[0].Id, "Accepted", correctedEntityKey: "ATK_PCT"),
+        "승인 작업에는 수정 스탯 키를 지정할 수 없어야 합니다.");
     await useCases.AcceptAsync(stored[0].Id);
     await useCases.CorrectAsync(stored[1].Id, stored[1].FieldKey, " 65.5％ ");
     await useCases.RejectAsync(stored[2].Id);
