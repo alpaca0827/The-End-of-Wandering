@@ -669,6 +669,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public Task RefreshResonatorImagesAsync() =>
         LoadResonatorsAsync(SelectedResonator?.Id);
 
+    public void RefreshEchoImages()
+    {
+        SelectedBuildEchoes = SelectedBuildEchoes.ToArray();
+    }
+
     private async Task<bool> LoadResonatorsAsync(
         long? selectId,
         long? requestVersion = null,
