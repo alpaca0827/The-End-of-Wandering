@@ -618,3 +618,15 @@ Issue #108: https://github.com/alpaca0827/The-End-of-Wandering/issues/108
 - [ ] 파티 구성 이미지 내보내기 및 시뮬레이션은 후속 단계
 
 Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
+
+
+### 2026-12-16 — 파티 프리셋 WPF 편집 화면
+
+- [x] 사이드바의 준비 중 항목을 실제 파티 프리셋 진입 버튼으로 교체
+- [x] 파티 목록과 신규 프리셋 작성 화면 추가
+- [x] 1~3번 슬롯별 공명자 선택 기능 추가
+- [x] 선택한 공명자의 빌드 이력에서 연결할 빌드를 선택하는 기능 추가
+- [x] 프리셋 생성·수정·삭제 및 재조회 연결
+- [ ] 최신 Windows CI 통과 확인
+- [ ] Windows 데스크톱에서 실제 화면 및 CRUD 수동 테스트
+
