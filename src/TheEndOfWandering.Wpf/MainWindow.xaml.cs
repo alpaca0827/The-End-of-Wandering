@@ -404,6 +404,14 @@ public partial class MainWindow : Window
         public List<EchoStatInput>? SubStats { get; set; }
     }
 
+    private void OpenResonatorImages_Click(object sender, RoutedEventArgs e)
+    {
+        var app = (App)System.Windows.Application.Current;
+        var directory = Path.Combine(app.DataPaths.DataDirectory, "ResonatorImages");
+        Directory.CreateDirectory(directory);
+        Process.Start(new ProcessStartInfo { FileName = directory, UseShellExecute = true });
+    }
+
     private async void AddResonator_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.AddResonatorAsync();
