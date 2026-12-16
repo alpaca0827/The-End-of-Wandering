@@ -5,6 +5,69 @@ namespace TheEndOfWandering.Infrastructure.Data;
 
 public sealed class DatabaseInitializer
 {
+    private static readonly (string Key, string Name, string? ElementKey, int Rarity)[] ResonatorCatalog =
+    {
+        ("sanhua", "산화", "Glacio", 4),
+        ("baizhi", "설지", "Glacio", 4),
+        ("lingyang", "능양", "Glacio", 5),
+        ("zhezhi", "절지", "Glacio", 5),
+        ("youhu", "유호", "Glacio", 4),
+        ("carlotta", "카를로타", "Glacio", 5),
+        ("lucilla", "루실라", "Glacio", 5),
+        ("hiyuki", "히유키", "Glacio", 5),
+        ("suisui", "수수", "Glacio", 5),
+        ("chixia", "치샤", "Fusion", 4),
+        ("encore", "앙코", "Fusion", 5),
+        ("mortefi", "모르테피", "Fusion", 4),
+        ("changli", "장리", "Fusion", 5),
+        ("brant", "브렌트", "Fusion", 5),
+        ("lupa", "루파", "Fusion", 5),
+        ("galbrena", "갈브레나", "Fusion", 5),
+        ("mornye", "모니에", "Fusion", 5),
+        ("aemeath", "에이메스", "Fusion", 5),
+        ("denia", "데니아", "Fusion", 5),
+        ("jingran", "경연", "Fusion", 5),
+        ("calcharo", "카카루", "Electro", 5),
+        ("yinlin", "음림", "Electro", 5),
+        ("yuanwu", "연무", "Electro", 4),
+        ("xiangli-yao", "상리요", "Electro", 5),
+        ("lumi", "루미", "Electro", 4),
+        ("augusta", "아우구스타", "Electro", 5),
+        ("buling", "복링", "Electro", 4),
+        ("rebecca", "레베카", "Electro", 5),
+        ("hsin", "여우의 별자리", "Electro", 5),
+        ("suoming", "쇄명", "Electro", 5),
+        ("yangyang", "양양", "Aero", 4),
+        ("aalto", "알토", "Aero", 4),
+        ("jiyan", "기염", "Aero", 5),
+        ("jianxin", "감심", "Aero", 5),
+        ("ciaccona", "샤콘", "Aero", 5),
+        ("cartethyia", "카르티시아", "Aero", 5),
+        ("iuno", "유노", "Aero", 5),
+        ("qiuyuan", "구원", "Aero", 5),
+        ("sigrika", "시그리카", "Aero", 5),
+        ("qingxiao", "청초", "Aero", 5),
+        ("verina", "벨리나", "Spectro", 5),
+        ("rover", "방랑자", null, 5),
+        ("jinhsi", "금희", "Spectro", 5),
+        ("shorekeeper", "파수인", "Spectro", 5),
+        ("phoebe", "페비", "Spectro", 5),
+        ("zani", "젠니", "Spectro", 5),
+        ("lynae", "린네", "Spectro", 5),
+        ("luuk-herssen", "루크 · 헤르센", "Spectro", 5),
+        ("lucy", "루시", "Spectro", 5),
+        ("lily", "릴리", "Spectro", 5),
+        ("taoqi", "도기", "Havoc", 4),
+        ("danjin", "단근", "Havoc", 4),
+        ("camellya", "카멜리아", "Havoc", 5),
+        ("roccia", "로코코", "Havoc", 5),
+        ("cantarella", "칸타렐라", "Havoc", 5),
+        ("phrolova", "플로로", "Havoc", 5),
+        ("chisa", "치사", "Havoc", 5),
+        ("yangyang-xuanling", "양양 · 현령", "Havoc", 5)
+    };
+
+
     private readonly string _connectionString;
 
     public string DatabasePath { get; }
@@ -45,7 +108,7 @@ public sealed class DatabaseInitializer
 
         var version = await GetVersionAsync(connection, cancellationToken);
 
-        if (version > 7)
+        if (version > 8)
             throw new InvalidOperationException($"지원하지 않는 데이터베이스 버전입니다. 현재 버전: {version}");
 
         if (version == 0)
@@ -85,7 +148,16 @@ public sealed class DatabaseInitializer
         }
 
         if (version == 6)
+        {
             await ApplyScanFieldUnitMigrationAsync(connection, cancellationToken);
+            version = 7;
+        }
+
+        if (version == 7)
+        {
+            await ApplyResonatorCatalogMigrationAsync(connection, cancellationToken);
+            version = 8;
+        }
 
         await using var check = connection.CreateCommand();
         check.CommandText = "PRAGMA foreign_key_check;";
@@ -471,6 +543,49 @@ public sealed class DatabaseInitializer
             """;
         command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task ApplyResonatorCatalogMigrationAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            ALTER TABLE GameResonators
+            ADD COLUMN Rarity INTEGER CHECK (Rarity IS NULL OR Rarity IN (4, 5));
+
+            CREATE INDEX IX_GameResonators_Rarity_Name
+            ON GameResonators(Rarity, Name COLLATE NOCASE);
+
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
+            VALUES (8, 'Seed released playable resonators', $appliedAt);
+
+            PRAGMA user_version = 8;
+            """;
+        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+
+        command.CommandText = """
+            INSERT OR IGNORE INTO GameResonators
+                (GameKey, Name, ElementKey, WeaponTypeKey, PortraitAssetKey, IsAvailable, UpdatedAt, Rarity)
+            VALUES
+                ($gameKey, $name, $elementKey, NULL, NULL, 1, $updatedAt, $rarity);
+            """;
+        foreach (var resonator in ResonatorCatalog)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            command.Parameters.Clear();
+            command.Parameters.AddWithValue("$gameKey", $"wuwa:{resonator.Key}");
+            command.Parameters.AddWithValue("$name", resonator.Name);
+            command.Parameters.AddWithValue("$elementKey", (object?)resonator.ElementKey ?? DBNull.Value);
+            command.Parameters.AddWithValue("$updatedAt", DateTimeOffset.UtcNow.ToString("O"));
+            command.Parameters.AddWithValue("$rarity", resonator.Rarity);
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
         await transaction.CommitAsync(cancellationToken);
     }
 
