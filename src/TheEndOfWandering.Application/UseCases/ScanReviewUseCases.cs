@@ -72,7 +72,7 @@ public sealed class ScanReviewUseCases
         if (!parsed.Success || parsed.NumericValue is null)
             throw new ArgumentException(parsed.Error ?? "수정 값은 유효한 숫자여야 합니다.", nameof(rawValue));
         return _repository.ReviewFieldAsync(
-            fieldId, "Corrected", rawValue.Trim(), parsed.NumericValue.Value, cancellationToken);
+            fieldId, "Corrected", rawValue.Trim(), parsed.NumericValue.Value, parsed.Unit, cancellationToken);
     }
 
     public Task RejectAsync(long fieldId, CancellationToken cancellationToken = default)
