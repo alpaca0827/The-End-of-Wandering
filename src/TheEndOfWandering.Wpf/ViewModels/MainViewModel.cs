@@ -721,7 +721,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         if (!ValidateInput()) return;
         var name = NewResonatorName;
-        var element = NewElement;
+        var elementInput = NewElement;
+        var element = NormalizeElementKey(elementInput);
         var weaponType = NewWeaponType;
         var initialSelectionId = SelectedResonator?.Id;
         try
@@ -731,7 +732,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var currentName = NewResonatorName;
             var currentElement = NewElement;
             var currentWeaponType = NewWeaponType;
-            var editorChanged = currentName != name || currentElement != element || currentWeaponType != weaponType;
+            var editorChanged = currentName != name || currentElement != elementInput || currentWeaponType != weaponType;
 
             if (!selectionChanged && !editorChanged)
                 ClearEditor();
@@ -762,7 +763,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (!ValidateInput()) return;
         var id = SelectedResonator.Id;
         var name = NewResonatorName;
-        var element = NewElement;
+        var elementInput = NewElement;
+        var element = NormalizeElementKey(elementInput);
         var weaponType = NewWeaponType;
         try
         {
@@ -771,7 +773,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             var currentName = NewResonatorName;
             var currentElement = NewElement;
             var currentWeaponType = NewWeaponType;
-            var editorChanged = currentName != name || currentElement != element || currentWeaponType != weaponType;
+            var editorChanged = currentName != name || currentElement != elementInput || currentWeaponType != weaponType;
 
             var refreshed = await LoadResonatorsAsync(currentSelectionId);
             if (!refreshed) return;
@@ -1526,6 +1528,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
         NewResonatorName = "";
         NewElement = "";
         NewWeaponType = "";
+    }
+
+    private static string? NormalizeElementKey(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        return value.Trim() switch
+        {
+            "응결" => "Glacio",
+            "용융" => "Fusion",
+            "전도" => "Electro",
+            "기류" => "Aero",
+            "회절" => "Spectro",
+            "인멸" => "Havoc",
+            "미지정" or "속성 변경 가능" => null,
+            var key => key
+        };
     }
 
     private bool ValidateInput()
