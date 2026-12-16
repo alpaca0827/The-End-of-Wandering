@@ -770,6 +770,48 @@ static async Task RunScanUseCaseTestsAsync()
         result.Fields[1].StatKey == "CRIT_RATE" && result.Fields[1].Candidate.ParsedValue == 65.5,
         "스캔 유스케이스는 OCR 후보를 도메인 스탯 키로 매핑해야 합니다.");
 
+    using (var cancelledBeforeCapture = new CancellationTokenSource())
+    {
+        cancelledBeforeCapture.Cancel();
+        var cancelledCapture = new TestScreenCapture(new ScreenCaptureResult(frame, null));
+        var cancelledOcr = new TestOcrProvider(new[] { new OcrTextBlock { Text = "공격력 100" } });
+        var cancelledUseCases = new ScanUseCases(cancelledCapture, cancelledOcr,
+            new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+        await ExpectThrows<OperationCanceledException>(
+            () => cancelledUseCases.ScanGameWindowAsync(ScanScreenType.ResonatorDetails, cancelledBeforeCapture.Token),
+            "취소된 게임 화면 스캔은 캡처를 시작하지 않아야 합니다.");
+        Assert(cancelledCapture.CaptureCount == 0 && cancelledOcr.RecognitionCount == 0,
+            "캡처 전 취소는 캡처와 OCR 호출을 모두 차단해야 합니다.");
+    }
+
+    using (var cancelledBeforeOcr = new CancellationTokenSource())
+    {
+        cancelledBeforeOcr.Cancel();
+        var cancelledOcr = new TestOcrProvider(new[] { new OcrTextBlock { Text = "공격력 100" } });
+        var cancelledUseCases = new ScanUseCases(capture, cancelledOcr,
+            new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+        await ExpectThrows<OperationCanceledException>(
+            () => cancelledUseCases.ScanImageAsync(ScanScreenType.ResonatorDetails, frame, cancelledBeforeOcr.Token),
+            "취소된 이미지 스캔은 OCR을 시작하지 않아야 합니다.");
+        Assert(cancelledOcr.RecognitionCount == 0,
+            "OCR 실행 전 취소는 OCR 공급자를 호출하면 안 됩니다.");
+    }
+
+    using (var cancelledDuringOcr = new CancellationTokenSource())
+    {
+        var cancellationIgnoringOcr = new TestOcrProvider(
+            new[] { new OcrTextBlock { Text = "공격력 100" } },
+            onRecognize: cancelledDuringOcr.Cancel,
+            observeCancellation: false);
+        var cancelledUseCases = new ScanUseCases(capture, cancellationIgnoringOcr,
+            new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+        await ExpectThrows<OperationCanceledException>(
+            () => cancelledUseCases.ScanImageAsync(ScanScreenType.ResonatorDetails, frame, cancelledDuringOcr.Token),
+            "OCR 공급자가 정상 반환하더라도 실행 중 취소된 스캔은 파싱 전에 중단해야 합니다.");
+        Assert(cancellationIgnoringOcr.RecognitionCount == 1,
+            "실행 중 취소 테스트는 OCR 공급자 호출 이후 취소되어야 합니다.");
+    }
+
     var parser = new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser();
     var malformedMetadata = parser.Parse(ScanScreenType.ResonatorDetails, new[]
     {
@@ -1670,7 +1712,9 @@ sealed class TestScreenCapture(ScreenCaptureResult result) : IScreenCapture
 sealed class TestOcrProvider(
     IReadOnlyList<OcrTextBlock> blocks,
     bool isAvailable = true,
-    string? unavailableReason = null) : IOcrProvider
+    string? unavailableReason = null,
+    Action? onRecognize = null,
+    bool observeCancellation = true) : IOcrProvider
 {
     public bool IsAvailable => isAvailable;
     public string? UnavailableReason => unavailableReason;
@@ -1679,7 +1723,9 @@ sealed class TestOcrProvider(
     public Task<IReadOnlyList<OcrTextBlock>> RecognizeAsync(byte[] pngBytes, CancellationToken cancellationToken)
     {
         RecognitionCount++;
-        cancellationToken.ThrowIfCancellationRequested();
+        onRecognize?.Invoke();
+        if (observeCancellation)
+            cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(blocks);
     }
 }
