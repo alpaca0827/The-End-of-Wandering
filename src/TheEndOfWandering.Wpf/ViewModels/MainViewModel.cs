@@ -174,14 +174,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set
         {
             if (!SetField(ref _selectedEchoLibrarySort, value)) return;
-            if (value == "가중 점수순")
-            {
-                ApplyEchoLibrarySort();
-                _ = ApplyEchoLibraryScoreSortAsync();
-                return;
-            }
-
-            _echoLibraryScoreLoadVersion++;
+            if (value != "가중 점수순")
+                _echoLibraryScoreLoadVersion++;
             ApplyEchoLibrarySort();
         }
     }
