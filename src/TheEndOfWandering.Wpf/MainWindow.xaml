@@ -556,11 +556,13 @@
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
                                     <DockPanel Margin="0,0,0,16" LastChildFill="True">
+                                        <Button DockPanel.Dock="Right" Content="이미지 새로고침" Click="RefreshResonatorImages_Click"
+                                                Style="{StaticResource GhostButton}" Padding="12,7" Margin="8,0,0,0" />
                                         <Button DockPanel.Dock="Right" Content="이미지 폴더 열기" Click="OpenResonatorImages_Click"
-                                                Style="{StaticResource GhostButton}" Padding="12,7" Margin="12,0,0,0" />
+                                                Style="{StaticResource GhostButton}" Padding="12,7" Margin="8,0,0,0" />
                                         <StackPanel>
                                             <TextBlock Text="공명자 목록" Style="{StaticResource Heading}" />
-                                            <TextBlock Text="사용 권한이 있는 이미지 파일을 폴더에 넣으면 목록에 표시됩니다." Style="{StaticResource Caption}" Margin="0,5,0,0" />
+                                            <TextBlock Text="PNG/JPG/JPEG 파일을 추가한 뒤 이미지 새로고침을 눌러주세요." Style="{StaticResource Caption}" Margin="0,5,0,0" />
                                         </StackPanel>
                                     </DockPanel>
                                     <ListBox Grid.Row="1" ItemsSource="{Binding Resonators}"
