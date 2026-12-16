@@ -25,7 +25,7 @@ public sealed class ResonatorPortraitConverter : IValueConverter
 
         try
         {
-            if (Application.Current is not App app || app.DataPaths is null)
+            if (System.Windows.Application.Current is not App app || app.DataPaths is null)
                 return null;
 
             var imageDirectory = Path.Combine(app.DataPaths.DataDirectory, "ResonatorImages");
