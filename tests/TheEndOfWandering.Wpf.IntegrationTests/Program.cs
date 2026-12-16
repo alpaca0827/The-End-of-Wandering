@@ -1812,7 +1812,7 @@ static void RunApplicationDataPathTests()
 static async Task RunEchoWeightProfileStoreTestsAsync()
 {
     var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.WeightProfileTests", Guid.NewGuid().ToString("N"));
-    var profile = "CRIT_RATE=2\\nCRIT_DMG=1.25;ATK_PCT=-0.5";
+    var profile = "CRIT_RATE=2\nCRIT_DMG=1.25;ATK_PCT=-0.5";
     try
     {
         var store = new EchoWeightProfileStore(root);
