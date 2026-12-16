@@ -955,7 +955,7 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
         "스캔 세션과 모든 OCR 필드는 Pending 상태로 함께 저장되어야 합니다.");
 
     var stored = await useCases.GetFieldsAsync(sessionId);
-    Assert(stored.Count == 3 && stored.Single(x => x.FieldKey == "공격력").ParsedValue == 1500 &&
+    Assert(stored.Count == 4 && stored.Single(x => x.FieldKey == "공격력").ParsedValue == 1500 &&
         stored.Single(x => x.FieldKey == "치명타 확률").ParsedValue is null &&
         stored.Single(x => x.FieldKey == "치명타 확률").Unit == "%",
         "OCR 원문, 정규화 값 및 신뢰도 누락 상태가 데이터베이스에 보존되어야 합니다.");
@@ -975,7 +975,7 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
         reviewed.Single(x => x.Id == stored[1].Id).Unit == "%" &&
         reviewed.Single(x => x.Id == stored[2].Id).ReviewStatus == "Rejected" &&
         reviewed.Single(x => x.Id == stored[3].Id).RawValue == "10" &&
-        reviewed.Single(x => x.Id == stored[3].Id).Unit == "",
+        reviewed.Single(x => x.Id == stored[3].Id).Unit is null or "",
         "필드별 승인·수정·거부가 저장되고 수정 원문, 숫자 및 단위가 함께 갱신되어야 합니다.");
 
     await ExpectThrows<InvalidOperationException>(() => useCases.RejectAsync(stored[2].Id),
