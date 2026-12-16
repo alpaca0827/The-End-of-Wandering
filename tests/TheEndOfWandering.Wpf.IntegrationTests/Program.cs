@@ -926,7 +926,11 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
         new ScanFieldResult(new ScanFieldCandidate
         {
             FieldKey = "방어력", RawValue = "900", ParsedValue = 900, Unit = "", Confidence = null
-        }, "DEF")
+        }, "DEF"),
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "추가 스탯", RawValue = "10%", ParsedValue = 10, Unit = "%"
+        }, "EXTRA")
     };
     var result = new ScanResult(true, null, null, Array.Empty<OcrTextBlock>(), fields);
     await ExpectThrows<ArgumentOutOfRangeException>(
@@ -947,7 +951,7 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
     var sessionId = await useCases.SaveAsync(resonatorId, ScanScreenType.ResonatorDetails, result);
     var history = await useCases.GetRecentAsync();
     var session = history.Single(x => x.Id == sessionId);
-    Assert(session.Status == "Completed" && session.FieldCount == 3 && session.PendingCount == 3,
+    Assert(session.Status == "Completed" && session.FieldCount == 4 && session.PendingCount == 4,
         "스캔 세션과 모든 OCR 필드는 Pending 상태로 함께 저장되어야 합니다.");
 
     var stored = await useCases.GetFieldsAsync(sessionId);
@@ -961,14 +965,18 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
     await useCases.AcceptAsync(stored[0].Id);
     await useCases.CorrectAsync(stored[1].Id, " 65.5％ ");
     await useCases.RejectAsync(stored[2].Id);
+    await useCases.CorrectAsync(stored[3].Id, "10");
 
     var reviewed = await useCases.GetFieldsAsync(sessionId);
     Assert(reviewed.Single(x => x.Id == stored[0].Id).ReviewStatus == "Accepted" &&
         reviewed.Single(x => x.Id == stored[1].Id).ReviewStatus == "Corrected" &&
         reviewed.Single(x => x.Id == stored[1].Id).ParsedValue == 65.5 &&
         reviewed.Single(x => x.Id == stored[1].Id).RawValue == "65.5％" &&
-        reviewed.Single(x => x.Id == stored[2].Id).ReviewStatus == "Rejected",
-        "필드별 승인·수정·거부가 각각 저장되고 수정 값이 정규화되어야 합니다.");
+        reviewed.Single(x => x.Id == stored[1].Id).Unit == "%" &&
+        reviewed.Single(x => x.Id == stored[2].Id).ReviewStatus == "Rejected" &&
+        reviewed.Single(x => x.Id == stored[3].Id).RawValue == "10" &&
+        reviewed.Single(x => x.Id == stored[3].Id).Unit == "",
+        "필드별 승인·수정·거부가 저장되고 수정 원문, 숫자 및 단위가 함께 갱신되어야 합니다.");
 
     await ExpectThrows<InvalidOperationException>(() => useCases.RejectAsync(stored[2].Id),
         "이미 검토한 필드는 다시 검토 처리할 수 없어야 합니다.");
