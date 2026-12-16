@@ -77,7 +77,8 @@ public sealed class GameWindowScreenCapture : IScreenCapture
             if (!BitBlt(memoryDc, 0, 0, width, height, screenDc, x, y, SrcCopy | CaptureBlt))
                 throw new InvalidOperationException("BitBlt 실패");
 
-            if (SelectObject(memoryDc, previous) == IntPtr.Zero)
+            var restored = SelectObject(memoryDc, previous);
+            if (restored == IntPtr.Zero || restored == new IntPtr(-1))
                 throw new InvalidOperationException("캡처 비트맵을 복원하지 못했습니다.");
             bitmapSelected = false;
 
