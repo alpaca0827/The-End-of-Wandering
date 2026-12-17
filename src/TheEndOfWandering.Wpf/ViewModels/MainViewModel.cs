@@ -76,6 +76,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _isScanning;
     private bool _isLoadingScanHistory;
     private long _scanHistoryLoadVersion;
+    private long _scanReviewFieldsLoadVersion;
     private bool _isUpdatingBuildComparisonSelection;
     private long _echoLibraryLoadVersion;
     private long _buildHistoryLoadVersion;
@@ -108,6 +109,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set
         {
             if (!SetField(ref _selectedScanSession, value)) return;
+            _scanReviewFieldsLoadVersion++;
             if (!_isLoadingScanHistory)
                 _scanHistoryLoadVersion++;
             OnPropertyChanged(nameof(CanApplyScanResults));
@@ -397,21 +399,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private async Task LoadScanReviewFieldsSafelyAsync(long sessionId)
     {
+        var loadTask = LoadScanReviewFieldsAsync(sessionId);
+        var loadVersion = _scanReviewFieldsLoadVersion;
         try
         {
-            await LoadScanReviewFieldsAsync(sessionId);
+            await loadTask;
         }
         catch (Exception ex)
         {
-            if (SelectedScanSession?.Id == sessionId)
+            if (loadVersion == _scanReviewFieldsLoadVersion && SelectedScanSession?.Id == sessionId)
                 ShowError("스캔 검토 필드를 불러오지 못했습니다.", ex);
         }
     }
 
     private async Task LoadScanReviewFieldsAsync(long sessionId)
     {
+        var loadVersion = ++_scanReviewFieldsLoadVersion;
         var fields = await _scanReviewUseCases.GetFieldsAsync(sessionId);
-        if (SelectedScanSession?.Id != sessionId) return;
+        if (loadVersion != _scanReviewFieldsLoadVersion || SelectedScanSession?.Id != sessionId) return;
         ScanReviewFields.Clear();
         foreach (var field in fields) ScanReviewFields.Add(field);
         SelectedScanReviewField = null;
