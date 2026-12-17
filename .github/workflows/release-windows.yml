@@ -27,24 +27,47 @@ jobs:
       - name: Publish self-contained WPF application
         run: dotnet publish src/TheEndOfWandering.Wpf/TheEndOfWandering.Wpf.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output publish
 
-      - name: Add distribution instructions and create archive
+      - name: Add instructions, create archive, and verify checksum
         shell: pwsh
+        env:
+          RELEASE_REF_TYPE: ${{ github.ref_type }}
+          RELEASE_REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           Copy-Item docs/DISTRIBUTION.md publish/README.txt
-          if ("${{ github.ref_type }}" -eq "tag") {
-            $version = "${{ github.ref_name }}"
-          } else {
-            $version = "manual-${{ github.run_number }}"
-          }
-          $archive = "The-End-of-Wandering-$version-win-x64.zip"
-          Compress-Archive -Path publish/* -DestinationPath $archive
-          "PACKAGE_PATH=$archive" | Out-File -FilePath $env:GITHUB_ENV -Append
 
-      - name: Upload Windows package
+          if ($env:RELEASE_REF_TYPE -eq "tag") {
+            $version = $env:RELEASE_REF_NAME
+            if ($version -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$') {
+              throw "Release tag must use a version such as v1.2.3."
+            }
+          } else {
+            $version = "manual-$env:RUN_NUMBER"
+          }
+
+          $archive = "The-End-of-Wandering-$version-win-x64.zip"
+          $checksum = "$archive.sha256"
+          Compress-Archive -Path publish/* -DestinationPath $archive
+
+          $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $archive" | Set-Content -Path $checksum -Encoding ascii
+          $expected = (Get-Content $checksum).Split(' ')[0]
+          $actual = (Get-FileHash $archive -Algorithm SHA256).Hash
+          if ($actual -ne $expected) {
+            throw "Package SHA-256 verification failed."
+          }
+
+          "PACKAGE_PATH=$archive" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "CHECKSUM_PATH=$checksum" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "RELEASE_TAG=$env:RELEASE_REF_NAME" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload Windows package and checksum
         uses: actions/upload-artifact@v4
         with:
           name: The-End-of-Wandering-win-x64
-          path: ${{ env.PACKAGE_PATH }}
+          path: |
+            ${{ env.PACKAGE_PATH }}
+            ${{ env.CHECKSUM_PATH }}
           if-no-files-found: error
           retention-days: 30
 
@@ -52,6 +75,9 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ env.RELEASE_TAG }}
+          PACKAGE_PATH: ${{ env.PACKAGE_PATH }}
+          CHECKSUM_PATH: ${{ env.CHECKSUM_PATH }}
         shell: pwsh
         run: |
-          gh release create "${{ github.ref_name }}" "${{ env.PACKAGE_PATH }}" --title "The End of Wandering ${{ github.ref_name }}" --generate-notes
+          gh release create "$env:RELEASE_TAG" "$env:PACKAGE_PATH" "$env:CHECKSUM_PATH" --title "The End of Wandering $env:RELEASE_TAG" --generate-notes
