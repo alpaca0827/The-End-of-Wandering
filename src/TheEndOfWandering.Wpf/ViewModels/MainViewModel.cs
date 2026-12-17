@@ -463,36 +463,39 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public async Task AcceptSelectedScanFieldAsync()
     {
-        if (!CanReviewScanField || SelectedScanReviewField is null) return;
+        if (!CanReviewScanField || SelectedScanReviewField is null || SelectedScanSession is null) return;
+        var fieldId = SelectedScanReviewField.Id;
         try
         {
-            await _scanReviewUseCases.AcceptAsync(SelectedScanReviewField.Id);
-            await LoadScanReviewFieldsAsync(SelectedScanSession!.Id);
-            await LoadScanHistoryAsync(SelectedScanSession.Id);
+            await _scanReviewUseCases.AcceptAsync(fieldId);
+            await LoadScanHistoryAsync(SelectedScanSession?.Id);
         }
         catch (Exception ex) { ShowError("OCR 필드를 승인하지 못했습니다.", ex); }
     }
 
     public async Task CorrectSelectedScanFieldAsync()
     {
-        if (!CanReviewScanField || SelectedScanReviewField is null) return;
+        if (!CanReviewScanField || SelectedScanReviewField is null || SelectedScanSession is null) return;
+        var fieldId = SelectedScanReviewField.Id;
+        var sessionId = SelectedScanSession.Id;
+        var correctionValue = ScanCorrectionValue;
         try
         {
-            await _scanReviewUseCases.CorrectAsync(SelectedScanReviewField.Id, ScanCorrectionValue);
-            await LoadScanReviewFieldsAsync(SelectedScanSession!.Id);
-            await LoadScanHistoryAsync(SelectedScanSession.Id);
+            await _scanReviewUseCases.CorrectAsync(fieldId, correctionValue);
+            await LoadScanHistoryAsync(SelectedScanSession?.Id ?? sessionId);
         }
         catch (Exception ex) { ShowError("OCR 필드를 수정하지 못했습니다.", ex); }
     }
 
     public async Task RejectSelectedScanFieldAsync()
     {
-        if (!CanReviewScanField || SelectedScanReviewField is null) return;
+        if (!CanReviewScanField || SelectedScanReviewField is null || SelectedScanSession is null) return;
+        var fieldId = SelectedScanReviewField.Id;
+        var sessionId = SelectedScanSession.Id;
         try
         {
-            await _scanReviewUseCases.RejectAsync(SelectedScanReviewField.Id);
-            await LoadScanReviewFieldsAsync(SelectedScanSession!.Id);
-            await LoadScanHistoryAsync(SelectedScanSession.Id);
+            await _scanReviewUseCases.RejectAsync(fieldId);
+            await LoadScanHistoryAsync(SelectedScanSession?.Id ?? sessionId);
         }
         catch (Exception ex) { ShowError("OCR 필드를 거부하지 못했습니다.", ex); }
     }
