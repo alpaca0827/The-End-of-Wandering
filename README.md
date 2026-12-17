@@ -28,7 +28,9 @@ dotnet run --project .\\src\\TheEndOfWandering.Wpf\\TheEndOfWandering.Wpf.csproj
 dotnet run --project .\\src\\TheEndOfWandering.Wpf\\TheEndOfWandering.Wpf.csproj -- --database "$env:TEMP\\TheEndOfWandering-Test\\wandering.db"
 ```
 
-`--database` 인자를 생략하면 기본 경로를 사용합니다. 복원 UI를 테스트할 때는 반드시 임시 DB 경로를 지정하고 테스트용 백업 파일을 사용하세요.
+`--database` 인자를 생략하면 기본 경로를 사용합니다. 데이터 폴더 전체를 바꾸려면 `--data-directory "$env:TEMP\\TheEndOfWandering-TestData"`를 사용할 수 있습니다. 두 옵션을 함께 지정하면 `--database`가 DB 파일 경로에 우선 적용됩니다. 복원 UI를 테스트할 때는 반드시 임시 DB 경로를 지정하고 테스트용 백업 파일을 사용하세요.
+
+설정 화면에서는 현재 사용 중인 데이터 폴더, DB 파일, 진단 로그 위치를 확인할 수 있습니다. 진단 로그 내보내기는 `app.log`와 순환 보관된 로그만 ZIP에 포함하며, 예외 정보와 로컬 경로가 포함될 수 있으므로 공유 전에 내용을 확인해야 합니다.
 
 WPF 수동 검증 항목은 [Windows 수동 검증 체크리스트](docs/WINDOWS_MANUAL_TEST_CHECKLIST.md), 구현 현황은 [MVP 구현 상태](docs/MVP_IMPLEMENTATION_STATUS.md)를 참고하세요.
 
@@ -40,8 +42,8 @@ WPF 수동 검증 항목은 [Windows 수동 검증 체크리스트](docs/WINDOWS
 - **스캔** — 수동 스캔 및 사용자가 공명자를 전환하는 동안 화면이 안정되면 자동으로 인식하는 보조 수집
 - **피해 계산기** — 공격력 · 피해 증가 · 치명타 기대값 · 에코 교체 증가율 · 부옵션 효율 계산
 - **스캔 기록** — 성공/실패 이력과 실패 사유 확인
-- **데이터 관리** — 백업, 전체 삭제, 데이터베이스 무결성 검사
-- **설정** — OCR 언어, 자동 저장 기준, 캡처 주기, 초상화 영역, 스크린샷 보관 등
+- **데이터 관리** — 전체 DB 백업/복원, 기존 WinForms 데이터 가져오기
+- **설정** — 현재 데이터·로그 경로 확인, 경로 복사 및 폴더 열기, 진단 로그 ZIP 내보내기
 
 UI는 모두 한국어이며, 어두운 테마와 청록색 강조 색을 사용합니다.
 

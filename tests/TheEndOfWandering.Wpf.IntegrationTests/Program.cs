@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
@@ -12,6 +13,7 @@ using TheEndOfWandering.Infrastructure.Diagnostics;
 
 RunApplicationDataPathTests();
 RunLoggerTests();
+await RunDiagnosticsLogExportTestsAsync();
 RunDomainRuleTests();
 await RunScanUseCaseTestsAsync();
 
@@ -1287,6 +1289,56 @@ static void RunApplicationDataPathTests()
         "중복 DB 경로 옵션은 거부해야 합니다.");
 
     Console.WriteLine("PASS: WPF application data path resolution and startup options.");
+}
+
+static async Task RunDiagnosticsLogExportTestsAsync()
+{
+    var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.LogExportTests", Guid.NewGuid().ToString("N"));
+    var logDirectory = Path.Combine(root, "logs");
+    Directory.CreateDirectory(logDirectory);
+    var activeLog = Path.Combine(logDirectory, "app.log");
+    var archivePath = Path.Combine(root, "support", "diagnostics.zip");
+    try
+    {
+        await File.WriteAllTextAsync(activeLog, "current log");
+        await File.WriteAllTextAsync(activeLog + ".1", "rotated log one");
+        await File.WriteAllTextAsync(activeLog + ".10", "rotated log ten");
+        await File.WriteAllTextAsync(Path.Combine(logDirectory, "unrelated-secret.txt"), "must not be exported");
+
+        var service = new DiagnosticsLogExportService();
+        var exportedCount = await service.ExportAsync(activeLog, archivePath);
+        Assert(exportedCount == 3 && File.Exists(archivePath),
+            "현재 로그와 번호가 붙은 순환 로그를 ZIP으로 내보내야 합니다.");
+
+        using (var archive = ZipFile.OpenRead(archivePath))
+        {
+            var names = archive.Entries.Select(x => x.FullName).OrderBy(x => x).ToArray();
+            Assert(names.SequenceEqual(new[] { "app.log", "app.log.1", "app.log.10" }),
+                "내보내기에는 알려진 app.log 파일만 포함하고 다른 폴더 파일은 제외해야 합니다.");
+            using var reader = new StreamReader(archive.GetEntry("app.log")!.Open());
+            Assert(await reader.ReadToEndAsync() == "current log",
+                "내보낸 로그 파일의 내용이 원본과 일치해야 합니다.");
+        }
+
+        await ExpectThrows<InvalidOperationException>(
+            () => service.ExportAsync(activeLog, activeLog),
+            "활성 로그 원본을 내보내기 결과로 덮어쓰면 안 됩니다.");
+        await ExpectThrows<InvalidOperationException>(
+            () => service.ExportAsync(activeLog, activeLog + ".5"),
+            "아직 생성되지 않은 순환 로그 파일 이름도 내보내기 결과 경로로 예약하면 안 됩니다.");
+        await ExpectThrows<FileNotFoundException>(
+            () => service.ExportAsync(Path.Combine(root, "missing", "app.log"), Path.Combine(root, "missing.zip")),
+            "로그 파일이 하나도 없으면 내보내기를 거부해야 합니다.");
+        await ExpectThrows<ArgumentException>(
+            () => service.ExportAsync(Path.Combine(logDirectory, "unrelated-secret.txt"), Path.Combine(root, "invalid.zip")),
+            "app.log가 아닌 파일을 로그 원본으로 지정하면 안 됩니다.");
+
+        Console.WriteLine("PASS: Safe rolling diagnostics log export.");
+    }
+    finally
+    {
+        try { Directory.Delete(root, true); } catch { }
+    }
 }
 
 static void RunLoggerTests()
