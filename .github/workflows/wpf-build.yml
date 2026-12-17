@@ -88,7 +88,7 @@ jobs:
           }
 
           $checksumText = Get-Content -LiteralPath $package.ChecksumPath -Raw
-          $checksumMatch = [regex]::Match($checksumText, '\\A([0-9a-fA-F]{64})\\s+')
+          $checksumMatch = [regex]::Match($checksumText, '\A([0-9a-fA-F]{64})\s+')
           if (-not $checksumMatch.Success) {
             throw "The generated SHA-256 sidecar has an invalid format."
           }
