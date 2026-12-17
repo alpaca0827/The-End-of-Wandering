@@ -203,6 +203,25 @@ jobs:
 
           Assert-PackageInputRejected -FixtureName "missing-executable" -ExpectedMessage "WPF executable is missing"
 
+          $emptyExecutable = Join-Path $negativeRoot "empty-executable"
+          New-Item -ItemType Directory -Path (Join-Path $emptyExecutable "tessdata") -Force | Out-Null
+          New-Item -ItemType File -Path (Join-Path $emptyExecutable "TheEndOfWandering.Wpf.exe") -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $emptyExecutable "tessdata/eng.traineddata") -Value "fixture"
+          Set-Content -LiteralPath (Join-Path $emptyExecutable "README-source.txt") -Value "Test readme"
+          $emptyExecutableRejected = $false
+          try {
+            & ./scripts/New-WindowsReleasePackage.ps1 -PublishDirectory $emptyExecutable -OutputDirectory (Join-Path $negativeRoot "empty-executable-output") -DistributionReadmePath (Join-Path $emptyExecutable "README-source.txt") -RefType branch -RefName "ci-test" -RunNumber $env:RUN_NUMBER | Out-Null
+          }
+          catch {
+            if ($_.Exception.Message -notlike "*WPF executable is empty*") {
+              throw "Empty executable fixture failed for an unexpected reason: $($_.Exception.Message)"
+            }
+            $emptyExecutableRejected = $true
+          }
+          if (-not $emptyExecutableRejected) {
+            throw "The release packaging script accepted an empty WPF executable."
+          }
+
           $missingTessdata = Join-Path $negativeRoot "missing-tessdata"
           New-Item -ItemType Directory -Path $missingTessdata -Force | Out-Null
           Set-Content -LiteralPath (Join-Path $missingTessdata "TheEndOfWandering.Wpf.exe") -Value "fixture"
@@ -225,6 +244,7 @@ jobs:
           New-Item -ItemType Directory -Path (Join-Path $emptyTessdata "tessdata") -Force | Out-Null
           Set-Content -LiteralPath (Join-Path $emptyTessdata "TheEndOfWandering.Wpf.exe") -Value "fixture"
           Set-Content -LiteralPath (Join-Path $emptyTessdata "README-source.txt") -Value "Test readme"
+          New-Item -ItemType File -Path (Join-Path $emptyTessdata "tessdata/eng.traineddata") -Force | Out-Null
           $trainedDataRejected = $false
           try {
             & ./scripts/New-WindowsReleasePackage.ps1 -PublishDirectory $emptyTessdata -OutputDirectory (Join-Path $negativeRoot "empty-tessdata-output") -DistributionReadmePath (Join-Path $emptyTessdata "README-source.txt") -RefType branch -RefName "ci-test" -RunNumber $env:RUN_NUMBER | Out-Null
