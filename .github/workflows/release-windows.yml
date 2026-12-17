@@ -59,4 +59,4 @@ jobs:
           CHECKSUM_PATH: ${{ steps.package.outputs.CHECKSUM_PATH }}
         shell: pwsh
         run: |
-          gh release create "$env:RELEASE_TAG" "$env:PACKAGE_PATH" "$env:CHECKSUM_PATH" --title "The End of Wandering $env:RELEASE_TAG" --generate-notes
+          gh release create "$env:RELEASE_TAG" "$env:PACKAGE_PATH" "$env:CHECKSUM_PATH" --title "The End of Wandering $env:RELEASE_TAG" --generate-notes --verify-tag
