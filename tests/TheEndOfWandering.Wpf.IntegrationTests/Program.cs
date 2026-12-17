@@ -1232,6 +1232,12 @@ static void RunDomainRuleTests()
         new BuildRecord { GameVersion = "3.1", Level = 90, Ascension = 6, ResonanceChain = 2 },
         new BuildRecord { GameVersion = "3.0", Level = 90, Ascension = 5, ResonanceChain = 2 });
     Assert(metadataComparison.Count == 4, "빌드 메타데이터 비교는 네 항목을 모두 포함해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildMetadataComparisonRules.Compare(
+        new BuildRecord { Level = 0 },
+        new BuildRecord()), "빌드 메타데이터 비교는 잘못된 레벨을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildMetadataComparisonRules.Compare(
+        new BuildRecord(),
+        new BuildRecord { ResonanceChain = -1 }), "빌드 메타데이터 비교는 음수 공명 체인을 거부해야 합니다.");
     Assert(metadataComparison.Single(x => x.Field == "게임 버전").Result == "값 차이" &&
         metadataComparison.Single(x => x.Field == "레벨").Result == "일치" &&
         metadataComparison.Single(x => x.Field == "돌파").Result == "값 차이" &&
@@ -1267,6 +1273,21 @@ static void RunDomainRuleTests()
         new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo A", Cost = 3 } });
     Assert(changedEchoComparison[0].Result == "값 차이",
         "에코의 코스트가 다르면 값 차이로 표시해야 합니다.");
+    var whitespaceEchoKeyComparison = BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord
+        {
+            SlotIndex = 1, NameRaw = "Echo A",
+            MainStat = new EchoStatInput { StatKey = " ATK ", NumericValue = 100 },
+            SubStats = new List<EchoStatInput> { new() { StatKey = " CRIT_RATE ", NumericValue = 5 } }
+        } },
+        new[] { new EchoSlotRecord
+        {
+            SlotIndex = 1, NameRaw = "Echo A",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+            SubStats = new List<EchoStatInput> { new() { StatKey = "CRIT_RATE", NumericValue = 5 } }
+        } });
+    Assert(whitespaceEchoKeyComparison[0].Result == "일치",
+        "에코 스탯 키 앞뒤 공백은 비교 결과에 영향을 주지 않아야 합니다.");
 
     var comparison = BuildStatComparisonRules.Compare(
         new[]
@@ -1286,9 +1307,63 @@ static void RunDomainRuleTests()
         "서로 다른 숫자 스탯은 값 차이로 표시해야 합니다.");
     Assert(comparison.Single(x => x.StatKey == "CRIT_RATE").Result == "일치",
         "같은 숫자와 단위의 스탯은 일치로 표시해야 합니다.");
+    var whitespaceKeyComparison = BuildStatComparisonRules.Compare(
+        new[] { new BuildStatInput { StatKey = " ATK ", NumericValue = 1500 } },
+        new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 1500 } });
+    Assert(whitespaceKeyComparison.Count == 1 &&
+        whitespaceKeyComparison[0].StatKey == "ATK" &&
+        whitespaceKeyComparison[0].Result == "일치",
+        "스탯 키 앞뒤 공백은 비교 결과에 영향을 주지 않아야 합니다.");
     Assert(comparison.Single(x => x.StatKey == "HP").Result == "확정 빌드에 없음" &&
         comparison.Single(x => x.StatKey == "DEF").Result == "가져온 기록에 없음",
         "한쪽에만 존재하는 스탯은 각각 구분해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildStatComparisonRules.Compare(
+        new[] { new BuildStatInput { StatKey = "ATK" }, new BuildStatInput { StatKey = "atk" } },
+        Array.Empty<BuildStatInput>()), "비교 입력의 중복 스탯 키는 명확한 검증 오류로 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildStatComparisonRules.Compare(
+        new[] { new BuildStatInput { StatKey = " " } },
+        Array.Empty<BuildStatInput>()), "비교 입력의 빈 스탯 키는 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildStatComparisonRules.Compare(
+        new[] { new BuildStatInput { StatKey = "ATK", NumericValue = double.NaN } },
+        Array.Empty<BuildStatInput>()), "비교 입력의 비정상 숫자는 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 6, NameRaw = "Invalid" } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 1~5 범위 밖의 슬롯을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = " " } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 빈 이름을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo", Cost = 5 } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 잘못된 코스트를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo", Level = -1 } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 음수 레벨을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1 }, new EchoSlotRecord { SlotIndex = 1 } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 중복 슬롯을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo", MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = double.PositiveInfinity } } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 비정상 스탯 숫자를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord
+        {
+            SlotIndex = 1, NameRaw = "Echo",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+            SubStats = new List<EchoStatInput>
+            {
+                new() { StatKey = "CRIT_RATE", NumericValue = 5 },
+                new() { StatKey = "crit_rate", NumericValue = 6 }
+            }
+        } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 중복 부옵션 키를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord
+        {
+            SlotIndex = 1, NameRaw = "Echo",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+            SubStats = new List<EchoStatInput> { new() { StatKey = "atk", NumericValue = 5 } }
+        } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 주옵션과 부옵션의 중복 키를 거부해야 합니다.");
     Console.WriteLine("PASS: Domain BuildRules and EchoRules validation.");
 }
 

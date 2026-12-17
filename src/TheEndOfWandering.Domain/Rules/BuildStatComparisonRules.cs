@@ -12,8 +12,11 @@ public static class BuildStatComparisonRules
         ArgumentNullException.ThrowIfNull(importedStats);
         ArgumentNullException.ThrowIfNull(confirmedStats);
 
-        var imported = importedStats.ToDictionary(x => x.StatKey, StringComparer.OrdinalIgnoreCase);
-        var confirmed = confirmedStats.ToDictionary(x => x.StatKey, StringComparer.OrdinalIgnoreCase);
+        ValidateStats(importedStats, nameof(importedStats));
+        ValidateStats(confirmedStats, nameof(confirmedStats));
+
+        var imported = importedStats.ToDictionary(x => x.StatKey.Trim(), StringComparer.OrdinalIgnoreCase);
+        var confirmed = confirmedStats.ToDictionary(x => x.StatKey.Trim(), StringComparer.OrdinalIgnoreCase);
         var keys = imported.Keys.Concat(confirmed.Keys)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(x => x, StringComparer.OrdinalIgnoreCase);
@@ -35,6 +38,19 @@ public static class BuildStatComparisonRules
                 FormatValue(confirmedStat),
                 result);
         }).ToArray();
+    }
+
+    private static void ValidateStats(IReadOnlyCollection<BuildStatInput> stats, string parameterName)
+    {
+        if (stats.Any(x => x is null))
+            throw new ArgumentException("스탯 목록에 null 항목이 포함되어 있습니다.", parameterName);
+        if (stats.Any(x => string.IsNullOrWhiteSpace(x.StatKey)))
+            throw new ArgumentException("스탯 키는 비어 있을 수 없습니다.", parameterName);
+        if (stats.GroupBy(x => x.StatKey.Trim(), StringComparer.OrdinalIgnoreCase).Any(x => x.Count() > 1))
+            throw new ArgumentException("스탯 키는 중복될 수 없습니다.", parameterName);
+        if (stats.Any(x => x.NumericValue.HasValue &&
+            (double.IsNaN(x.NumericValue.Value) || double.IsInfinity(x.NumericValue.Value))))
+            throw new ArgumentException("스탯 숫자 값은 유한한 값이어야 합니다.", parameterName);
     }
 
     private static bool AreEqual(BuildStatInput left, BuildStatInput right)
