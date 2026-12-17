@@ -87,7 +87,12 @@ jobs:
             throw "The SHA-256 sidecar was not created."
           }
 
-          $expectedHash = (Get-Content -LiteralPath $package.ChecksumPath -Raw).Trim().Split([char[]]@(' ', "`t", "`r", "`n"), [System.StringSplitOptions]::RemoveEmptyEntries)[0]
+          $checksumText = Get-Content -LiteralPath $package.ChecksumPath -Raw
+          $checksumMatch = [regex]::Match($checksumText, '\\A([0-9a-fA-F]{64})\\s+')
+          if (-not $checksumMatch.Success) {
+            throw "The generated SHA-256 sidecar has an invalid format."
+          }
+          $expectedHash = $checksumMatch.Groups[1].Value
           $actualHash = (Get-FileHash -LiteralPath $package.PackagePath -Algorithm SHA256).Hash
           if (-not [string]::Equals($actualHash, $expectedHash, [System.StringComparison]::OrdinalIgnoreCase)) {
             throw "The generated ZIP checksum does not match the archive."
