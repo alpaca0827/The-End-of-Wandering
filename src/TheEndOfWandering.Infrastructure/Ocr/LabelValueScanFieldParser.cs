@@ -56,9 +56,9 @@ public sealed partial class LabelValueScanFieldParser : IScanFieldParser
                 labels.Add((i, block));
         }
 
-        var geometric = labels.Count > 0 && values.Count > 0 &&
-            labels.All(l => l.Block.Bounds is not null) && values.All(v => v.Block.Bounds is not null);
-
+        // 블록마다 좌표 제공 여부가 다를 수 있으므로 전체 입력이 아닌 각 쌍 단위로 판단한다.
+        // 두 블록 모두 좌표가 있으면 같은 행/오른쪽 조건을 적용하고, 좌표가 부족할 때만
+        // 바로 다음 입력 블록을 보수적인 대체 규칙으로 사용한다.
         // 짝 후보 전체를 모은 뒤 가장 가까운 쌍부터 확정한다. 라벨 순서대로 고르면
         // 라벨 앞 아이콘 잡음 블록("@")이 진짜 라벨("공명효율")보다 먼저 값을 가져갈 수 있다.
         var pairs = new List<(double Distance, int Label, int Value)>();
@@ -66,8 +66,10 @@ public sealed partial class LabelValueScanFieldParser : IScanFieldParser
         {
             for (var vi = 0; vi < values.Count; vi++)
             {
-                double? distance = geometric
-                    ? SameRowGap(labels[li].Block.Bounds!.Value, values[vi].Block.Bounds!.Value)
+                var labelBounds = labels[li].Block.Bounds;
+                var valueBounds = values[vi].Block.Bounds;
+                double? distance = labelBounds is not null && valueBounds is not null
+                    ? SameRowGap(labelBounds.Value, valueBounds.Value)
                     : values[vi].Index == labels[li].Index + 1 ? 0 : null;
                 if (distance is not null)
                     pairs.Add((distance.Value, li, vi));
