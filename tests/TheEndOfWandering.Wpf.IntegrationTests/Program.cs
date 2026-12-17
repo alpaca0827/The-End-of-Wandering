@@ -2008,6 +2008,36 @@ static async Task RunPartyPresetTestsAsync(
         () => useCases.CreateAsync("잘못된 슬롯", null, members.Take(2).ToArray()),
         "파티 슬롯 세 개가 모두 전달되지 않으면 저장하면 안 됩니다.");
 
+    using (var cancelledCreate = new System.Threading.CancellationTokenSource())
+    {
+        cancelledCreate.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => useCases.CreateAsync("취소된 파티", null, members, cancelledCreate.Token),
+            "취소된 파티 생성은 데이터베이스를 변경하지 않아야 합니다.");
+    }
+    Assert((await useCases.GetAllAsync()).All(x => x.Name != "취소된 파티"),
+        "취소된 파티 생성은 새 프리셋을 남기면 안 됩니다.");
+
+    using (var cancelledUpdate = new System.Threading.CancellationTokenSource())
+    {
+        cancelledUpdate.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => useCases.UpdateAsync(presetId, "취소된 수정", null, members, cancelledUpdate.Token),
+            "취소된 파티 수정은 기존 데이터를 보존해야 합니다.");
+    }
+    Assert((await useCases.GetAllAsync()).Single(x => x.Id == presetId).Name == "수정된 파티",
+        "취소된 파티 수정은 기존 이름을 변경하면 안 됩니다.");
+
+    using (var cancelledDelete = new System.Threading.CancellationTokenSource())
+    {
+        cancelledDelete.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => useCases.DeleteAsync(presetId, cancelledDelete.Token),
+            "취소된 파티 삭제는 기존 데이터를 보존해야 합니다.");
+    }
+    Assert((await useCases.GetAllAsync()).Any(x => x.Id == presetId),
+        "취소된 파티 삭제는 프리셋을 제거하면 안 됩니다.");
+
     await useCases.DeleteAsync(presetId);
     Assert((await useCases.GetAllAsync()).All(x => x.Id != presetId),
         "파티 프리셋 삭제는 해당 프리셋을 제거해야 합니다.");
