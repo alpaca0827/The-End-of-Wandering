@@ -345,11 +345,13 @@
                                              Checked="Nav_Checked" Margin="0,0,0,4" />
                                 <RadioButton x:Name="NavScan" Style="{StaticResource NavItem}" Tag="◎" Content="스캔 센터"
                                              Checked="Nav_Checked" Margin="0,0,0,4" />
+                                <RadioButton x:Name="NavSettings" Style="{StaticResource NavItem}" Tag="⚙" Content="설정"
+                                             Checked="Nav_Checked" Margin="0,0,0,4" />
                             </StackPanel>
                         </Grid>
                         <TextBlock Text="TOOLS" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource FaintTextBrush}" Margin="12,26,0,10" />
                         <RadioButton Style="{StaticResource NavItem}" Tag="◇" Content="파티 프리셋 · 준비 중" IsEnabled="False" GroupName="Disabled" Margin="0,0,0,4" />
-                        <RadioButton Style="{StaticResource NavItem}" Tag="⚙" Content="설정 · 준비 중" IsEnabled="False" GroupName="Disabled" />
+
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -1040,6 +1042,76 @@
                                         <Button Content="검토 완료 필드를 에코 보관함에 가져오기"
                                                 Click="ImportReviewedEchoScan_Click" IsEnabled="{Binding CanImportEchoScan}"
                                                 Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,10,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- ===================== 5 · SETTINGS ===================== -->
+                    <Grid x:Name="SettingsPage" Visibility="Collapsed">
+                        <Grid.CacheMode><BitmapCache EnableClearType="False" SnapsToDevicePixels="True" /></Grid.CacheMode>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Margin="0,0,0,20" c:Motion.Reveal="True">
+                            <TextBlock Text="APPLICATION  ·  LOCAL DATA" Style="{StaticResource Eyebrow}" />
+                            <TextBlock Text="설정 및 데이터 관리" Style="{StaticResource PageTitle}" Margin="0,6,0,0" />
+                            <TextBlock Text="현재 사용 중인 저장 위치와 진단 로그를 확인하고 백업을 관리합니다." Style="{StaticResource Caption}" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" Style="{StaticResource ScrollPane}" Padding="0">
+                            <StackPanel>
+                                <Border Style="{StaticResource GlassCard}" Margin="0,0,0,14" c:Motion.Reveal="True">
+                                    <StackPanel>
+                                        <TextBlock Text="ACTIVE STORAGE" Style="{StaticResource Eyebrow}" />
+                                        <TextBlock Text="현재 데이터 경로" Style="{StaticResource Heading}" Margin="0,6,0,14" />
+                                        <TextBlock Text="데이터 폴더" Foreground="{StaticResource MutedTextBrush}" FontSize="11" />
+                                        <Grid Margin="0,5,0,12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="DataDirectoryPathText" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            <Button Grid.Column="1" Content="복사" Click="CopyDataDirectory_Click" Margin="8,0,0,0" />
+                                        </Grid>
+                                        <TextBlock Text="SQLite 데이터베이스" Foreground="{StaticResource MutedTextBrush}" FontSize="11" />
+                                        <Grid Margin="0,5,0,12">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="DatabasePathText" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            <Button Grid.Column="1" Content="복사" Click="CopyDatabasePath_Click" Margin="8,0,0,0" />
+                                        </Grid>
+                                        <TextBlock Text="진단 로그 파일" Foreground="{StaticResource MutedTextBrush}" FontSize="11" />
+                                        <Grid Margin="0,5,0,0">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="LogPathText" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            <Button Grid.Column="1" Content="복사" Click="CopyLogPath_Click" Margin="8,0,0,0" />
+                                        </Grid>
+                                        <WrapPanel Margin="0,16,0,0">
+                                            <Button Content="데이터 폴더 열기" Click="OpenDataDirectory_Click" Style="{StaticResource GhostButton}" Margin="0,0,8,0" />
+                                            <Button Content="로그 폴더 열기" Click="OpenLogDirectory_Click" Style="{StaticResource GhostButton}" />
+                                        </WrapPanel>
+                                        <TextBlock Text="경로 변경은 앱을 종료한 뒤 --data-directory 또는 --database 시작 옵션으로 지정해야 합니다. 경로를 바꾸어도 기존 데이터는 자동 이동·삭제되지 않습니다."
+                                                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,14,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource GlassCard}" Margin="0,0,0,14" c:Motion.Reveal="True">
+                                    <StackPanel>
+                                        <TextBlock Text="BACKUP  ·  RECOVERY" Style="{StaticResource Eyebrow}" />
+                                        <TextBlock Text="백업 및 복원" Style="{StaticResource Heading}" Margin="0,6,0,8" />
+                                        <TextBlock Text="전체 데이터베이스 백업에는 공명자, 빌드 이력, 스탯, 에코 슬롯 및 에코 보관함이 포함됩니다. 복원 전에는 현재 데이터의 안전 백업을 자동으로 생성합니다."
+                                                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                                        <WrapPanel>
+                                            <Button Content="전체 DB 백업" Click="BackupDatabase_Click" Style="{StaticResource PrimaryButton}" Margin="0,0,8,0" />
+                                            <Button Content="DB 복원" Click="RestoreDatabase_Click" Style="{StaticResource GhostButton}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource GlassCard}" c:Motion.Reveal="True">
+                                    <StackPanel>
+                                        <TextBlock Text="LEGACY DATA" Style="{StaticResource Eyebrow}" />
+                                        <TextBlock Text="기존 WinForms 데이터 가져오기" Style="{StaticResource Heading}" Margin="0,6,0,8" />
+                                        <TextBlock Text="기존 데이터베이스는 읽기 전용으로 열어 필요한 공명자와 스탯을 가져옵니다. 원본 파일은 수정하거나 삭제하지 않습니다."
+                                                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,14" />
+                                        <Button Content="WinForms 데이터 가져오기" Click="ImportLegacyDatabase_Click"
+                                                Style="{StaticResource GhostButton}" HorizontalAlignment="Left" />
                                     </StackPanel>
                                 </Border>
                             </StackPanel>

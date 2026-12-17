@@ -12,6 +12,10 @@ namespace TheEndOfWandering.Wpf;
 public partial class App : System.Windows.Application
 {
     public DatabaseInitializer Database { get; private set; } = null!;
+    public ApplicationDataPaths DataPaths { get; private set; } = null!;
+    public string DiagnosticsLogPath => _logger?.LogPath ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "TheEndOfWandering", "Logs", "app.log");
     private TesseractOcrProvider? _ocrProvider;
     private RollingFileLogger? _logger;
 
@@ -37,8 +41,8 @@ public partial class App : System.Windows.Application
 
         try
         {
-            var dataPaths = ApplicationDataPaths.Resolve(e.Args);
-            Database = new DatabaseInitializer(dataPaths.DatabasePath);
+            DataPaths = ApplicationDataPaths.Resolve(e.Args);
+            Database = new DatabaseInitializer(DataPaths.DatabasePath);
             await Database.InitializeAsync();
             var resonatorUseCases = new ResonatorUseCases(new ResonatorRepository(Database));
             var buildUseCases = new BuildUseCases(new BuildRepository(Database));
