@@ -8,7 +8,25 @@ The WPF application writes its diagnostic log to:
 
 Rotated files use numeric suffixes (`app.log.1`, `app.log.2`, and so on). The default policy keeps the active log plus three rotated files, with a 1 MiB rotation threshold per file.
 
-The log directory is independent from the SQLite database path. Passing `--database <path>` changes only the database location; it does not redirect diagnostics.
+The log directory is independent from the application data directory and SQLite database path. Passing `--data-directory <path>` changes the data root and default database location; passing `--database <path>` changes only the database file and takes precedence when both options are supplied. Neither option redirects diagnostics.
+
+## Application data location
+
+By default, writable application data is stored under:
+
+`%LOCALAPPDATA%\\TheEndOfWandering`
+
+The default SQLite file is `wandering.db` inside that directory. The executable directory is used only for application resources such as the bundled OCR language data; it is not used as the default writable data location.
+
+Startup options:
+
+- `--data-directory <path>` or `--data-directory=<path>`: use the specified data directory.
+- `--database <path>` or `--database=<path>`: use the specified SQLite file while leaving the data directory unchanged.
+- When both are supplied, the explicit `--database` file path wins.
+- Relative paths are resolved against the current working directory.
+- Missing, empty, or duplicate options are rejected during startup.
+
+Changing these options does not move, copy, or delete existing databases. To relocate existing data, first create and verify a backup, then choose a destination deliberately.
 
 ## Recorded events
 
