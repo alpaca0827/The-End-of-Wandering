@@ -78,6 +78,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private long _scanHistoryLoadVersion;
     private bool _isUpdatingBuildComparisonSelection;
     private long _echoLibraryLoadVersion;
+    private long _buildHistoryLoadVersion;
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<ScanFieldResult> ScanFields { get; } = new();
@@ -672,11 +673,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public async Task LoadBuildHistoryAsync()
     {
         if (SelectedResonator is null) return;
+        var loadVersion = ++_buildHistoryLoadVersion;
         try
         {
             var resonatorId = SelectedResonator.Id;
             var items = await _buildUseCases.GetHistoryAsync(resonatorId);
-            if (SelectedResonator?.Id != resonatorId) return;
+            if (loadVersion != _buildHistoryLoadVersion || SelectedResonator?.Id != resonatorId) return;
             BuildHistory.Clear();
             foreach (var item in items) BuildHistory.Add(item);
             SelectedBuild = null;
