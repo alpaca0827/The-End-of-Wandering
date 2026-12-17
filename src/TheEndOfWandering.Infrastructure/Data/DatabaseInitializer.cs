@@ -108,7 +108,7 @@ public sealed class DatabaseInitializer
 
         var version = await GetVersionAsync(connection, cancellationToken);
 
-        if (version > 9)
+        if (version > 10)
             throw new InvalidOperationException($"지원하지 않는 데이터베이스 버전입니다. 현재 버전: {version}");
 
         if (version == 0)
@@ -163,6 +163,12 @@ public sealed class DatabaseInitializer
         {
             await ApplyResonatorReleaseDateMigrationAsync(connection, cancellationToken);
             version = 9;
+        }
+
+        if (version == 9)
+        {
+            await ApplyPartyPresetMigrationAsync(connection, cancellationToken);
+            version = 10;
         }
 
         await using var check = connection.CreateCommand();
@@ -620,6 +626,71 @@ public sealed class DatabaseInitializer
             command.Parameters.AddWithValue("$releaseDate", resonator.ReleaseDate);
             await command.ExecuteNonQueryAsync(cancellationToken);
         }
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task ApplyPartyPresetMigrationAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            CREATE TABLE PartyPresets (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                Name TEXT NOT NULL CHECK (length(trim(Name)) BETWEEN 1 AND 80),
+                Description TEXT,
+                CreatedAt TEXT NOT NULL,
+                UpdatedAt TEXT NOT NULL
+            );
+
+            CREATE INDEX IX_PartyPresets_UpdatedAt
+            ON PartyPresets(UpdatedAt DESC, Id DESC);
+
+            CREATE TABLE PartyPresetMembers (
+                PresetId INTEGER NOT NULL REFERENCES PartyPresets(Id) ON DELETE CASCADE,
+                SlotIndex INTEGER NOT NULL CHECK (SlotIndex BETWEEN 1 AND 3),
+                ResonatorId INTEGER REFERENCES GameResonators(Id) ON DELETE RESTRICT,
+                BuildId INTEGER REFERENCES ResonatorBuilds(Id) ON DELETE RESTRICT,
+                PRIMARY KEY (PresetId, SlotIndex),
+                CHECK (BuildId IS NULL OR ResonatorId IS NOT NULL)
+            );
+
+            CREATE INDEX IX_PartyPresetMembers_Resonator
+            ON PartyPresetMembers(ResonatorId);
+
+            CREATE UNIQUE INDEX IX_PartyPresetMembers_UniqueResonator
+            ON PartyPresetMembers(PresetId, ResonatorId)
+            WHERE ResonatorId IS NOT NULL;
+
+            CREATE TRIGGER TR_PartyPresetMembers_ValidateBuildInsert
+            BEFORE INSERT ON PartyPresetMembers
+            WHEN NEW.BuildId IS NOT NULL
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds b
+                    WHERE b.Id = NEW.BuildId AND b.ResonatorId = NEW.ResonatorId
+                ) THEN RAISE(ABORT, 'Party preset build must belong to the selected resonator') END;
+            END;
+
+            CREATE TRIGGER TR_PartyPresetMembers_ValidateBuildUpdate
+            BEFORE UPDATE OF ResonatorId, BuildId ON PartyPresetMembers
+            WHEN NEW.BuildId IS NOT NULL
+            BEGIN
+                SELECT CASE WHEN NOT EXISTS (
+                    SELECT 1 FROM ResonatorBuilds b
+                    WHERE b.Id = NEW.BuildId AND b.ResonatorId = NEW.ResonatorId
+                ) THEN RAISE(ABORT, 'Party preset build must belong to the selected resonator') END;
+            END;
+
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
+            VALUES (10, 'Add local party presets', $appliedAt);
+
+            PRAGMA user_version = 10;
+            """;
+        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 

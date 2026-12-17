@@ -19,13 +19,19 @@ public partial class MainWindow : Window
     private readonly DatabaseBackupService _databaseBackupService;
     private readonly DatabaseRestoreService _databaseRestoreService;
     private readonly EchoWeightProfileStore _echoWeightProfileStore;
+    private readonly PartyPresetUseCases _partyPresetUseCases;
+    private readonly ResonatorUseCases _resonatorUseCases;
+    private readonly BuildUseCases _buildUseCases;
 
     public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases,
-        EchoLibraryUseCases echoLibraryUseCases, LegacyDatabaseImportUseCases legacyImportUseCases,
+        EchoLibraryUseCases echoLibraryUseCases, PartyPresetUseCases partyPresetUseCases, LegacyDatabaseImportUseCases legacyImportUseCases,
         DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService, ScanUseCases scanUseCases, ScanReviewUseCases scanReviewUseCases, EchoScanImportUseCases echoScanImportUseCases)
     {
         InitializeComponent();
         _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, scanUseCases, scanReviewUseCases, echoScanImportUseCases);
+        _partyPresetUseCases = partyPresetUseCases;
+        _resonatorUseCases = resonatorUseCases;
+        _buildUseCases = buildUseCases;
         _legacyImportUseCases = legacyImportUseCases;
         _databaseBackupService = databaseBackupService;
         _databaseRestoreService = databaseRestoreService;
@@ -57,6 +63,15 @@ public partial class MainWindow : Window
         Activated += (_, _) => Sky.FrameRate = 30;
         Deactivated += (_, _) => Sky.FrameRate = 12;
         NavRail.SizeChanged += (_, _) => PlaceNavIndicator(_currentPage, animate: false);
+    }
+
+    private void OpenPartyPresets_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new PartyPresetWindow(_partyPresetUseCases, _resonatorUseCases, _buildUseCases)
+        {
+            Owner = this
+        };
+        window.ShowDialog();
     }
 
     private async void AcceptScanField_Click(object sender, RoutedEventArgs e) =>
@@ -416,6 +431,21 @@ public partial class MainWindow : Window
     {
         await _viewModel.RefreshResonatorImagesAsync();
         MessageBox.Show("공명자 이미지 목록을 새로고침했습니다.", "이미지 새로고침",
+            MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void OpenEchoImages_Click(object sender, RoutedEventArgs e)
+    {
+        var app = (App)System.Windows.Application.Current;
+        var directory = Path.Combine(app.DataPaths.DataDirectory, "EchoImages");
+        Directory.CreateDirectory(directory);
+        Process.Start(new ProcessStartInfo { FileName = directory, UseShellExecute = true });
+    }
+
+    private void RefreshEchoImages_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.RefreshEchoImages();
+        MessageBox.Show("에코 이미지 목록을 새로고침했습니다.", "이미지 새로고침",
             MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
