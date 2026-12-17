@@ -1,0 +1,57 @@
+name: Windows Release Package
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Restore Windows x64 application
+        run: dotnet restore src/TheEndOfWandering.Wpf/TheEndOfWandering.Wpf.csproj --runtime win-x64
+
+      - name: Publish self-contained WPF application
+        run: dotnet publish src/TheEndOfWandering.Wpf/TheEndOfWandering.Wpf.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output publish
+
+      - name: Add distribution instructions and create archive
+        shell: pwsh
+        run: |
+          Copy-Item docs/DISTRIBUTION.md publish/README.txt
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $version = "${{ github.ref_name }}"
+          } else {
+            $version = "manual-${{ github.run_number }}"
+          }
+          $archive = "The-End-of-Wandering-$version-win-x64.zip"
+          Compress-Archive -Path publish/* -DestinationPath $archive
+          "PACKAGE_PATH=$archive" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Upload Windows package
+        uses: actions/upload-artifact@v4
+        with:
+          name: The-End-of-Wandering-win-x64
+          path: ${{ env.PACKAGE_PATH }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          gh release create "${{ github.ref_name }}" "${{ env.PACKAGE_PATH }}" --title "The End of Wandering ${{ github.ref_name }}" --generate-notes

@@ -27,6 +27,7 @@
     <Content Include="..\WuwaScanner\Assets\tessdata\*.traineddata">
       <Link>tessdata\%(Filename)%(Extension)</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
   </ItemGroup>
 
