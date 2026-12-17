@@ -62,6 +62,7 @@ public sealed class TesseractOcrProvider : IOcrProvider, IDisposable
 
             lock (_sync)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 using var page = _engine.Process(prepared, PageSegMode.SparseText);
                 return ReadLines(page, scale);
             }

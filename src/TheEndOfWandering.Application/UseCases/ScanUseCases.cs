@@ -34,6 +34,7 @@ public sealed class ScanUseCases
     public async Task<ScanResult> ScanGameWindowAsync(ScanScreenType screenType, CancellationToken cancellationToken)
     {
         ValidateScreenType(screenType);
+        cancellationToken.ThrowIfCancellationRequested();
         var capture = _capture.CaptureGameWindow();
         if (!capture.Success)
             return ScanResult.Fail(capture.FailureReason ?? "화면을 캡처하지 못했습니다.");
@@ -44,10 +45,12 @@ public sealed class ScanUseCases
     {
         ValidateScreenType(screenType);
         ArgumentNullException.ThrowIfNull(frame);
+        cancellationToken.ThrowIfCancellationRequested();
         if (!_ocr.IsAvailable)
             return ScanResult.Fail(_ocr.UnavailableReason ?? "OCR 엔진을 사용할 수 없습니다.", frame);
 
         var blocks = await _ocr.RecognizeAsync(frame.PngBytes, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         var fields = _parser.Parse(screenType, blocks)
             .Select(c => new ScanFieldResult(c, OcrStatLabelRules.TryMapStatKey(c.FieldKey, c.Unit)))
             .ToArray();
