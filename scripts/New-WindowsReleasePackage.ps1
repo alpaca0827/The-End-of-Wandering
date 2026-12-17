@@ -114,26 +114,7 @@ try {
 
         $hasTrainedData = @(
             $entries | Where-Object {
-                $_ -match '^tessdata/.+\.traineddata
-$actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
-"$actualHash  $archiveName" | Set-Content -LiteralPath $checksumPath -Encoding ascii
-
-$checksumParts = (Get-Content -LiteralPath $checksumPath -Raw).Trim() -split '\s+', 2
-if ($checksumParts.Count -ne 2 -or $checksumParts[0] -notmatch '^[A-Fa-f0-9]{64}$') {
-    throw "The generated SHA-256 sidecar has an invalid format."
-}
-
-$verifiedHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
-if (-not [string]::Equals($verifiedHash, $checksumParts[0], [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "Package SHA-256 verification failed."
-}
-
-[pscustomobject]@{
-    PackagePath = $archivePath
-    ChecksumPath = $checksumPath
-    Version = $version
-}
-
+                $_ -match '^tessdata/.+\.traineddata$'
             }
         ).Count -gt 0
 
