@@ -421,3 +421,13 @@ Issue #66: https://github.com/alpaca0827/The-End-of-Wandering/issues/66
 - [ ] Windows CI 결과 확인
 
 Issue #68: https://github.com/alpaca0827/The-End-of-Wandering/issues/68
+
+
+### 2026-12-15 — 빌드 상세 독립 조회 오래된 응답 방지
+
+- [x] 빌드 스탯/에코 상세 독립 조회에 각각 요청 버전 적용
+- [x] 선택 빌드 변경 및 통합 비교 조회 시작 시 이전 상세 조회 무효화
+- [x] 대체된 상세 조회의 결과와 오류 알림 억제
+- [ ] Windows CI 결과 확인
+
+Issue #70: https://github.com/alpaca0827/The-End-of-Wandering/issues/70
