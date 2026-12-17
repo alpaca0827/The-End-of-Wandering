@@ -35,7 +35,12 @@ public sealed partial class LabelValueScanFieldParser : IScanFieldParser
 
         var blocks = textBlocks
             .Where(b => b is not null && !string.IsNullOrWhiteSpace(b.Text))
-            .Select(b => new OcrTextBlock { Text = b.Text.Trim(), Bounds = b.Bounds, Confidence = b.Confidence })
+            .Select(b => new OcrTextBlock
+            {
+                Text = b.Text.Trim(),
+                Bounds = IsValidBounds(b.Bounds) ? b.Bounds : null,
+                Confidence = IsValidConfidence(b.Confidence) ? b.Confidence : null
+            })
             .ToList();
 
         var results = new List<(int Order, ScanFieldCandidate Candidate)>();
@@ -96,6 +101,23 @@ public sealed partial class LabelValueScanFieldParser : IScanFieldParser
 
         return results.OrderBy(r => r.Order).Select(r => r.Candidate).ToArray();
     }
+
+    private static bool IsValidBounds(TextBounds? bounds)
+    {
+        if (bounds is null)
+            return false;
+
+        var value = bounds.Value;
+        return value.X >= 0 && value.Y >= 0 &&
+            value.Width > 0 && value.Height > 0 &&
+            (long)value.X + value.Width <= int.MaxValue &&
+            (long)value.Y + value.Height <= int.MaxValue;
+    }
+
+    private static bool IsValidConfidence(double? confidence) =>
+        confidence is not null &&
+        double.IsFinite(confidence.Value) &&
+        confidence.Value is >= 0 and <= 1;
 
     /// <summary>같은 행이고 값이 라벨 오른쪽 가까이에 있으면 수평 간격, 아니면 null.</summary>
     private static double? SameRowGap(TextBounds label, TextBounds value)

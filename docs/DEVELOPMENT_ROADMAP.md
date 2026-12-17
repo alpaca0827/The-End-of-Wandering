@@ -286,6 +286,16 @@ Issue #41: https://github.com/alpaca0827/The-End-of-Wandering/issues/41
 - [x] Application 스캔 진입점에서 Unknown 및 정의되지 않은 화면 유형을 캡처/OCR 실행 전에 거부
 - [x] OCR 파서에서도 정의되지 않은 enum 값 방어
 - [x] 잘못된 화면 유형에 대해 캡처/OCR 호출 횟수가 0인지 통합 테스트 추가
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인 — run 49519399276 성공
 
 Issue #43: https://github.com/alpaca0827/The-End-of-Wandering/issues/43
+
+### 2026-12-15 — OCR 메타데이터 방어
+
+- [x] 잘못된 원점/크기/좌표 범위를 가진 OCR 영역을 공간 매칭에서 제외
+- [x] 유한한 0~1 범위의 OCR 신뢰도만 후보에 보존
+- [x] 분리 블록 및 한 줄 내 파싱 경로에 동일한 메타데이터 정규화 적용
+- [x] 비정상 좌표와 NaN/Infinity/범위 밖 신뢰도 회귀 테스트 추가
+- [ ] Windows CI 결과 확인
+
+Issue #45: https://github.com/alpaca0827/The-End-of-Wandering/issues/45

@@ -770,6 +770,43 @@ static async Task RunScanUseCaseTestsAsync()
         result.Fields[1].StatKey == "CRIT_RATE" && result.Fields[1].Candidate.ParsedValue == 65.5,
         "스캔 유스케이스는 OCR 후보를 도메인 스탯 키로 매핑해야 합니다.");
 
+    var parser = new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser();
+    var malformedMetadata = parser.Parse(ScanScreenType.ResonatorDetails, new[]
+    {
+        new OcrTextBlock
+        {
+            Text = "공격력",
+            Bounds = new TextBounds(10, 10, -5, 20),
+            Confidence = 1.5
+        },
+        new OcrTextBlock
+        {
+            Text = "1500",
+            Bounds = new TextBounds(120, 10, 30, 20),
+            Confidence = double.NaN
+        }
+    });
+    Assert(malformedMetadata.Count == 1 &&
+        malformedMetadata[0].ParsedValue == 1500 &&
+        malformedMetadata[0].Bounds is null &&
+        malformedMetadata[0].Confidence is null,
+        "잘못된 OCR 좌표와 신뢰도는 공간 매칭에 사용하거나 검토 후보에 보존하면 안 됩니다.");
+
+    var malformedInlineMetadata = parser.Parse(ScanScreenType.ResonatorDetails, new[]
+    {
+        new OcrTextBlock
+        {
+            Text = "공격력 1600",
+            Bounds = new TextBounds(int.MaxValue - 2, 10, 10, 20),
+            Confidence = double.PositiveInfinity
+        }
+    });
+    Assert(malformedInlineMetadata.Count == 1 &&
+        malformedInlineMetadata[0].ParsedValue == 1600 &&
+        malformedInlineMetadata[0].Bounds is null &&
+        malformedInlineMetadata[0].Confidence is null,
+        "한 블록 안에서 파싱한 OCR 후보에도 잘못된 메타데이터를 전달하면 안 됩니다.");
+
     var invalidCaptureProbe = new TestScreenCapture(new ScreenCaptureResult(frame, null));
     var invalidOcrProbe = new TestOcrProvider(new[] { new OcrTextBlock { Text = "공격력 100" } });
     var invalidUseCases = new ScanUseCases(
