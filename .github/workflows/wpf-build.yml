@@ -48,6 +48,26 @@ jobs:
       - name: Build WPF project
         run: dotnet build src/TheEndOfWandering.Wpf/TheEndOfWandering.Wpf.csproj --configuration Release --no-restore
 
+      - name: Restore self-contained Windows x64 publish
+        run: dotnet restore src/TheEndOfWandering.Wpf/TheEndOfWandering.Wpf.csproj --runtime win-x64
+
+      - name: Publish self-contained Windows x64 application
+        run: dotnet publish src/TheEndOfWandering.Wpf/TheEndOfWandering.Wpf.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output artifacts/publish
+
+      - name: Verify Windows release payload
+        shell: pwsh
+        run: |
+          if (!(Test-Path artifacts/publish/TheEndOfWandering.Wpf.exe)) {
+            throw "The WPF application executable is missing from the publish output."
+          }
+          if (!(Test-Path artifacts/publish/tessdata)) {
+            throw "The OCR tessdata folder is missing from the publish output."
+          }
+          $trainedData = Get-ChildItem artifacts/publish/tessdata -Filter *.traineddata -File
+          if ($trainedData.Count -eq 0) {
+            throw "No OCR traineddata files were included in the publish output."
+          }
+
       - name: Run SQLite integration tests
         run: dotnet run --project tests/TheEndOfWandering.Wpf.IntegrationTests/TheEndOfWandering.Wpf.IntegrationTests.csproj --configuration Release
 
