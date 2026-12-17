@@ -810,7 +810,8 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
         new ScanFieldResult(new ScanFieldCandidate { FieldKey = "크리티컬 피해", RawValue = "12.6%", ParsedValue = 12.6, Unit = "%" }, "CRIT_DMG"),
         new ScanFieldResult(new ScanFieldCandidate { FieldKey = "HP", RawValue = "8.6%", ParsedValue = 8.6, Unit = "%" }, "HP_PCT"),
         new ScanFieldResult(new ScanFieldCandidate { FieldKey = "방어력 중복", RawValue = "9.0%", ParsedValue = 9.0, Unit = "%" }, "DEF_PCT"),
-        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "공격력 중복", RawValue = "7.9%", ParsedValue = 7.9, Unit = "%" }, "ATK")
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "공격력 중복", RawValue = "7.9%", ParsedValue = 7.9, Unit = "%" }, "ATK"),
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "미확인 옵션", RawValue = "10", ParsedValue = 10 }, "ATK")
     };
     var sessionId = await review.SaveAsync(null, ScanScreenType.EchoDetails,
         new ScanResult(true, null, null, Array.Empty<OcrTextBlock>(), fields));
@@ -821,6 +822,7 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
     await review.RejectAsync(saved.Single(x => x.FieldKey == "HP").Id);
     await review.AcceptAsync(saved.Single(x => x.FieldKey == "방어력 중복").Id);
     await review.AcceptAsync(saved.Single(x => x.FieldKey == "공격력 중복").Id);
+    await review.AcceptAsync(saved.Single(x => x.FieldKey == "미확인 옵션").Id);
 
     var importer = new EchoScanImportUseCases(scanRepository, echoLibrary);
     var mainId = saved.Single(x => x.FieldKey == "방어력").Id;
@@ -852,6 +854,10 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
         "주옵션 필드를 부옵션에 중복 지정하면 안 됩니다.");
     var duplicateMainId = saved.Single(x => x.FieldKey == "방어력 중복").Id;
     var duplicateSubId = saved.Single(x => x.FieldKey == "공격력 중복").Id;
+    await ExpectThrows<InvalidOperationException>(
+        () => importer.ImportReviewedAsync(sessionId, "Unknown Stat Echo", 4, null, 25,
+            saved.Single(x => x.FieldKey == "미확인 옵션").Id, Array.Empty<long>()),
+        "검토 승인된 필드라도 알 수 없는 라벨은 에코 스탯으로 가져오면 안 됩니다.");
     await ExpectThrows<InvalidOperationException>(
         () => importer.ImportReviewedAsync(sessionId, "Duplicate Main Stat Echo", 4, null, 25,
             mainId, new[] { duplicateMainId }),
