@@ -23,10 +23,10 @@ public sealed class ResonatorRepository : IResonatorRepository
 
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT Id, GameKey, Name, ElementKey, WeaponTypeKey, UpdatedAt
+            SELECT Id, GameKey, Name, ElementKey, WeaponTypeKey, Rarity, ReleaseDate, UpdatedAt
             FROM GameResonators
             WHERE IsAvailable = 1
-            ORDER BY Name COLLATE NOCASE;
+            ORDER BY CASE WHEN ReleaseDate IS NULL THEN 1 ELSE 0 END, ReleaseDate, Name COLLATE NOCASE;
             """;
 
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
@@ -39,7 +39,9 @@ public sealed class ResonatorRepository : IResonatorRepository
                 Name = reader.GetString(2),
                 ElementKey = reader.IsDBNull(3) ? null : reader.GetString(3),
                 WeaponTypeKey = reader.IsDBNull(4) ? null : reader.GetString(4),
-                UpdatedAt = DateTimeOffset.Parse(reader.GetString(5))
+                Rarity = reader.IsDBNull(5) ? null : reader.GetInt32(5),
+                ReleaseDate = reader.IsDBNull(6) ? null : reader.GetString(6),
+                UpdatedAt = DateTimeOffset.Parse(reader.GetString(7))
             });
         }
 

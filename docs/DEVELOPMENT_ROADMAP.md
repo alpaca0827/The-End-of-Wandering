@@ -162,10 +162,442 @@ WPF에는 공명자 수동 등록, 빌드/스탯/에코 입력 및 SQLite 저장
 - [x] 스캔 설계 문서 및 Windows 수동 체크리스트 갱신
 - [ ] Windows CI 결과 확인
 - [ ] 실제 Windows 게임 창 캡처 및 OCR UI 수동 검증
-- [ ] ScanSession/ScanFieldResults 저장소 연결 및 스캔 이력 UI
-- [ ] 필드별 승인·수정·거부 처리와 검토 결과 반영
-- [ ] 에코 상세/장착 화면의 영역 기반 파싱 및 보관함 연결
+- [x] ScanSession/ScanFieldResults 저장소 연결 및 스캔 이력 UI (SQLite 영속화, 재실행 후 이력 조회)
+- [x] 필드별 승인·수정·거부 처리와 검토 결과 반영 (Accepted/Corrected만 대상 공명자의 새 Draft로 복사)
+- [ ] 에코 상세/장착 화면의 영역 기반 파싱 및 보관함 연결 (해상도별 실제 게임 캡처 검증 필요)
+- [x] Windows CI: WPF/WinForms 빌드 및 SQLite/WinForms 자체 테스트 통과 (2026-12-14, run 49273425789)
+- [ ] 실제 Windows 게임 창 캡처, OCR 정확도, 스캔 이력 UI 수동 검증
 
 PR: https://github.com/alpaca0827/The-End-of-Wandering/pull/3
 
 실제 게임 창 캡처는 사용자가 실행한 Windows 환경에서 검증해야 하며, 자동화 테스트는 캡처/OCR 유스케이스의 성공·실패 경계를 확인한다.
+
+
+---
+
+## 2026-12-15 후속 개발 진행
+
+아래 항목은 현재 Draft PR에서 구현 및 CI 검증 중인 변경 사항이다. 아직 병합된 기능으로 간주하지 않는다.
+
+- [x] OCR 블록별 좌표 유무를 고려한 라벨/값 연결 보완 — [PR #20](https://github.com/alpaca0827/The-End-of-Wandering/pull/20), CI 통과
+- [x] WPF 기본 데이터 경로와 `--data-directory` 시작 옵션 정리 — [PR #22](https://github.com/alpaca0827/The-End-of-Wandering/pull/22), CI 통과
+- [x] WPF 설정 화면에 데이터/DB/로그 경로 표시 및 폴더 열기 — [PR #24](https://github.com/alpaca0827/The-End-of-Wandering/pull/24), CI 통과
+- [x] 순환 진단 로그만 포함하는 ZIP 내보내기와 개인정보 안내 — [PR #26](https://github.com/alpaca0827/The-End-of-Wandering/pull/26), CI 통과
+- [ ] 에코 OCR 라벨/값을 정규화된 `EchoStatInput`으로 변환하는 도메인 규칙 — [PR #28](https://github.com/alpaca0827/The-End-of-Wandering/pull/28), CI 확인 중
+- [ ] 설정 화면의 클립보드/탐색기/파일 대화상자 실제 Windows 상호작용 검증
+- [ ] 실제 명조 화면 기반 OCR 인식 정확도 및 해상도별 수동 검증
+
+실제 게임을 실행하지 않아도 가능한 도메인 규칙, 데이터 경로, 백업/진단 기능의 테스트를 우선 진행한다. Windows UI 상호작용 확인이 필요한 시점에만 로컬 실행을 요청한다.
+
+
+### 2026-12-15 — 에코 OCR 정규화와 보관함 가져오기 연결
+
+- [x] 검토된 OCR 필드의 원본 라벨과 원본 값으로 에코 스탯 정규화 규칙 실행
+- [x] 알 수 없는 라벨, 숫자 파싱 실패, 저장된 스탯 키와 정규화 결과 불일치 거부
+- [x] 주옵션/부옵션 표시 순서를 가져오기 시점에 일관되게 부여
+- [x] 승인된 미확인 라벨의 보관함 가져오기 거부 통합 테스트 추가
+- [x] Windows CI 결과 확인 — run 49511039511 성공
+
+PR #30: https://github.com/alpaca0827/The-End-of-Wandering/pull/30
+
+
+### 2026-12-15 — 빌드 비교 입력 검증 강화
+
+- [x] 공명자 스탯 비교 입력의 null 항목, 빈 키, 대소문자 무시 중복 키, NaN/Infinity 거부
+- [x] 에코 비교 입력의 null 항목, 1~5 범위 밖 슬롯, 중복 슬롯 거부
+- [x] 에코 주옵션/부옵션의 빈 키와 비정상 숫자 값 검증
+- [x] 기존 정상 비교 결과와 잘못된 입력 경계 통합 테스트 추가
+- [x] Windows CI 결과 확인 — run 49511744931 성공
+
+Issue #31: https://github.com/alpaca0827/The-End-of-Wandering/issues/31
+
+
+- PR #32의 기반 브랜치를 에코 OCR 가져오기 수정 커밋으로 갱신했으며, 해당 기준으로 CI를 다시 실행한다.
+
+
+- [x] 에코 비교에서 주옵션/부옵션 간 중복 스탯 키와 부옵션 간 대소문자 무시 중복 키 거부
+
+
+- [x] 빌드/에코 비교에서 스탯 키 앞뒤 공백을 제거한 뒤 매칭하도록 보완하고 회귀 테스트 추가
+
+
+- [x] 에코 비교에서 이름/코스트/레벨의 유효 범위를 검증하고 잘못된 메타데이터 회귀 테스트 추가
+
+
+- [x] 빌드 메타데이터 비교 전 양쪽 기록의 레벨/돌파/공명 체인 범위를 검증하고 회귀 테스트 추가
+
+
+### 2026-12-15 — 에코 주옵션/부옵션 키 검증 일관성
+
+- [x] Domain 규칙에서 주옵션과 부옵션 사이의 대소문자 무시·공백 정규화 중복 키 거부
+- [x] SQLite Repository에서 동일 검증을 저장 트랜잭션 시작 전 독립 수행
+- [x] Application/Repository 회귀 테스트와 저장 실패 시 기존 슬롯 데이터 보존 테스트 추가
+- [x] Windows CI 결과 확인 — run 49513379441 성공
+
+Issue #33: https://github.com/alpaca0827/The-End-of-Wandering/issues/33
+
+
+### 2026-12-15 — 에코 보관함 Repository 입력 검증
+
+- [x] 보관함 단건 추가/수정에서 Domain 에코 규칙을 저장 트랜잭션 전에 재검증
+- [x] 보관함 일괄 추가에서 모든 항목을 먼저 검증한 뒤 저장 시작
+- [x] 유스케이스를 우회한 Repository 직접 호출의 중복 키 거부 테스트 추가
+- [x] 일괄 추가 실패 시 부분 삽입 방지 및 수정 실패 시 기존 데이터 보존 테스트 추가
+- [x] Windows CI 결과 확인 — run 49513465743 성공
+
+Issue #35: https://github.com/alpaca0827/The-End-of-Wandering/issues/35
+
+
+### 2026-12-15 — 스캔 검토 입력 검증 강화
+
+- [x] 미확인/정의되지 않은 화면 유형의 스캔 세션 저장 거부
+- [x] 필드 승인·수정·거부 작업에서 양수 ID 검증을 Application 경계로 통일
+- [x] OCR 숫자 파서 재사용으로 전각 퍼센트와 공백이 포함된 수정 값 처리
+- [x] 모호한 천 단위/소수점 값의 수정 거부 회귀 테스트 추가
+- [ ] Windows CI 결과 확인
+
+Issue #37: https://github.com/alpaca0827/The-End-of-Wandering/issues/37
+
+
+### 2026-12-15 — WPF 애니메이션 프레임 제한 개선
+
+- [x] 전체 WPF Timeline에 적용되던 40 FPS 전역 제한 제거
+- [x] 화면 전환/내비게이션 애니메이션은 디스플레이 합성 주기에 맞춰 실행
+- [x] 절차적 배경은 활성 상태 30 FPS, 비활성 상태 12 FPS로 독립 제한 유지
+- [x] 배경의 캐시 레이어 및 최소화/언로드 시 렌더링 중단 동작 유지
+- [ ] 실제 Windows 화면에서 애니메이션 부드러움과 CPU/GPU 사용량 확인
+
+Issue #39: https://github.com/alpaca0827/The-End-of-Wandering/issues/39
+
+
+### 2026-12-15 — SmoothScroll 이벤트 수명 관리
+
+- [x] SmoothScroll 비활성화 시 마우스 휠 및 Unloaded 이벤트 핸들러 정리
+- [x] ScrollViewer 언로드/비활성화 시 활성 GlideState를 정적 활성 목록에서 제거
+- [x] 활성 스크롤이 없으면 CompositionTarget.Rendering 구독 즉시 해제
+- [x] 언로드되거나 숨겨진 뷰어에 추가 ScrollToVerticalOffset 호출 방지
+- [ ] Windows CI 결과 확인
+- [ ] 화면 전환 중 스크롤 컨테이너가 제거되는 실제 UI 동작 확인
+
+Issue #41: https://github.com/alpaca0827/The-End-of-Wandering/issues/41
+
+### 2026-12-15 — 스캔 화면 유형 검증 경계 보완
+
+- [x] Application 스캔 진입점에서 Unknown 및 정의되지 않은 화면 유형을 캡처/OCR 실행 전에 거부
+- [x] OCR 파서에서도 정의되지 않은 enum 값 방어
+- [x] 잘못된 화면 유형에 대해 캡처/OCR 호출 횟수가 0인지 통합 테스트 추가
+- [x] Windows CI 결과 확인 — run 49519399276 성공
+
+Issue #43: https://github.com/alpaca0827/The-End-of-Wandering/issues/43
+
+### 2026-12-15 — OCR 메타데이터 방어
+
+- [x] 잘못된 원점/크기/좌표 범위를 가진 OCR 영역을 공간 매칭에서 제외
+- [x] 유한한 0~1 범위의 OCR 신뢰도만 후보에 보존
+- [x] 분리 블록 및 한 줄 내 파싱 경로에 동일한 메타데이터 정규화 적용
+- [x] 비정상 좌표와 NaN/Infinity/범위 밖 신뢰도 회귀 테스트 추가
+- [x] Windows CI 결과 확인 — run 49520164078 성공
+
+Issue #45: https://github.com/alpaca0827/The-End-of-Wandering/issues/45
+
+
+### 2026-12-15 — 스캔 검토 이력 비동기 로딩 안정화
+
+- [x] 이력 새로고침 시 선택 변경 이벤트와 명시적 호출로 중복 조회하던 검토 필드 로딩을 단일화
+- [x] 사용자가 세션을 직접 선택할 때는 기존 자동 로딩 동작 유지
+- [x] 백그라운드 로딩 실패를 기존 UI 오류 알림 경로로 전달
+- [x] 이전 세션의 늦은 응답이 현재 선택 데이터를 덮어쓰지 않도록 세션 ID 검사 유지
+- [x] Windows CI 결과 확인 — run 49522118769 성공
+
+Issue #47: https://github.com/alpaca0827/The-End-of-Wandering/issues/47
+
+
+### 2026-12-15 — 스캔 필드 검토 후 단일 새로고침
+
+- [x] 승인·수정·거부 후 별도 필드 조회를 제거하고 이력 갱신 한 번으로 통합
+- [x] 비동기 저장 전에 선택한 필드 ID와 수정 입력값을 캡처해 선택 변경에 따른 대상 혼선 방지
+- [x] 이력 갱신 시 현재 선택된 세션을 유지
+- [x] Windows CI 결과 확인 — run 49522336058 성공
+
+Issue #49: https://github.com/alpaca0827/The-End-of-Wandering/issues/49
+
+
+### 2026-12-15 — 빌드 비교 중복 조회 방지
+
+- [x] 선택 빌드 변경 시 기본 비교 대상 설정 과정의 자동 조회를 일시 억제
+- [x] 선택 빌드와 비교 대상 설정이 끝난 뒤 비교 데이터 단일 조회
+- [x] 사용자가 비교 대상을 직접 변경하는 기존 자동 갱신 동작 유지
+- [x] 선택 해제 시 불필요한 비교 조회 방지
+- [x] Windows CI 결과 확인 — run 49522498011 성공
+
+Issue #51: https://github.com/alpaca0827/The-End-of-Wandering/issues/51
+
+
+### 2026-12-15 — 선택 빌드 상세 데이터 단일 조회
+
+- [x] 선택 빌드 스탯/에코 슬롯 조회를 비교 데이터 로딩 흐름으로 통합
+- [x] 선택 빌드 편집기 데이터와 비교 결과가 동일한 조회 결과를 사용하도록 정리
+- [x] 비교 대상이 없을 때도 선택 빌드 상세 정보는 정상 로딩
+- [x] 비동기 응답 후 선택 빌드/비교 대상 ID를 재확인해 오래된 응답 반영 방지
+- [x] Windows CI 결과 확인 — run 49523610613 성공
+
+Issue #53: https://github.com/alpaca0827/The-End-of-Wandering/issues/53
+
+
+### CI 수정 메모 — 빌드 상세 로더 재사용
+
+- [x] 빌드 선택 흐름의 통합 로딩 이후에도 저장·가져오기 등 다른 화면 작업에서 사용되는 기존 상세 로더를 유지
+- [x] CI에서 발견된 누락 메서드 참조를 복구
+- [ ] 수정 커밋의 Windows CI 재확인
+
+
+### 2026-12-15 — 스캔 이력 오래된 응답 방지
+
+- [x] 이력 조회마다 증가하는 요청 버전으로 최신 요청만 컬렉션과 선택 상태에 반영
+- [x] 사용자가 조회 도중 세션을 직접 바꾸면 진행 중인 이력 응답을 무효화
+- [x] 이력 새로고침이 자체적으로 선택 세션을 설정할 때는 요청 버전 유지
+- [x] 기존 검토 필드 로딩의 세션 ID 보호 로직 유지
+- [x] Windows CI 결과 확인 — run 49523751259 성공
+
+Issue #56: https://github.com/alpaca0827/The-End-of-Wandering/issues/56
+
+
+### 2026-12-15 — 에코 보관함 오래된 새로고침 응답 방지
+
+- [x] 에코 보관함 조회마다 증가하는 요청 버전 추가
+- [x] 최신 요청 결과만 보관함 컬렉션과 세트 필터 옵션에 반영
+- [x] 기존 추가·수정·삭제·복원 이후 새로고침 호출 경로 유지
+- [x] Windows CI 결과 확인
+
+Issue #58: https://github.com/alpaca0827/The-End-of-Wandering/issues/58
+
+
+### 2026-12-15 — 빌드 이력 오래된 새로고침 응답 방지
+
+- [x] 빌드 이력 조회마다 증가하는 요청 버전 추가
+- [x] 최신 요청이며 현재 선택 공명자와 일치하는 결과만 화면에 반영
+- [x] 공명자 전환 시 기존 ID 검사와 생성·수정·복제·확정 후 새로고침 흐름 유지
+- [x] Windows CI 결과 확인
+
+Issue #60: https://github.com/alpaca0827/The-End-of-Wandering/issues/60
+
+
+### 2026-12-15 — 스캔 검토 필드 오래된 응답 방지
+
+- [x] 검토 필드 조회마다 요청 버전을 증가시켜 최신 요청 결과만 반영
+- [x] 같은 세션에서 새로고침이 겹쳐도 이전 응답이 최신 필드 목록을 덮어쓰지 않도록 보호
+- [x] 세션 선택 변경 시 진행 중인 필드 조회 무효화
+- [x] 이전 요청에서 발생한 오류가 새 요청의 성공 이후 사용자에게 표시되지 않도록 보호
+- [x] Windows CI 결과 확인
+
+Issue #62: https://github.com/alpaca0827/The-End-of-Wandering/issues/62
+
+
+### 2026-12-15 — 빌드 비교 오래된 응답 방지
+
+- [x] 빌드 비교 요청마다 버전을 부여해 최신 요청만 상세/비교 컬렉션에 반영
+- [x] 같은 빌드 ID로 되돌아오는 빠른 선택 변경(ABA)에서도 이전 응답 무효화
+- [x] 대체된 비교 요청의 오류 알림 억제
+- [x] Windows CI 결과 확인
+
+Issue #64: https://github.com/alpaca0827/The-End-of-Wandering/issues/64
+
+
+### 2026-12-15 — 스캔 시작 시 선택 정보 고정
+
+- [x] 첫 비동기 작업 전에 화면 유형과 대상 공명자 ID를 스냅샷으로 보관
+- [x] 캡처/OCR 실행과 스캔 세션 저장에 동일한 스냅샷 사용
+- [x] 캡처 도중 화면 유형이나 공명자를 변경해도 결과 세션 메타데이터가 바뀌지 않도록 보호
+- [x] Windows CI 결과 확인
+
+Issue #66: https://github.com/alpaca0827/The-End-of-Wandering/issues/66
+
+
+### 2026-12-15 — 공명자 목록 새로고침 오래된 응답 방지
+
+- [x] 공명자 목록 조회마다 요청 버전을 부여해 최신 조회만 목록에 반영
+- [x] 조회 중 사용자가 공명자 선택을 변경하면 진행 중인 목록 조회의 선택 덮어쓰기 방지
+- [x] 대체된 목록 조회의 오류가 현재 상태 메시지를 덮어쓰지 않도록 보호
+- [x] Windows CI 결과 확인
+
+Issue #68: https://github.com/alpaca0827/The-End-of-Wandering/issues/68
+
+
+### 2026-12-15 — 빌드 상세 독립 조회 오래된 응답 방지
+
+- [x] 빌드 스탯/에코 상세 독립 조회에 각각 요청 버전 적용
+- [x] 선택 빌드 변경 및 통합 비교 조회 시작 시 이전 상세 조회 무효화
+- [x] 대체된 상세 조회의 결과와 오류 알림 억제
+- [x] Windows CI 결과 확인
+
+Issue #70: https://github.com/alpaca0827/The-End-of-Wandering/issues/70
+
+
+### 2026-12-15 — 빌드 기록 새로고침의 오래된 오류 방지
+
+- [x] 빌드 기록 조회 시작 시 대상 공명자 ID를 고정
+- [x] 최신 요청이 아니거나 대상 공명자가 바뀐 요청의 오류 알림 억제
+- [x] Windows CI 결과 확인
+
+Issue #72: https://github.com/alpaca0827/The-End-of-Wandering/issues/72
+
+
+### 2026-12-15 — 빌드 변경 작업의 공명자 선택 범위 보호
+
+- [x] 빌드 기록 새로고침이 대상 공명자 ID를 명시적으로 받을 수 있도록 개선
+- [x] OCR Draft 생성, 수동 Draft 생성, 메타데이터 저장, 복제, 확정 작업 시작 시 대상 공명자 ID 고정
+- [x] 작업 중 공명자 선택이 바뀌면 이전 작업의 완료 후 UI 새로고침/선택/상태 변경을 건너뛰도록 보호
+- [x] Windows CI 결과 확인
+
+Issue #74: https://github.com/alpaca0827/The-End-of-Wandering/issues/74
+
+
+### 2026-12-15 — 스캔/에코 라이브러리 새로고침의 오래된 오류 방지
+
+- [x] 대체된 스캔 기록 조회의 실패를 호출자에게 전달하지 않도록 보호
+- [x] 스캔 기록 갱신에 종속된 필드 조회도 기록/필드 요청 버전이 최신일 때만 오류 전달
+- [x] 대체된 에코 라이브러리 조회 실패 억제
+- [x] Windows CI 결과 확인
+
+Issue #76: https://github.com/alpaca0827/The-End-of-Wandering/issues/76
+
+
+### 2026-12-15 — 스캔 검토 작업의 세션 선택 범위 보호
+
+- [x] 승인/수정/거부 작업 시작 시 대상 세션 ID를 고정
+- [x] 작업 완료 후 처음 선택한 세션이 계속 선택된 경우에만 해당 세션 기록 새로고침
+- [x] 에코 OCR 가져오기는 전역 보관함을 갱신하되, 세션/기존 보관함 선택이 바뀌었다면 새 항목 자동 선택을 건너뜀
+- [x] Windows CI 결과 확인
+
+Issue #78: https://github.com/alpaca0827/The-End-of-Wandering/issues/78
+
+
+### 2026-12-15 — 스캔 완료 후 탐색 선택 유지
+
+- [x] 스캔 시작 시 공명자와 기존 스캔 세션 선택을 함께 스냅샷
+- [x] 탐색 컨텍스트가 그대로일 때만 새 스캔 세션을 자동 선택
+- [x] 스캔 중 다른 세션으로 이동했다면 해당 세션을 유지하며 이력만 새로고침
+- [x] 스캔 중 세션 선택을 해제했다면 완료 후 새 세션을 강제로 선택하지 않음
+- [x] Windows CI 결과 확인
+
+Issue #80: https://github.com/alpaca0827/The-End-of-Wandering/issues/80
+
+
+### 2026-12-15 — 에코 보관함 비동기 작업의 선택 상태 보호
+
+- [x] 에코 저장 완료 후 사용자가 다른 보관함 항목을 선택했다면 자동 선택 덮어쓰기 방지
+- [x] 에코 수정 완료 후 기존 항목이 계속 선택된 경우에만 갱신된 항목 객체로 교체
+- [x] 에코 삭제 완료 후 삭제 대상이 계속 선택된 경우에만 선택 해제
+- [x] 장착 완료 메시지에 저장 시작 시점의 슬롯 번호 사용
+- [x] Windows CI 결과 확인
+
+Issue #82: https://github.com/alpaca0827/The-End-of-Wandering/issues/82
+
+
+### 2026-12-15 — 공명자 CRUD 완료 후 선택 상태 보호
+
+- [x] 전체 앱 로딩과 공명자 목록 전용 새로고침 분리
+- [x] 공명자 추가/수정/비활성화 후 에코 보관함과 스캔 이력을 불필요하게 다시 조회하지 않도록 개선
+- [x] 작업 중 선택이나 편집 입력이 바뀌었다면 완료 후 기존 UI 상태를 덮어쓰지 않도록 보호
+- [x] 최신 공명자 목록 조회가 실제로 반영된 경우에만 완료 상태 메시지 표시
+- [x] Windows CI 결과 확인
+
+Issue #84: https://github.com/alpaca0827/The-End-of-Wandering/issues/84
+
+
+### 2026-12-15 — 공명자 목록 요청과 선택 변경 버전 분리
+
+- [x] 목록 새로고침 요청 버전과 사용자의 선택 변경 버전을 별도로 관리
+- [x] 선택 변경이 발생해도 최신 공명자 목록 조회 결과는 반영
+- [x] 조회 시작 이후 선택이 바뀌었다면 원래 요청의 선택 대상 대신 현재 사용자 선택 유지
+- [x] Windows CI 결과 확인 — run 49528622973 성공
+
+Issue #86: https://github.com/alpaca0827/The-End-of-Wandering/issues/86
+
+## OCR 스캔 취소 경계 보강
+
+- 게임 창 캡처 전에 취소 토큰을 확인해 이미 취소된 작업은 캡처를 시작하지 않습니다.
+- 이미지 OCR 호출 전과 OCR 완료 직후에도 취소를 확인해, 취소를 즉시 관찰하지 못하는 OCR 공급자가 반환하더라도 결과 파싱을 진행하지 않습니다.
+- Tesseract 엔진 잠금 대기 중 취소된 작업은 잠금을 획득한 뒤 실제 인식에 진입하지 않습니다.
+- 통합 테스트에 캡처 전 취소, OCR 전 취소, OCR 공급자 실행 중 취소 시나리오를 추가했습니다.
+- Issue #88: https://github.com/alpaca0827/The-End-of-Wandering/issues/88
+
+
+### 2026-12-16 — OCR 캡처 입력 및 검토 단위 보강
+
+- [x] 캡처 이미지 데이터가 null/빈 배열이거나 프레임 너비·높이가 유효하지 않으면 OCR 전에 실패 처리 — [PR #91](https://github.com/alpaca0827/The-End-of-Wandering/pull/91), Windows CI run 49737964919 성공
+- [x] 잘못된 캡처 프레임에서 OCR 공급자가 호출되지 않는 통합 테스트 추가
+- [x] OCR 필드 수정 시 원문·숫자 값·단위를 함께 저장하도록 Repository 계약 및 SQLite 갱신 보완 — [PR #93](https://github.com/alpaca0827/The-End-of-Wandering/pull/93), Windows CI run 49738683677 성공
+- [x] 수정 값에 % 단위를 추가하거나 제거하는 회귀 테스트 확인
+- [ ] 단위 수정 시 단위 의존 스탯 키(EntityKey)도 함께 재계산 — [PR #94](https://github.com/alpaca0827/The-End-of-Wandering/pull/95), Windows CI 확인 대기
+- [x] 공격력 고정값↔백분율 양방향 수정 및 미확인 라벨 키 제거 통합 테스트
+
+### 2026-12-16 — 게임 화면 캡처 GDI 리소스 정리
+
+- [x] 화면 DC, 메모리 DC, 비트맵 핸들의 생성 실패를 각각 확인
+- [x] BitBlt 실패를 포함한 모든 종료 경로에서 선택된 GDI 객체를 복원한 뒤 핸들 해제
+- [x] Windows CI run 49739660665에서 WPF/WinForms 빌드 및 테스트 성공
+- [ ] 실제 게임 창 캡처와 반복 캡처 후 리소스 안정성 확인 — [Issue #96](https://github.com/alpaca0827/The-End-of-Wandering/issues/96)
+
+
+### 2026-12-16 — 사용자 지정 에코 스탯 가중치 및 보관함 점수 정렬
+
+- [x] 사용자 지정 스탯 가중치로 개별 스탯 기여도와 총점 계산
+- [x] 가중치 누락, 숫자 미확인, 사용되지 않은 가중치 구분
+- [x] 에코 주옵션과 부옵션을 합산해 보관함 에코를 점수순으로 정렬하는 Domain 규칙 추가
+- [x] Application의 에코 보관함 점수 순위 조회 유스케이스 추가
+- [x] 중복 키, NaN/Infinity, 점수 오버플로 및 동점 정렬 경계 테스트
+- [x] Windows CI 통과 — run 49742148810
+
+PR #99: https://github.com/alpaca0827/The-End-of-Wandering/pull/99
+
+점수 공식이나 기본 가중치는 임의로 고정하지 않는다. 실제 사용자 인터페이스에서 가중치를 입력하고 결과를 확인하는 작업은 별도 단계로 진행하며, 그 단계에서는 Windows 앱 실행 검증이 필요하다.
+
+
+### 2026-12-16 — 에코 보관함 사용자 지정 점수 정렬 UI
+
+- [x] 에코 보관함에 사용자 지정 `STAT_KEY=WEIGHT` 입력 영역 추가
+- [x] 줄바꿈/세미콜론 구분, 소수/음수 가중치 파싱 및 잘못된 값/중복 키 검증
+- [x] 사용자 가중치 적용 후 점수순 정렬 연결
+- [x] 기존 검색/코스트/세트 필터와 점수 정렬 결합
+- [x] 가중치 미적용/숫자 미확인 스탯 개수 안내
+- [x] 겹치는 비동기 점수 계산의 오래된 응답 방지
+- [x] Windows CI 통과 — run 49742942941
+- [ ] Windows 앱에서 가중치 입력, 점수순 정렬, 검색/필터 조합 로컬 검증
+
+PR #101: https://github.com/alpaca0827/The-End-of-Wandering/pull/101
+
+### 2026-12-16 — 에코 보관함 점수 정렬 최신 상태 유지
+
+- [x] 가중 점수순 상태에서 보관함이 다시 로드되면 현재 보관함 데이터 기준으로 점수를 재계산
+- [x] 보관함 새로고침 시작 시 진행 중인 이전 점수 계산 응답 무효화
+- [x] 사용자가 다른 정렬 방식으로 전환하면 진행 중인 점수 계산 응답 무효화
+- [x] 점수 계산 실패 시 오래된 점수를 비우고 최근 저장순으로 안전하게 복귀
+- [x] Windows CI 결과 확인 — run 49748779558 성공
+- [ ] WPF 로컬에서 에코 추가·수정·가져오기 후 점수순 정렬 갱신 확인
+
+Issue #104: https://github.com/alpaca0827/The-End-of-Wandering/issues/104
+PR #105: https://github.com/alpaca0827/The-End-of-Wandering/pull/105
+
+
+### 2026-12-16 — 에코 보관함 일괄 추가 입력 경계 검증
+
+- [x] Application 유스케이스에서 null 항목과 최대 5,000개 제한 검증
+- [x] SQLite Repository에서도 동일한 최대 배치 크기 제한 적용
+- [x] 일괄 추가 시작 전 취소 토큰 확인
+- [x] null 항목, 초과 배치, 취소된 요청의 저장 전 거부 통합 테스트 추가
+- [ ] Windows CI 결과 확인
+
+Issue #106: https://github.com/alpaca0827/The-End-of-Wandering/issues/106
+
+
+### 2026-12-16 — 출시 공명자 기본 카탈로그
+
+- [x] 3.8 기준 출시 공명자 58명(5성 46명, 4성 12명) 등록
+- [x] 방랑자 속성 변형을 단일 공명자로 관리
+- [x] 신규 DB 및 기존 DB 업그레이드에서 기본 목록 자동 삽입
+- [x] 기존 수동 등록/이관 데이터 보존 및 재초기화 중복 방지
+- [x] 공명자 목록에 별 등급과 한국어 속성 표시
+- [ ] Windows CI 결과 확인
+
+Issue #108: https://github.com/alpaca0827/The-End-of-Wandering/issues/108

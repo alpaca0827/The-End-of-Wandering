@@ -9,6 +9,9 @@ public static class BuildMetadataComparisonRules
         ArgumentNullException.ThrowIfNull(imported);
         ArgumentNullException.ThrowIfNull(confirmed);
 
+        BuildRules.ValidateMetadata(imported.Level, imported.Ascension, imported.ResonanceChain);
+        BuildRules.ValidateMetadata(confirmed.Level, confirmed.Ascension, confirmed.ResonanceChain);
+
         return new[]
         {
             Create("게임 버전", imported.GameVersion, confirmed.GameVersion),

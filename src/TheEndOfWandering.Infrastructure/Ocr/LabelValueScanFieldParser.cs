@@ -28,12 +28,19 @@ public sealed partial class LabelValueScanFieldParser : IScanFieldParser
         IReadOnlyList<OcrTextBlock> textBlocks)
     {
         ArgumentNullException.ThrowIfNull(textBlocks);
+        if (!Enum.IsDefined(screenType))
+            throw new ArgumentOutOfRangeException(nameof(screenType), screenType, "정의되지 않은 스캔 화면 유형입니다.");
         if (screenType == ScanScreenType.Unknown)
             return Array.Empty<ScanFieldCandidate>();
 
         var blocks = textBlocks
             .Where(b => b is not null && !string.IsNullOrWhiteSpace(b.Text))
-            .Select(b => new OcrTextBlock { Text = b.Text.Trim(), Bounds = b.Bounds, Confidence = b.Confidence })
+            .Select(b => new OcrTextBlock
+            {
+                Text = b.Text.Trim(),
+                Bounds = IsValidBounds(b.Bounds) ? b.Bounds : null,
+                Confidence = IsValidConfidence(b.Confidence) ? b.Confidence : null
+            })
             .ToList();
 
         var results = new List<(int Order, ScanFieldCandidate Candidate)>();
@@ -56,9 +63,9 @@ public sealed partial class LabelValueScanFieldParser : IScanFieldParser
                 labels.Add((i, block));
         }
 
-        var geometric = labels.Count > 0 && values.Count > 0 &&
-            labels.All(l => l.Block.Bounds is not null) && values.All(v => v.Block.Bounds is not null);
-
+        // 블록마다 좌표 제공 여부가 다를 수 있으므로 전체 입력이 아닌 각 쌍 단위로 판단한다.
+        // 두 블록 모두 좌표가 있으면 같은 행/오른쪽 조건을 적용하고, 좌표가 부족할 때만
+        // 바로 다음 입력 블록을 보수적인 대체 규칙으로 사용한다.
         // 짝 후보 전체를 모은 뒤 가장 가까운 쌍부터 확정한다. 라벨 순서대로 고르면
         // 라벨 앞 아이콘 잡음 블록("@")이 진짜 라벨("공명효율")보다 먼저 값을 가져갈 수 있다.
         var pairs = new List<(double Distance, int Label, int Value)>();
@@ -66,8 +73,10 @@ public sealed partial class LabelValueScanFieldParser : IScanFieldParser
         {
             for (var vi = 0; vi < values.Count; vi++)
             {
-                double? distance = geometric
-                    ? SameRowGap(labels[li].Block.Bounds!.Value, values[vi].Block.Bounds!.Value)
+                var labelBounds = labels[li].Block.Bounds;
+                var valueBounds = values[vi].Block.Bounds;
+                double? distance = labelBounds is not null && valueBounds is not null
+                    ? SameRowGap(labelBounds.Value, valueBounds.Value)
                     : values[vi].Index == labels[li].Index + 1 ? 0 : null;
                 if (distance is not null)
                     pairs.Add((distance.Value, li, vi));
@@ -78,10 +87,11 @@ public sealed partial class LabelValueScanFieldParser : IScanFieldParser
         var usedValues = new HashSet<int>();
         foreach (var (_, li, vi) in pairs.OrderBy(p => p.Distance))
         {
-            if (!usedLabels.Add(li) || !usedValues.Add(vi))
-            {
+            if (usedLabels.Contains(li) || usedValues.Contains(vi))
                 continue;
-            }
+
+            usedLabels.Add(li);
+            usedValues.Add(vi);
 
             var label = labels[li].Block;
             var value = values[vi].Block;
@@ -91,6 +101,23 @@ public sealed partial class LabelValueScanFieldParser : IScanFieldParser
 
         return results.OrderBy(r => r.Order).Select(r => r.Candidate).ToArray();
     }
+
+    private static bool IsValidBounds(TextBounds? bounds)
+    {
+        if (bounds is null)
+            return false;
+
+        var value = bounds.Value;
+        return value.X >= 0 && value.Y >= 0 &&
+            value.Width > 0 && value.Height > 0 &&
+            (long)value.X + value.Width <= int.MaxValue &&
+            (long)value.Y + value.Height <= int.MaxValue;
+    }
+
+    private static bool IsValidConfidence(double? confidence) =>
+        confidence is not null &&
+        double.IsFinite(confidence.Value) &&
+        confidence.Value is >= 0 and <= 1;
 
     /// <summary>같은 행이고 값이 라벨 오른쪽 가까이에 있으면 수평 간격, 아니면 null.</summary>
     private static double? SameRowGap(TextBounds label, TextBounds value)

@@ -48,15 +48,40 @@ public sealed class GameWindowScreenCapture : IScreenCapture
 
     private static byte[] CaptureScreenRegion(int x, int y, int width, int height)
     {
+        if (width <= 0 || height <= 0)
+            throw new ArgumentOutOfRangeException(nameof(width), "캡처 영역의 크기는 양수여야 합니다.");
+
         var screenDc = GetDC(IntPtr.Zero);
-        var memoryDc = CreateCompatibleDC(screenDc);
-        var bitmap = CreateCompatibleBitmap(screenDc, width, height);
-        var previous = SelectObject(memoryDc, bitmap);
+        if (screenDc == IntPtr.Zero)
+            throw new InvalidOperationException("화면 장치 컨텍스트를 가져오지 못했습니다.");
+
+        var memoryDc = IntPtr.Zero;
+        var bitmap = IntPtr.Zero;
+        var previous = IntPtr.Zero;
+        var bitmapSelected = false;
         try
         {
+            memoryDc = CreateCompatibleDC(screenDc);
+            if (memoryDc == IntPtr.Zero)
+                throw new InvalidOperationException("메모리 장치 컨텍스트를 만들지 못했습니다.");
+
+            bitmap = CreateCompatibleBitmap(screenDc, width, height);
+            if (bitmap == IntPtr.Zero)
+                throw new InvalidOperationException("캡처 비트맵을 만들지 못했습니다.");
+
+            previous = SelectObject(memoryDc, bitmap);
+            if (previous == IntPtr.Zero || previous == new IntPtr(-1))
+                throw new InvalidOperationException("캡처 비트맵을 선택하지 못했습니다.");
+            bitmapSelected = true;
+
             if (!BitBlt(memoryDc, 0, 0, width, height, screenDc, x, y, SrcCopy | CaptureBlt))
                 throw new InvalidOperationException("BitBlt 실패");
-            SelectObject(memoryDc, previous);
+
+            var restored = SelectObject(memoryDc, previous);
+            if (restored == IntPtr.Zero || restored == new IntPtr(-1))
+                throw new InvalidOperationException("캡처 비트맵을 복원하지 못했습니다.");
+            bitmapSelected = false;
+
             var source = Imaging.CreateBitmapSourceFromHBitmap(bitmap, IntPtr.Zero, Int32Rect.Empty,
                 BitmapSizeOptions.FromEmptyOptions());
             var encoder = new PngBitmapEncoder();
@@ -67,8 +92,12 @@ public sealed class GameWindowScreenCapture : IScreenCapture
         }
         finally
         {
-            DeleteObject(bitmap);
-            DeleteDC(memoryDc);
+            if (bitmapSelected)
+                SelectObject(memoryDc, previous);
+            if (bitmap != IntPtr.Zero)
+                DeleteObject(bitmap);
+            if (memoryDc != IntPtr.Zero)
+                DeleteDC(memoryDc);
             ReleaseDC(IntPtr.Zero, screenDc);
         }
     }

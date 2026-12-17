@@ -26,14 +26,43 @@ public static class SmoothScroll
     private static double _lastTick;
     private static bool _hooked;
 
-    private const double StepPixels = 110;   // per wheel notch
-    private const double Response = 13;      // higher = snappier settle
+    private const double StepPixels = 110;
+    private const double Response = 13;
 
     private static void OnIsEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not ScrollViewer viewer) return;
+
         viewer.PreviewMouseWheel -= OnWheel;
-        if ((bool)e.NewValue) viewer.PreviewMouseWheel += OnWheel;
+        viewer.Unloaded -= OnViewerUnloaded;
+
+        if ((bool)e.NewValue)
+        {
+            viewer.PreviewMouseWheel += OnWheel;
+            viewer.Unloaded += OnViewerUnloaded;
+        }
+        else
+        {
+            StopGlide(viewer);
+        }
+    }
+
+    private static void OnViewerUnloaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is ScrollViewer viewer)
+            StopGlide(viewer);
+    }
+
+    private static void StopGlide(ScrollViewer viewer)
+    {
+        if (viewer.GetValue(StateProperty) is GlideState state)
+        {
+            state.Running = false;
+            Active.Remove(state);
+            viewer.ClearValue(StateProperty);
+        }
+
+        UnhookIfIdle();
     }
 
     private static void OnWheel(object sender, MouseWheelEventArgs e)
@@ -50,7 +79,7 @@ public static class SmoothScroll
         if (!state.Running) state.Target = viewer.VerticalOffset;
 
         var target = Math.Clamp(state.Target - e.Delta / 120.0 * StepPixels, 0, viewer.ScrollableHeight);
-        // at the edge in the wheel's direction: let a parent scroller take it
+        // At the edge in the wheel's direction, let a parent scroller take the wheel input.
         if (Math.Abs(target - state.Target) < 0.5 && Math.Abs(target - viewer.VerticalOffset) < 0.5) return;
 
         e.Handled = true;
@@ -71,6 +100,13 @@ public static class SmoothScroll
         CompositionTarget.Rendering += OnFrame;
     }
 
+    private static void UnhookIfIdle()
+    {
+        if (Active.Count != 0 || !_hooked) return;
+        CompositionTarget.Rendering -= OnFrame;
+        _hooked = false;
+    }
+
     private static void OnFrame(object? sender, EventArgs e)
     {
         var now = Clock.Elapsed.TotalSeconds;
@@ -80,23 +116,29 @@ public static class SmoothScroll
 
         for (var i = Active.Count - 1; i >= 0; i--)
         {
-            var s = Active[i];
-            var current = s.Viewer.VerticalOffset;
-            var next = current + (s.Target - current) * k;
-            if (Math.Abs(s.Target - next) < 0.4 || !s.Viewer.IsVisible)
+            var state = Active[i];
+            var viewer = state.Viewer;
+
+            if (!viewer.IsLoaded || !viewer.IsVisible)
             {
-                next = s.Target;
-                s.Running = false;
+                state.Running = false;
+                Active.RemoveAt(i);
+                continue;
+            }
+
+            var current = viewer.VerticalOffset;
+            var next = current + (state.Target - current) * k;
+            if (Math.Abs(state.Target - next) < 0.4)
+            {
+                next = state.Target;
+                state.Running = false;
                 Active.RemoveAt(i);
             }
-            s.Viewer.ScrollToVerticalOffset(next);
+
+            viewer.ScrollToVerticalOffset(next);
         }
 
-        if (Active.Count == 0)
-        {
-            CompositionTarget.Rendering -= OnFrame;
-            _hooked = false;
-        }
+        UnhookIfIdle();
     }
 
     private sealed class GlideState(ScrollViewer viewer)

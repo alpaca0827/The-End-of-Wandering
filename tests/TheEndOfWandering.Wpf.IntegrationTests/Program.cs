@@ -1,5 +1,7 @@
 using System;
+using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
@@ -8,7 +10,16 @@ using TheEndOfWandering.Domain.Models;
 using TheEndOfWandering.Application.UseCases;
 using TheEndOfWandering.Application.Abstractions;
 using TheEndOfWandering.Domain.Rules;
+using TheEndOfWandering.Infrastructure.Diagnostics;
 
+RunApplicationDataPathTests();
+await RunEchoWeightProfileStoreTestsAsync();
+RunLoggerTests();
+await RunDiagnosticsLogExportTestsAsync();
+RunEchoStatNormalizationTests();
+RunEchoStatScoringTests();
+RunEchoLibraryScoringTests();
+RunEchoStatWeightProfileTests();
 RunDomainRuleTests();
 await RunScanUseCaseTestsAsync();
 
@@ -26,7 +37,7 @@ try
     {
         await upgradeConnection.OpenAsync();
         await using var resetVersion = upgradeConnection.CreateCommand();
-        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6); DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7, 8, 9); DROP INDEX IF EXISTS IX_GameResonators_ReleaseDate_Name; ALTER TABLE GameResonators DROP COLUMN ReleaseDate; DROP INDEX IF EXISTS IX_GameResonators_Rarity_Name; ALTER TABLE GameResonators DROP COLUMN Rarity; ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
         await resetVersion.ExecuteNonQueryAsync();
     }
     await upgradeDatabase.InitializeAsync();
@@ -35,8 +46,12 @@ try
         await upgradeConnection.OpenAsync();
         await using var upgradedVersion = upgradeConnection.CreateCommand();
         upgradedVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 6,
-            "기존 v4 데이터베이스는 v6 에코 보관함 스키마까지 업그레이드되어야 합니다.");
+        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 9,
+            "기존 v4 데이터베이스는 최신 공명자 카탈로그 스키마까지 업그레이드되어야 합니다.");
+        await using var catalogCount = upgradeConnection.CreateCommand();
+        catalogCount.CommandText = "SELECT COUNT(*) FROM GameResonators WHERE GameKey LIKE 'wuwa:%';";
+        Assert(Convert.ToInt32(await catalogCount.ExecuteScalarAsync()) == 58,
+            "기존 v4 데이터베이스 업그레이드 시 출시 공명자 58명이 추가되어야 합니다.");
         await using var mappingTable = upgradeConnection.CreateCommand();
         mappingTable.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'LegacyImportMappings';";
         Assert(Convert.ToInt32(await mappingTable.ExecuteScalarAsync()) == 1,
@@ -54,7 +69,7 @@ try
         await connection.OpenAsync();
         await using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 6, "스키마 버전은 6이어야 합니다.");
+        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 9, "스키마 버전은 9이어야 합니다.");
         await using var foreignKeys = connection.CreateCommand();
         foreignKeys.CommandText = "PRAGMA foreign_keys;";
         Assert(Convert.ToInt32(await foreignKeys.ExecuteScalarAsync()) == 1, "외래 키가 활성화되어야 합니다.");
@@ -138,9 +153,21 @@ try
 
     var resonators = new ResonatorRepository(database);
     var resonatorUseCases = new ResonatorUseCases(resonators);
+    var seededResonators = (await resonatorUseCases.GetAllAsync())
+        .Where(x => x.GameKey.StartsWith("wuwa:", StringComparison.Ordinal)).ToList();
+    Assert(seededResonators.Count == 58 && seededResonators.Count(x => x.Rarity == 5) == 46 &&
+        seededResonators.Count(x => x.Rarity == 4) == 12,
+        "기본 공명자 카탈로그에는 출시된 5성 46명과 4성 12명이 등록되어야 합니다.");
+    Assert(seededResonators.Count(x => x.GameKey == "wuwa:rover") == 1 &&
+        seededResonators.Single(x => x.GameKey == "wuwa:rover").ElementKey is null,
+        "방랑자의 속성 변형은 하나의 공명자로 관리하고 속성 변경 가능 상태로 표시해야 합니다.");
+    await database.InitializeAsync();
+    Assert((await resonatorUseCases.GetAllAsync()).Count(x => x.GameKey.StartsWith("wuwa:", StringComparison.Ordinal)) == 58,
+        "데이터베이스를 재초기화해도 기본 공명자가 중복 등록되면 안 됩니다.");
     await resonatorUseCases.AddManualAsync("Integration Resonator", "Aero", "Sword");
     var resonator = (await resonatorUseCases.GetAllAsync()).Single(x => x.Name == "Integration Resonator");
     Assert(resonator.Name == "Integration Resonator", "Application 유스케이스를 통해 공명자를 등록하고 조회할 수 있어야 합니다.");
+    await RunScanPersistenceTestsAsync(database, resonator.Id);
 
     await resonatorUseCases.AddManualAsync("  Lifecycle Resonator  ", "  Aero  ", "  Sword  ");
     var lifecycleResonator = (await resonatorUseCases.GetAllAsync())
@@ -194,7 +221,10 @@ try
 
     var echoes = new EchoRepository(database);
     var echoUseCases = new EchoUseCases(echoes);
-    var echoLibrary = new EchoLibraryUseCases(new EchoLibraryRepository(database), echoUseCases);
+    var echoLibraryRepository = new EchoLibraryRepository(database);
+    var echoLibrary = new EchoLibraryUseCases(echoLibraryRepository, echoUseCases);
+    await RunEchoScanImportTestsAsync(database, echoLibrary);
+
     var batchItems = new[]
     {
         new EchoLibraryRecord
@@ -226,6 +256,24 @@ try
     }), "일괄 복원에 잘못된 에코가 있으면 전체 입력을 거부해야 합니다.");
     Assert((await echoLibrary.GetAllAsync()).Count == beforeInvalidBatch,
         "일괄 복원 검증 실패 시 보관함 데이터가 일부만 추가되면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(
+        () => echoLibrary.AddManyAsync(new EchoLibraryRecord[] { null! }),
+        "Application 유스케이스는 null 에코 항목을 저장 전에 명시적으로 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoLibrary.AddManyAsync(Enumerable.Repeat(batchItems[0], 5001).ToArray()),
+        "Application 유스케이스는 최대 일괄 추가 개수를 초과한 입력을 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoLibraryRepository.AddManyAsync(Enumerable.Repeat(batchItems[0], 5001).ToArray()),
+        "Repository도 Application 유스케이스를 우회한 과도한 일괄 추가를 거부해야 합니다.");
+    using (var cancelledBatch = new System.Threading.CancellationTokenSource())
+    {
+        cancelledBatch.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => echoLibrary.AddManyAsync(batchItems, cancelledBatch.Token),
+            "이미 취소된 일괄 추가는 입력 검증과 저장 전에 중단되어야 합니다.");
+    }
+    Assert((await echoLibrary.GetAllAsync()).Count == beforeInvalidBatch,
+        "null/과도한/취소된 일괄 추가는 보관함 데이터를 변경하면 안 됩니다.");
 
     var beforeFailedTransaction = (await echoLibrary.GetAllAsync()).Count;
     await using (var triggerConnection = database.CreateConnection())
@@ -268,6 +316,38 @@ try
         new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
         new[] { new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 10, Unit = "%" } });
     var archivedEcho = (await echoLibrary.GetAllAsync()).Single(x => x.Id == archivedEchoId);
+    await ExpectThrows<ArgumentException>(() => echoLibraryRepository.AddAsync(
+        "Invalid Direct Echo", 4, "Sierra Gale", 25,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+        new[] { new EchoStatInput { StatKey = " atk ", NumericValue = 5 } }),
+        "보관함 Repository는 유스케이스를 거치지 않은 주옵션/부옵션 중복 키를 거부해야 합니다.");
+    var beforeDirectInvalidBatch = (await echoLibrary.GetAllAsync()).Count;
+    await ExpectThrows<ArgumentException>(() => echoLibraryRepository.AddManyAsync(new[]
+    {
+        new EchoLibraryRecord
+        {
+            NameRaw = "Valid Direct Batch Echo",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 }
+        },
+        new EchoLibraryRecord
+        {
+            NameRaw = "Invalid Direct Batch Echo",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+            SubStats = new List<EchoStatInput> { new() { StatKey = " atk ", NumericValue = 5 } }
+        }
+    }), "보관함 Repository는 일괄 저장 시작 전에 모든 에코를 검증해야 합니다.");
+    Assert((await echoLibrary.GetAllAsync()).Count == beforeDirectInvalidBatch,
+        "보관함 Repository의 일괄 입력 검증 실패는 어떤 에코도 추가하면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(() => echoLibraryRepository.UpdateAsync(archivedEchoId,
+        "Invalid Direct Update", 4, "Moonlit Clouds", 24,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 45 },
+        new[] { new EchoStatInput { StatKey = " crit_dmg ", NumericValue = 7 } }),
+        "보관함 Repository는 유스케이스를 거치지 않은 잘못된 수정 입력을 거부해야 합니다.");
+    var afterDirectInvalidUpdate = (await echoLibrary.GetAllAsync()).Single(x => x.Id == archivedEchoId);
+    Assert(afterDirectInvalidUpdate.NameRaw == "Library Echo" &&
+        afterDirectInvalidUpdate.MainStat.StatKey == "CRIT_DMG" &&
+        afterDirectInvalidUpdate.SubStats.Single().StatKey == "ATK_PERCENT",
+        "보관함 Repository의 잘못된 수정은 기존 에코와 옵션을 보존해야 합니다.");
     Assert(archivedEcho.NameRaw == "Library Echo" && archivedEcho.MainStat.StatKey == "CRIT_DMG" &&
         archivedEcho.SubStats.Count == 1 && archivedEcho.SubStats[0].StatKey == "ATK_PERCENT",
         "에코 보관함은 에코 정보와 주옵션/부옵션을 저장하고 다시 조회해야 합니다.");
@@ -283,6 +363,13 @@ try
     Assert(archivedEcho.NameRaw == "Updated Library Echo" && archivedEcho.Level == 24 &&
         archivedEcho.MainStat.NumericValue == 45 && archivedEcho.SubStats.Single().StatKey == "CRIT_RATE",
         "보관함 에코 수정은 메타데이터와 주옵션/부옵션을 함께 갱신해야 합니다.");
+    await ExpectThrows<ArgumentException>(() => echoLibrary.UpdateAsync(archivedEchoId, "", 4, "Moonlit Clouds", 24,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 45, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 7, Unit = "%" } }),
+        "잘못된 보관함 에코 수정은 거부되어야 합니다.");
+    var afterInvalidUpdate = (await echoLibrary.GetAllAsync()).Single(x => x.Id == archivedEchoId);
+    Assert(afterInvalidUpdate.NameRaw == "Updated Library Echo" && afterInvalidUpdate.MainStat.NumericValue == 45,
+        "잘못된 보관함 에코 수정은 기존 데이터를 변경하면 안 됩니다.");
     equippedEchoes = await echoes.GetSlotsAsync(buildId);
     Assert(equippedEchoes.Single(x => x.SlotIndex == 2).NameRaw == "Library Echo",
         "보관함의 에코를 수정해도 이미 빌드에 복사된 스냅샷은 변경되면 안 됩니다.");
@@ -291,10 +378,13 @@ try
     Assert(equippedEchoes.Any(x => x.SlotIndex == 2 && x.NameRaw == "Updated Library Echo" &&
         x.SubStats.Any(s => s.StatKey == "CRIT_RATE")),
         "수정된 보관함 에코를 다시 적용하면 최신 옵션이 빌드 슬롯에 복사되어야 합니다.");
-    await echoes.RemoveSlotAsync(buildId, 2);
     await echoLibrary.DeleteAsync(archivedEchoId);
     Assert((await echoLibrary.GetAllAsync()).All(x => x.Id != archivedEchoId),
         "보관함 에코 삭제는 보관함에서만 해당 항목을 제거해야 합니다.");
+    equippedEchoes = await echoes.GetSlotsAsync(buildId);
+    Assert(equippedEchoes.Single(x => x.SlotIndex == 2).NameRaw == "Updated Library Echo",
+        "보관함 에코를 삭제해도 빌드에 저장된 에코 스냅샷은 유지되어야 합니다.");
+    await echoes.RemoveSlotAsync(buildId, 2);
     await echoes.SaveSlotAsync(buildId, 1, "Feilian Beringal", 4, "Sierra Gale", 25,
         new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
         new[]
@@ -306,6 +396,20 @@ try
     Assert(savedEchoes.Count == 1 && savedEchoes[0].SlotIndex == 1, "에코 슬롯이 저장되어야 합니다.");
     Assert(savedEchoes[0].MainStat?.StatKey == "CRIT_DMG" && savedEchoes[0].SubStats.Count == 2,
         "에코 주옵션과 부옵션이 저장되어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => echoUseCases.SaveSlotAsync(buildId, 1, "Duplicate Stat Echo", 4,
+        "Sierra Gale", 25,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = " crit_dmg ", NumericValue = 10, Unit = "%" } }),
+        "Application 유스케이스는 대소문자와 공백만 다른 주옵션/부옵션 중복 키를 거부해야 합니다.");
+    await ExpectThrows<ArgumentException>(() => echoes.SaveSlotAsync(buildId, 1, "Duplicate Stat Echo", 4,
+        "Sierra Gale", 25,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = " crit_dmg ", NumericValue = 10, Unit = "%" } }),
+        "SQLite 저장소도 주옵션/부옵션 중복 키를 독립적으로 거부해야 합니다.");
+    savedEchoes = await echoes.GetSlotsAsync(buildId);
+    Assert(savedEchoes.Count == 1 && savedEchoes[0].NameRaw == "Feilian Beringal" &&
+        savedEchoes[0].MainStat?.StatKey == "CRIT_DMG" && savedEchoes[0].SubStats.Count == 2,
+        "중복 키로 에코 저장이 거부되면 기존 슬롯 데이터가 보존되어야 합니다.");
     await echoes.SaveSlotAsync(buildId, 1, "Another Echo", 3, "Moonlit Clouds", 20,
         new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" },
         new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 5, Unit = "%" } });
@@ -528,7 +632,7 @@ try
             "생성된 전체 백업은 SQLite 무결성 검사를 통과해야 합니다.");
         await using var backupVersion = backupConnection.CreateCommand();
         backupVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 6,
+        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 9,
             "백업에는 현재 데이터베이스 스키마 버전이 보존되어야 합니다.");
         await using var backupEchoCount = backupConnection.CreateCommand();
         backupEchoCount.CommandText = "SELECT COUNT(*) FROM EchoLibrary;";
@@ -704,6 +808,125 @@ static async Task RunScanUseCaseTestsAsync()
         result.Fields[1].StatKey == "CRIT_RATE" && result.Fields[1].Candidate.ParsedValue == 65.5,
         "스캔 유스케이스는 OCR 후보를 도메인 스탯 키로 매핑해야 합니다.");
 
+    var invalidFrames = new[]
+    {
+        new CapturedFrame(Array.Empty<byte>(), 1920, 1080, DateTimeOffset.UtcNow),
+        new CapturedFrame(null!, 1920, 1080, DateTimeOffset.UtcNow),
+        new CapturedFrame(new byte[] { 1, 2, 3 }, 0, 1080, DateTimeOffset.UtcNow),
+        new CapturedFrame(new byte[] { 1, 2, 3 }, 1920, -1, DateTimeOffset.UtcNow)
+    };
+    foreach (var invalidFrame in invalidFrames)
+    {
+        var invalidFrameOcr = new TestOcrProvider(new[] { new OcrTextBlock { Text = "공격력 100" } });
+        var invalidFrameUseCases = new ScanUseCases(capture, invalidFrameOcr,
+            new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+        var invalidFrameResult = await invalidFrameUseCases.ScanImageAsync(
+            ScanScreenType.ResonatorDetails, invalidFrame, CancellationToken.None);
+        Assert(!invalidFrameResult.Success && invalidFrameResult.Frame == invalidFrame &&
+            invalidFrameOcr.RecognitionCount == 0,
+            "잘못된 캡처 프레임은 OCR 공급자를 호출하지 않고 실패 결과로 반환해야 합니다.");
+    }
+
+    using (var cancelledBeforeCapture = new CancellationTokenSource())
+    {
+        cancelledBeforeCapture.Cancel();
+        var cancelledCapture = new TestScreenCapture(new ScreenCaptureResult(frame, null));
+        var cancelledOcr = new TestOcrProvider(new[] { new OcrTextBlock { Text = "공격력 100" } });
+        var cancelledUseCases = new ScanUseCases(cancelledCapture, cancelledOcr,
+            new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+        await ExpectThrows<OperationCanceledException>(
+            () => cancelledUseCases.ScanGameWindowAsync(ScanScreenType.ResonatorDetails, cancelledBeforeCapture.Token),
+            "취소된 게임 화면 스캔은 캡처를 시작하지 않아야 합니다.");
+        Assert(cancelledCapture.CaptureCount == 0 && cancelledOcr.RecognitionCount == 0,
+            "캡처 전 취소는 캡처와 OCR 호출을 모두 차단해야 합니다.");
+    }
+
+    using (var cancelledBeforeOcr = new CancellationTokenSource())
+    {
+        cancelledBeforeOcr.Cancel();
+        var cancelledOcr = new TestOcrProvider(new[] { new OcrTextBlock { Text = "공격력 100" } });
+        var cancelledUseCases = new ScanUseCases(capture, cancelledOcr,
+            new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+        await ExpectThrows<OperationCanceledException>(
+            () => cancelledUseCases.ScanImageAsync(ScanScreenType.ResonatorDetails, frame, cancelledBeforeOcr.Token),
+            "취소된 이미지 스캔은 OCR을 시작하지 않아야 합니다.");
+        Assert(cancelledOcr.RecognitionCount == 0,
+            "OCR 실행 전 취소는 OCR 공급자를 호출하면 안 됩니다.");
+    }
+
+    using (var cancelledDuringOcr = new CancellationTokenSource())
+    {
+        var cancellationIgnoringOcr = new TestOcrProvider(
+            new[] { new OcrTextBlock { Text = "공격력 100" } },
+            onRecognize: cancelledDuringOcr.Cancel,
+            observeCancellation: false);
+        var cancelledUseCases = new ScanUseCases(capture, cancellationIgnoringOcr,
+            new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+        await ExpectThrows<OperationCanceledException>(
+            () => cancelledUseCases.ScanImageAsync(ScanScreenType.ResonatorDetails, frame, cancelledDuringOcr.Token),
+            "OCR 공급자가 정상 반환하더라도 실행 중 취소된 스캔은 파싱 전에 중단해야 합니다.");
+        Assert(cancellationIgnoringOcr.RecognitionCount == 1,
+            "실행 중 취소 테스트는 OCR 공급자 호출 이후 취소되어야 합니다.");
+    }
+
+    var parser = new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser();
+    var malformedMetadata = parser.Parse(ScanScreenType.ResonatorDetails, new[]
+    {
+        new OcrTextBlock
+        {
+            Text = "공격력",
+            Bounds = new TextBounds(10, 10, -5, 20),
+            Confidence = 1.5
+        },
+        new OcrTextBlock
+        {
+            Text = "1500",
+            Bounds = new TextBounds(120, 10, 30, 20),
+            Confidence = double.NaN
+        }
+    });
+    Assert(malformedMetadata.Count == 1 &&
+        malformedMetadata[0].ParsedValue == 1500 &&
+        malformedMetadata[0].Bounds is null &&
+        malformedMetadata[0].Confidence is null,
+        "잘못된 OCR 좌표와 신뢰도는 공간 매칭에 사용하거나 검토 후보에 보존하면 안 됩니다.");
+
+    var malformedInlineMetadata = parser.Parse(ScanScreenType.ResonatorDetails, new[]
+    {
+        new OcrTextBlock
+        {
+            Text = "공격력 1600",
+            Bounds = new TextBounds(int.MaxValue - 2, 10, 10, 20),
+            Confidence = double.PositiveInfinity
+        }
+    });
+    Assert(malformedInlineMetadata.Count == 1 &&
+        malformedInlineMetadata[0].ParsedValue == 1600 &&
+        malformedInlineMetadata[0].Bounds is null &&
+        malformedInlineMetadata[0].Confidence is null,
+        "한 블록 안에서 파싱한 OCR 후보에도 잘못된 메타데이터를 전달하면 안 됩니다.");
+
+    var invalidCaptureProbe = new TestScreenCapture(new ScreenCaptureResult(frame, null));
+    var invalidOcrProbe = new TestOcrProvider(new[] { new OcrTextBlock { Text = "공격력 100" } });
+    var invalidUseCases = new ScanUseCases(
+        invalidCaptureProbe,
+        invalidOcrProbe,
+        new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => invalidUseCases.ScanGameWindowAsync(ScanScreenType.Unknown, CancellationToken.None),
+        "미확인 화면 유형은 게임 창 캡처 전에 거부되어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => invalidUseCases.ScanGameWindowAsync((ScanScreenType)999, CancellationToken.None),
+        "정의되지 않은 화면 유형은 게임 창 캡처 전에 거부되어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => invalidUseCases.ScanImageAsync(ScanScreenType.Unknown, frame, CancellationToken.None),
+        "미확인 화면 유형은 OCR 실행 전에 거부되어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => invalidUseCases.ScanImageAsync((ScanScreenType)999, frame, CancellationToken.None),
+        "정의되지 않은 화면 유형은 OCR 실행 전에 거부되어야 합니다.");
+    Assert(invalidCaptureProbe.CaptureCount == 0 && invalidOcrProbe.RecognitionCount == 0,
+        "잘못된 화면 유형은 캡처와 OCR 엔진을 실행하면 안 됩니다.");
+
     var failedCapture = new ScanUseCases(
         new TestScreenCapture(new ScreenCaptureResult(null, "게임 창이 없습니다.")),
         ocr,
@@ -723,8 +946,494 @@ static async Task RunScanUseCaseTestsAsync()
     Console.WriteLine("PASS: Scan capture and OCR application use cases.");
 }
 
+static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, long resonatorId)
+{
+    var repository = new ScanSessionRepository(database);
+    var useCases = new ScanReviewUseCases(repository);
+    var fields = new[]
+    {
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "공격력", RawValue = "1500", ParsedValue = 1500, Unit = "", Confidence = 0.92
+        }, "ATK"),
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "치명타 확률", RawValue = "오인식", ParsedValue = null, Unit = "%",
+            ValidationMessages = new[] { "숫자로 변환할 수 없습니다." }
+        }, "CRIT_RATE"),
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "방어력", RawValue = "900", ParsedValue = 900, Unit = "", Confidence = null
+        }, "DEF"),
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "추가 스탯", RawValue = "10%", ParsedValue = 10, Unit = "%"
+        }, "EXTRA"),
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "공격력", RawValue = "1500", ParsedValue = 1500, Unit = ""
+        }, "ATK"),
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "공격력", RawValue = "15%", ParsedValue = 15, Unit = "%"
+        }, "ATK_PCT")
+    };
+    var result = new ScanResult(true, null, null, Array.Empty<OcrTextBlock>(), fields);
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.SaveAsync(resonatorId, ScanScreenType.Unknown, result),
+        "미확인 화면 유형은 스캔 세션 대상에 매핑하면 안 됩니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.SaveAsync(resonatorId, (ScanScreenType)999, result),
+        "정의되지 않은 화면 유형은 스캔 세션 대상에 매핑하면 안 됩니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.AcceptAsync(0),
+        "필드 승인 작업은 양수 ID만 허용해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.CorrectAsync(0, "공격력", "1"),
+        "필드 수정 작업은 양수 ID만 허용해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.RejectAsync(0),
+        "필드 거부 작업은 양수 ID만 허용해야 합니다.");
+    var sessionId = await useCases.SaveAsync(resonatorId, ScanScreenType.ResonatorDetails, result);
+    var history = await useCases.GetRecentAsync();
+    var session = history.Single(x => x.Id == sessionId);
+    Assert(session.Status == "Completed" && session.FieldCount == 6 && session.PendingCount == 6,
+        "스캔 세션과 모든 OCR 필드는 Pending 상태로 함께 저장되어야 합니다.");
+
+    var stored = await useCases.GetFieldsAsync(sessionId);
+    Assert(stored.Count == 6 && stored[0].ParsedValue == 1500 &&
+        stored.Single(x => x.FieldKey == "치명타 확률").ParsedValue is null &&
+        stored.Single(x => x.FieldKey == "치명타 확률").Unit == "%",
+        "OCR 원문, 정규화 값 및 신뢰도 누락 상태가 데이터베이스에 보존되어야 합니다.");
+
+    await ExpectThrows<InvalidOperationException>(() => useCases.AcceptAsync(stored[1].Id),
+        "숫자 파싱에 실패한 필드는 바로 승인할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => repository.ReviewFieldAsync(stored[0].Id, "Accepted", correctedEntityKey: "ATK_PCT"),
+        "승인 작업에는 수정 스탯 키를 지정할 수 없어야 합니다.");
+    await useCases.AcceptAsync(stored[0].Id);
+    await useCases.CorrectAsync(stored[1].Id, stored[1].FieldKey, " 65.5％ ");
+    await useCases.RejectAsync(stored[2].Id);
+    await useCases.CorrectAsync(stored[3].Id, stored[3].FieldKey, "10");
+    await useCases.CorrectAsync(stored[4].Id, stored[4].FieldKey, "15%");
+    await useCases.CorrectAsync(stored[5].Id, stored[5].FieldKey, "1500");
+
+    var reviewed = await useCases.GetFieldsAsync(sessionId);
+    Assert(reviewed.Single(x => x.Id == stored[0].Id).ReviewStatus == "Accepted" &&
+        reviewed.Single(x => x.Id == stored[1].Id).ReviewStatus == "Corrected" &&
+        reviewed.Single(x => x.Id == stored[1].Id).ParsedValue == 65.5 &&
+        reviewed.Single(x => x.Id == stored[1].Id).RawValue == "65.5％" &&
+        reviewed.Single(x => x.Id == stored[1].Id).Unit == "%" &&
+        reviewed.Single(x => x.Id == stored[2].Id).ReviewStatus == "Rejected" &&
+        reviewed.Single(x => x.Id == stored[3].Id).RawValue == "10" &&
+        reviewed.Single(x => x.Id == stored[3].Id).Unit is null or "" &&
+        reviewed.Single(x => x.Id == stored[3].Id).EntityKey is null &&
+        reviewed.Single(x => x.Id == stored[4].Id).EntityKey == "ATK_PCT" &&
+        reviewed.Single(x => x.Id == stored[4].Id).Unit == "%" &&
+        reviewed.Single(x => x.Id == stored[5].Id).EntityKey == "ATK" &&
+        reviewed.Single(x => x.Id == stored[5].Id).Unit is null or "",
+        "필드 수정 시 원문·숫자·단위와 단위에 따른 스탯 키가 함께 갱신되어야 합니다.");
+
+    await ExpectThrows<InvalidOperationException>(() => useCases.RejectAsync(stored[2].Id),
+        "이미 검토한 필드는 다시 검토 처리할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => useCases.CorrectAsync(stored[1].Id, stored[1].FieldKey, "not-a-number"),
+        "수정 값이 숫자가 아니면 저장하면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(() => useCases.CorrectAsync(stored[2].Id, stored[2].FieldKey, "1,234"),
+        "소수점과 천 단위 구분이 모호한 수정 값은 추측해서 저장하면 안 됩니다.");
+    var refreshed = (await useCases.GetRecentAsync()).Single(x => x.Id == sessionId);
+    Assert(refreshed.PendingCount == 0, "모든 필드 검토가 끝나면 대기 필드 수가 0이어야 합니다.");
+    Console.WriteLine("PASS: Scan session persistence and field review.");
+}
+
+
+static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, EchoLibraryUseCases echoLibrary)
+{
+    var scanRepository = new ScanSessionRepository(database);
+    var review = new ScanReviewUseCases(scanRepository);
+    var fields = new[]
+    {
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "방어력", RawValue = "41.8%", ParsedValue = 41.8, Unit = "%" }, "DEF_PCT"),
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "공격력", RawValue = "150", ParsedValue = 150 }, "ATK"),
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "크리티컬 피해", RawValue = "12.6%", ParsedValue = 12.6, Unit = "%" }, "CRIT_DMG"),
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "HP", RawValue = "8.6%", ParsedValue = 8.6, Unit = "%" }, "HP_PCT"),
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "방어력 중복", RawValue = "9.0%", ParsedValue = 9.0, Unit = "%" }, "DEF_PCT"),
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "공격력 중복", RawValue = "7.9%", ParsedValue = 7.9, Unit = "%" }, "ATK"),
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "미확인 옵션", RawValue = "10", ParsedValue = 10 }, "ATK")
+    };
+    var sessionId = await review.SaveAsync(null, ScanScreenType.EchoDetails,
+        new ScanResult(true, null, null, Array.Empty<OcrTextBlock>(), fields));
+    var saved = await review.GetFieldsAsync(sessionId);
+    await review.AcceptAsync(saved.Single(x => x.FieldKey == "방어력").Id);
+    await review.AcceptAsync(saved.Single(x => x.FieldKey == "공격력").Id);
+    await review.CorrectAsync(saved.Single(x => x.FieldKey == "크리티컬 피해").Id, "크리티컬 피해", "13.2%");
+    await review.RejectAsync(saved.Single(x => x.FieldKey == "HP").Id);
+    await review.AcceptAsync(saved.Single(x => x.FieldKey == "방어력 중복").Id);
+    await review.AcceptAsync(saved.Single(x => x.FieldKey == "공격력 중복").Id);
+    await review.AcceptAsync(saved.Single(x => x.FieldKey == "미확인 옵션").Id);
+
+    var importer = new EchoScanImportUseCases(scanRepository, echoLibrary);
+    var mainId = saved.Single(x => x.FieldKey == "방어력").Id;
+    var subIds = new[]
+    {
+        saved.Single(x => x.FieldKey == "공격력").Id,
+        saved.Single(x => x.FieldKey == "크리티컬 피해").Id
+    };
+    var before = (await echoLibrary.GetAllAsync()).Count;
+    var importedId = await importer.ImportReviewedAsync(
+        sessionId, "Reviewed OCR Echo", 4, "Test Set", 25, mainId, subIds);
+    var imported = (await echoLibrary.GetAllAsync()).Single(x => x.Id == importedId);
+    Assert((await echoLibrary.GetAllAsync()).Count == before + 1 &&
+        imported.NameRaw == "Reviewed OCR Echo" &&
+        imported.MainStat.StatKey == "DEF_PCT" &&
+        imported.MainStat.NumericValue == 41.8 &&
+        imported.SubStats.Count == 2 &&
+        imported.SubStats.Any(x => x.StatKey == "ATK" && x.NumericValue == 150) &&
+        imported.SubStats.Any(x => x.StatKey == "CRIT_DMG" && x.NumericValue == 13.2 && x.RawValue == "13.2%"),
+        "에코 OCR 가져오기는 승인/수정된 필드만 사용자 지정 주옵션·부옵션으로 저장해야 합니다.");
+
+    await ExpectThrows<InvalidOperationException>(
+        () => importer.ImportReviewedAsync(sessionId, "Pending Echo", 4, null, 25,
+            saved.Single(x => x.FieldKey == "HP").Id, Array.Empty<long>()),
+        "거부된 필드는 에코 OCR 가져오기에 사용할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => importer.ImportReviewedAsync(sessionId, "Duplicate Echo", 4, null, 25,
+            mainId, new[] { mainId }),
+        "주옵션 필드를 부옵션에 중복 지정하면 안 됩니다.");
+    var duplicateMainId = saved.Single(x => x.FieldKey == "방어력 중복").Id;
+    var duplicateSubId = saved.Single(x => x.FieldKey == "공격력 중복").Id;
+    await ExpectThrows<InvalidOperationException>(
+        () => importer.ImportReviewedAsync(sessionId, "Unknown Stat Echo", 4, null, 25,
+            saved.Single(x => x.FieldKey == "미확인 옵션").Id, Array.Empty<long>()),
+        "검토 승인된 필드라도 알 수 없는 라벨은 에코 스탯으로 가져오면 안 됩니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => importer.ImportReviewedAsync(sessionId, "Duplicate Main Stat Echo", 4, null, 25,
+            mainId, new[] { duplicateMainId }),
+        "주옵션과 부옵션에 같은 스탯 키를 지정하면 안 됩니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => importer.ImportReviewedAsync(sessionId, "Duplicate Sub Stat Echo", 4, null, 25,
+            mainId, new[] { subIds[0], duplicateSubId }),
+        "서로 다른 OCR 필드라도 같은 부옵션 키를 중복 지정하면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(
+        () => importer.ImportReviewedAsync(sessionId, "", 4, null, 25, mainId, subIds),
+        "에코 OCR 가져오기는 빈 이름을 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => importer.ImportReviewedAsync(sessionId, "Invalid Level Echo", 4, null, -1, mainId, subIds),
+        "에코 OCR 가져오기는 음수 레벨을 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => importer.ImportReviewedAsync(sessionId, "Invalid Cost Echo", 5, null, 25,
+            mainId, subIds),
+        "에코 OCR 가져오기는 유효하지 않은 코스트를 거부해야 합니다.");
+
+    var beforeFailedImport = (await echoLibrary.GetAllAsync()).Count;
+    await using (var triggerConnection = database.CreateConnection())
+    {
+        await triggerConnection.OpenAsync();
+        await using var createTrigger = triggerConnection.CreateCommand();
+        createTrigger.CommandText = """
+            CREATE TRIGGER FailReviewedEchoImport
+            BEFORE INSERT ON EchoLibraryStats
+            WHEN NEW.StatKey = 'CRIT_DMG'
+            BEGIN
+                SELECT RAISE(ABORT, 'Simulated reviewed Echo import failure');
+            END;
+            """;
+        await createTrigger.ExecuteNonQueryAsync();
+    }
+
+    try
+    {
+        await ExpectThrows<SqliteException>(
+            () => importer.ImportReviewedAsync(sessionId, "Rollback Reviewed Echo", 4, null, 25,
+                mainId, subIds),
+            "에코 옵션 저장 중 DB 오류가 발생하면 가져오기가 실패해야 합니다.");
+        var afterFailedImport = await echoLibrary.GetAllAsync();
+        Assert(afterFailedImport.Count == beforeFailedImport &&
+            afterFailedImport.All(x => x.NameRaw != "Rollback Reviewed Echo"),
+            "에코 OCR 가져오기 도중 DB 오류가 발생하면 에코와 옵션이 모두 롤백되어야 합니다.");
+    }
+    finally
+    {
+        await using var triggerConnection = database.CreateConnection();
+        await triggerConnection.OpenAsync();
+        await using var dropTrigger = triggerConnection.CreateCommand();
+        dropTrigger.CommandText = "DROP TRIGGER IF EXISTS FailReviewedEchoImport;";
+        await dropTrigger.ExecuteNonQueryAsync();
+    }
+
+    Console.WriteLine("PASS: Reviewed Echo scan import into the un-equipped library, duplicate-stat validation, and transaction rollback.");
+}
+
+static void RunEchoStatWeightProfileTests()
+{
+    var parsed = EchoStatWeightProfileRules.Parse("CRIT_RATE = 2\nCRIT_DMG=1.25; ATK_PCT=-0.5");
+    Assert(parsed.Count == 3 && parsed["crit_rate"] == 2 &&
+        parsed["CRIT_DMG"] == 1.25 && parsed["atk_pct"] == -0.5,
+        "가중치 프로필은 줄바꿈/세미콜론 구분, 공백 제거, 소수 및 음수 값을 지원해야 합니다.");
+
+    var originalCulture = CultureInfo.CurrentCulture;
+    try
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+        var invariantParsed = EchoStatWeightProfileRules.Parse("ATK=1.25");
+        Assert(invariantParsed["ATK"] == 1.25,
+            "가중치 소수점은 운영체제의 현재 문화권과 관계없이 점(.)으로 해석해야 합니다.");
+        ExpectThrowsSync<FormatException>(
+            () => EchoStatWeightProfileRules.Parse("ATK=1,25"),
+            "문화권에 따라 달라지는 쉼표 소수점은 프로필에서 허용하면 안 됩니다.");
+    }
+    finally
+    {
+        CultureInfo.CurrentCulture = originalCulture;
+    }
+
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("ATK=1\natk=2"),
+        "대소문자 무시 중복 가중치 키를 거부해야 합니다.");
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("ATK=NaN"),
+        "NaN 가중치를 프로필에서 거부해야 합니다.");
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("ATK=Infinity"),
+        "무한대 가중치를 프로필에서 거부해야 합니다.");
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("ATK=one"),
+        "숫자가 아닌 가중치를 거부해야 합니다.");
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("ATK=1=2"),
+        "구분자가 여러 개인 잘못된 항목을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => EchoStatWeightProfileRules.Parse("  "),
+        "빈 가중치 프로필을 거부해야 합니다.");
+
+    Console.WriteLine("PASS: Echo stat weight profile parsing.");
+}
+
+static void RunEchoLibraryScoringTests()
+{
+    var echoes = new[]
+    {
+        new EchoLibraryRecord
+        {
+            Id = 2,
+            NameRaw = "Zeta",
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+            SubStats = new List<EchoStatInput>
+            {
+                new() { StatKey = "CRIT_RATE", NumericValue = 8.6, Unit = "%" },
+                new() { StatKey = "ATK_PCT", NumericValue = 10.1, Unit = "%" }
+            }
+        },
+        new EchoLibraryRecord
+        {
+            Id = 1,
+            NameRaw = "Alpha",
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+            SubStats = new List<EchoStatInput>
+            {
+                new() { StatKey = "CRIT_RATE", NumericValue = 5, Unit = "%" }
+            }
+        },
+        new EchoLibraryRecord
+        {
+            Id = 3,
+            NameRaw = "No values",
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", RawValue = "44%" },
+            SubStats = new List<EchoStatInput>()
+        }
+    };
+
+    var ranked = EchoLibraryScoringRules.Rank(
+        echoes,
+        new Dictionary<string, double>
+        {
+            ["CRIT_DMG"] = 1,
+            ["CRIT_RATE"] = 2,
+            ["ATK_PCT"] = 1
+        });
+
+    Assert(ranked.Count == 3 &&
+        ranked[0].Echo.NameRaw == "Zeta" &&
+        ranked[1].Echo.NameRaw == "Alpha" &&
+        ranked[2].Echo.NameRaw == "No values",
+        "에코 보관함은 가중 점수가 높은 순서로 정렬해야 합니다.");
+    Assert(Math.Abs(ranked[0].Score.TotalScore - 71.3) < 0.000001 &&
+        Math.Abs(ranked[1].Score.TotalScore - 54) < 0.000001 &&
+        ranked[2].Score.UnscoredStatKeys.SequenceEqual(new[] { "CRIT_DMG" }),
+        "에코별 주옵션과 부옵션을 함께 점수화하고 원본 숫자가 없는 항목은 점수에서 제외해야 합니다.");
+
+    var ties = EchoLibraryScoringRules.Rank(
+        new[]
+        {
+            new EchoLibraryRecord
+            {
+                Id = 10,
+                NameRaw = "Beta",
+                MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 10 }
+            },
+            new EchoLibraryRecord
+            {
+                Id = 11,
+                NameRaw = "Alpha",
+                MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 10 }
+            }
+        },
+        new Dictionary<string, double> { ["ATK"] = 1 });
+    Assert(ties[0].Echo.NameRaw == "Alpha" && ties[1].Echo.NameRaw == "Beta",
+        "동점 에코는 이름순으로 안정적으로 정렬해야 합니다.");
+
+    Console.WriteLine("PASS: Echo library weighted ranking.");
+}
+
+static void RunEchoStatScoringTests()
+{
+    var result = EchoStatScoringRules.Calculate(
+        new[]
+        {
+            new EchoStatInput { StatKey = " CRIT_RATE ", NumericValue = 8.6, Unit = "%" },
+            new EchoStatInput { StatKey = "ATK_PCT", NumericValue = 10.1, Unit = "%" },
+            new EchoStatInput { StatKey = "CRIT_DMG", RawValue = "44.0%" }
+        },
+        new Dictionary<string, double>(StringComparer.Ordinal)
+        {
+            ["crit_rate"] = 2,
+            ["ATK_PCT"] = 1.5,
+            ["DEF_PCT"] = 0.5
+        });
+
+    Assert(Math.Abs(result.TotalScore - 32.35) < 0.000001 &&
+        result.Contributions.Count == 2 &&
+        result.Contributions[0].StatKey == "CRIT_RATE" &&
+        Math.Abs(result.Contributions[0].WeightedValue - 17.2) < 0.000001 &&
+        Math.Abs(result.Contributions[1].WeightedValue - 15.15) < 0.000001,
+        "사용자 가중치로 스탯별 기여도와 총점을 계산해야 합니다.");
+    Assert(result.UnscoredStatKeys.SequenceEqual(new[] { "CRIT_DMG" }) &&
+        result.UnweightedStatKeys.Count == 0 &&
+        result.UnusedWeightKeys.SequenceEqual(new[] { "DEF_PCT" }),
+        "숫자 미확인, 가중치 누락, 사용되지 않은 가중치를 서로 구분해야 합니다.");
+
+    var negativeWeight = EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "DEF", NumericValue = 100 } },
+        new Dictionary<string, double> { ["DEF"] = -0.25 });
+    Assert(negativeWeight.TotalScore == -25,
+        "사용자 지정 가중치는 특정 스탯을 감점하는 음수도 허용해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[]
+        {
+            new EchoStatInput { StatKey = "ATK", NumericValue = 10 },
+            new EchoStatInput { StatKey = " atk ", NumericValue = 20 }
+        },
+        new Dictionary<string, double>()),
+        "공백 및 대소문자 정규화 후 중복 스탯 키를 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = 10 } },
+        new Dictionary<string, double>
+        {
+            ["ATK"] = 1,
+            [" atk "] = 2
+        }),
+        "정규화 후 중복 가중치 키를 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = 10 } },
+        new Dictionary<string, double> { ["ATK"] = double.NaN }),
+        "NaN 가중치를 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = double.PositiveInfinity } },
+        new Dictionary<string, double> { ["ATK"] = 1 }),
+        "무한대 스탯 값을 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = double.MaxValue } },
+        new Dictionary<string, double> { ["ATK"] = 2 }),
+        "가중치 적용 결과가 숫자 범위를 넘으면 거부해야 합니다.");
+
+    Console.WriteLine("PASS: Configurable echo stat scoring.");
+}
+
+static void RunEchoStatNormalizationTests()
+{
+    var flatAttack = EchoStatNormalizationRules.Normalize("공격력", "150", 2);
+    Assert(flatAttack.Success && flatAttack.NumericValueParsed &&
+        flatAttack.Stat!.StatKey == "ATK" && flatAttack.Stat.NumericValue == 150 &&
+        flatAttack.Stat.Unit == "" && flatAttack.Stat.DisplayOrder == 2,
+        "에코 공격력 고정값은 ATK 키와 숫자 값으로 정규화해야 합니다.");
+
+    var percentAttack = EchoStatNormalizationRules.Normalize("공격력", "10.1%");
+    Assert(percentAttack.Success && percentAttack.NumericValueParsed &&
+        percentAttack.Stat!.StatKey == "ATK_PCT" && percentAttack.Stat.NumericValue == 10.1 &&
+        percentAttack.Stat.Unit == "%",
+        "에코 공격력 백분율은 ATK_PCT 키로 정규화해야 합니다.");
+
+    var critRate = EchoStatNormalizationRules.Normalize("치명타확률", "8.6％");
+    Assert(critRate.Success && critRate.NumericValueParsed &&
+        critRate.Stat!.StatKey == "CRIT_RATE" && critRate.Stat.NumericValue == 8.6 &&
+        critRate.Stat.RawValue == "8.6％",
+        "백분율 전용 스탯은 전각 퍼센트 기호를 파싱하면서 원본 문자열을 보존해야 합니다.");
+
+    var malformed = EchoStatNormalizationRules.Normalize("치명타확률", "8.6%%");
+    Assert(malformed.Success && !malformed.NumericValueParsed &&
+        malformed.Stat!.StatKey == "CRIT_RATE" && malformed.Stat.NumericValue is null &&
+        malformed.Stat.RawValue == "8.6%%" && !string.IsNullOrWhiteSpace(malformed.Error),
+        "숫자를 해석할 수 없으면 원본과 스탯 키를 보존하고 숫자를 추측하지 않아야 합니다.");
+
+    var unknown = EchoStatNormalizationRules.Normalize("미확인 옵션", "12%");
+    Assert(!unknown.Success && unknown.Stat is null,
+        "알 수 없는 스탯 라벨은 추측해서 정규화하면 안 됩니다.");
+
+    var missingValue = EchoStatNormalizationRules.Normalize("공격력", " ");
+    Assert(!missingValue.Success && missingValue.Stat is null,
+        "원본 값이 비어 있으면 정규화 결과를 만들면 안 됩니다.");
+
+    var invalidOrder = EchoStatNormalizationRules.Normalize("공격력", "150", -1);
+    Assert(!invalidOrder.Success && invalidOrder.Stat is null,
+        "음수 표시 순서는 거부해야 합니다.");
+
+    Console.WriteLine("PASS: Echo stat label and value normalization.");
+}
+
 static void RunDomainRuleTests()
 {
+    var searchableEcho = new EchoLibraryRecord
+    {
+        NameRaw = "Tempest Mephis",
+        SetKey = "Sierra Gale",
+        MainStat = new EchoStatInput { StatKey = "CRIT_DMG", RawValue = "44.0%", NumericValue = 44.0, Unit = "%" },
+        SubStats = new List<EchoStatInput>
+        {
+            new() { StatKey = "ATK_PERCENT", RawValue = "7.9%", NumericValue = 7.9, Unit = "%" },
+            new() { StatKey = "ENERGY_REGEN", RawValue = "12.4%", NumericValue = 12.4, Unit = "%" }
+        }
+    };
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "Tempest") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "sierra gale"),
+        "에코 이름과 세트 이름을 대소문자 구분 없이 검색해야 합니다.");
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "CRIT_DMG") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "44.0%") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "44"),
+        "주옵션의 키, 원본 문자열, 숫자 값을 검색해야 합니다.");
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "ATK_PERCENT") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "7.9%") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "7.9"),
+        "부옵션의 키, 원본 문자열, 숫자 값을 검색해야 합니다.");
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "energy_regen") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "%"),
+        "부옵션 키와 단위를 대소문자 구분 없이 검색해야 합니다.");
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "  Tempest  ") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "   "),
+        "검색어 앞뒤 공백은 제거하고 빈 검색어는 전체 항목과 일치해야 합니다.");
+    Assert(!EchoLibrarySearchRules.Matches(searchableEcho, "없는 검색어"),
+        "검색 대상에 없는 문자열은 일치하지 않아야 합니다.");
+    Assert(!EchoLibrarySearchRules.Matches(new EchoLibraryRecord
+    {
+        NameRaw = "Empty Echo",
+        MainStat = new EchoStatInput(),
+        SubStats = new List<EchoStatInput>()
+    }, "12.4"),
+        "다른 에코의 스탯 값이 검색 결과에 섞이면 안 됩니다.");
     var ocrBlock = new OcrTextBlock
     {
         Text = "공격력 1,500",
@@ -787,6 +1496,29 @@ static void RunDomainRuleTests()
         "모호한 숫자는 원문을 보존하고 값 없이 검증 메시지를 남겨야 합니다.");
     Assert(labelParser.Parse(ScanScreenType.Unknown, new[] { new OcrTextBlock { Text = "공격력 100" } }).Count == 0,
         "미확인 화면에서는 후보를 만들면 안 됩니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => labelParser.Parse((ScanScreenType)999, new[] { new OcrTextBlock { Text = "공격력 100" } }),
+        "정의되지 않은 화면 유형은 OCR 파서에서 거부해야 합니다.");
+
+    var mixedGeometryFields = labelParser.Parse(ScanScreenType.EchoDetails, new[]
+    {
+        new OcrTextBlock { Text = "공격력", Bounds = new TextBounds(0, 0, 40, 12) },
+        new OcrTextBlock { Text = "레벨 80" },
+        new OcrTextBlock { Text = "1500", Bounds = new TextBounds(100, 0, 30, 12) },
+        new OcrTextBlock { Text = "방어력" },
+        new OcrTextBlock { Text = "60" }
+    });
+    Assert(mixedGeometryFields.Single(x => x.FieldKey == "공격력").ParsedValue == 1500 &&
+        mixedGeometryFields.Single(x => x.FieldKey == "방어력").ParsedValue == 60,
+        "일부 OCR 블록에만 좌표가 있어도 좌표가 있는 쌍은 기하 정보로, 나머지는 인접 순서로 짝지어야 합니다.");
+
+    var separatedRows = labelParser.Parse(ScanScreenType.EchoDetails, new[]
+    {
+        new OcrTextBlock { Text = "공격력", Bounds = new TextBounds(0, 0, 40, 12) },
+        new OcrTextBlock { Text = "1500", Bounds = new TextBounds(100, 40, 30, 12) }
+    });
+    Assert(separatedRows.Count == 0,
+        "좌표가 모두 있는 라벨과 값이 서로 다른 행이면 입력 순서가 인접해도 짝지으면 안 됩니다.");
 
     // 샘플: 속성 상세정보 화면 (영상 자막 줄 포함)
     var detailFields = labelParser.Parse(ScanScreenType.ResonatorDetails, new[]
@@ -845,6 +1577,52 @@ static void RunDomainRuleTests()
     Assert(realMapped.GetValueOrDefault("HP") == 7525 && realMapped.GetValueOrDefault("ATK") == 756 &&
         realMapped.GetValueOrDefault("CRIT_RATE") == 36.3 && realMapped.GetValueOrDefault("ENERGY_REGEN") == 47.9,
         "좌표 기준으로 같은 행의 라벨/값을 짝짓고, 아이콘 블록보다 가까운 실제 라벨에 값을 붙여야 합니다.");
+    // 사용자 제공 919x513 에코 장착 화면 캡처의 오른쪽 스탯 패널(2026-12-14).
+    // 라벨과 값은 서로 떨어진 OCR 블록으로 들어오며, 메인 옵션과 부옵션이 세로로 이어진다.
+    var equippedEchoPanel = labelParser.Parse(ScanScreenType.EchoDetails, new[]
+    {
+        new OcrTextBlock { Text = "COST 4", Bounds = new TextBounds(716, 100, 48, 14) },
+        new OcrTextBlock { Text = "+25", Bounds = new TextBounds(716, 109, 20, 13) },
+        new OcrTextBlock { Text = "방어력", Bounds = new TextBounds(716, 118, 30, 14) },
+        new OcrTextBlock { Text = "41.8%", Bounds = new TextBounds(856, 120, 34, 11) },
+        new OcrTextBlock { Text = "공격력", Bounds = new TextBounds(716, 137, 30, 12) },
+        new OcrTextBlock { Text = "150", Bounds = new TextBounds(870, 138, 20, 11) },
+        new OcrTextBlock { Text = "크리티컬 피해", Bounds = new TextBounds(709, 157, 80, 13) },
+        new OcrTextBlock { Text = "12.6%", Bounds = new TextBounds(858, 158, 32, 10) },
+        new OcrTextBlock { Text = "HP", Bounds = new TextBounds(710, 174, 20, 10) },
+        new OcrTextBlock { Text = "8.6%", Bounds = new TextBounds(863, 174, 27, 10) },
+        new OcrTextBlock { Text = "공격력", Bounds = new TextBounds(709, 190, 29, 11) },
+        new OcrTextBlock { Text = "7.9%", Bounds = new TextBounds(864, 190, 26, 10) },
+        new OcrTextBlock { Text = "방어력", Bounds = new TextBounds(709, 205, 29, 11) },
+        new OcrTextBlock { Text = "9.0%", Bounds = new TextBounds(862, 205, 28, 10) },
+        new OcrTextBlock { Text = "공명 효율", Bounds = new TextBounds(709, 221, 42, 12) },
+        new OcrTextBlock { Text = "12.4%", Bounds = new TextBounds(858, 221, 32, 10) },
+        new OcrTextBlock { Text = "에코 어빌리티", Bounds = new TextBounds(709, 245, 70, 14) }
+    });
+    var equippedEchoKeys = equippedEchoPanel
+        .Select(f => (Key: OcrStatLabelRules.TryMapStatKey(f.FieldKey, f.Unit), f.ParsedValue))
+        .Where(f => f.Key is not null)
+        .ToArray();
+    Assert(equippedEchoKeys.Length == 7 &&
+        equippedEchoKeys[0] == ("DEF_PCT", 41.8) &&
+        equippedEchoKeys[1] == ("ATK", 150) &&
+        equippedEchoKeys[2] == ("CRIT_DMG", 12.6) &&
+        equippedEchoKeys[3] == ("HP_PCT", 8.6) &&
+        equippedEchoKeys[4] == ("ATK_PCT", 7.9) &&
+        equippedEchoKeys[5] == ("DEF_PCT", 9.0) &&
+        equippedEchoKeys[6] == ("ENERGY_REGEN", 12.4),
+        "사용자 제공 에코 장착 화면의 메인 옵션 1개와 부옵션 6개를 각각 올바른 값으로 파싱해야 합니다.");
+    var competingPairs = labelParser.Parse(ScanScreenType.EchoDetails, new[]
+    {
+        new OcrTextBlock { Text = "첫 번째 라벨", Bounds = new TextBounds(0, 0, 10, 10) },
+        new OcrTextBlock { Text = "두 번째 라벨", Bounds = new TextBounds(15, 0, 10, 10) },
+        new OcrTextBlock { Text = "100", Bounds = new TextBounds(25, 0, 5, 10) },
+        new OcrTextBlock { Text = "200", Bounds = new TextBounds(40, 0, 5, 10) }
+    });
+    Assert(competingPairs.Count == 2 &&
+        competingPairs.Single(x => x.FieldKey == "첫 번째 라벨").RawValue == "200" &&
+        competingPairs.Single(x => x.FieldKey == "두 번째 라벨").RawValue == "100",
+        "OCR 라벨/값 짝짓기에서 이미 사용된 값 후보를 건너뛰어도 라벨이 소모되지 않아야 합니다.");
     Assert(OcrStatLabelRules.TryMapStatKey("© HP", "") == "HP" &&
         OcrStatLabelRules.TryMapStatKey("& 용용피해보너스", "%") == "FUSION_DMG_BONUS" &&
         OcrStatLabelRules.TryMapStatKey("크리티컬 피해", "") is null &&
@@ -894,6 +1672,12 @@ static void RunDomainRuleTests()
         new BuildRecord { GameVersion = "3.1", Level = 90, Ascension = 6, ResonanceChain = 2 },
         new BuildRecord { GameVersion = "3.0", Level = 90, Ascension = 5, ResonanceChain = 2 });
     Assert(metadataComparison.Count == 4, "빌드 메타데이터 비교는 네 항목을 모두 포함해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildMetadataComparisonRules.Compare(
+        new BuildRecord { Level = 0 },
+        new BuildRecord()), "빌드 메타데이터 비교는 잘못된 레벨을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildMetadataComparisonRules.Compare(
+        new BuildRecord(),
+        new BuildRecord { ResonanceChain = -1 }), "빌드 메타데이터 비교는 음수 공명 체인을 거부해야 합니다.");
     Assert(metadataComparison.Single(x => x.Field == "게임 버전").Result == "값 차이" &&
         metadataComparison.Single(x => x.Field == "레벨").Result == "일치" &&
         metadataComparison.Single(x => x.Field == "돌파").Result == "값 차이" &&
@@ -929,6 +1713,21 @@ static void RunDomainRuleTests()
         new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo A", Cost = 3 } });
     Assert(changedEchoComparison[0].Result == "값 차이",
         "에코의 코스트가 다르면 값 차이로 표시해야 합니다.");
+    var whitespaceEchoKeyComparison = BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord
+        {
+            SlotIndex = 1, NameRaw = "Echo A",
+            MainStat = new EchoStatInput { StatKey = " ATK ", NumericValue = 100 },
+            SubStats = new List<EchoStatInput> { new() { StatKey = " CRIT_RATE ", NumericValue = 5 } }
+        } },
+        new[] { new EchoSlotRecord
+        {
+            SlotIndex = 1, NameRaw = "Echo A",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+            SubStats = new List<EchoStatInput> { new() { StatKey = "CRIT_RATE", NumericValue = 5 } }
+        } });
+    Assert(whitespaceEchoKeyComparison[0].Result == "일치",
+        "에코 스탯 키 앞뒤 공백은 비교 결과에 영향을 주지 않아야 합니다.");
 
     var comparison = BuildStatComparisonRules.Compare(
         new[]
@@ -948,10 +1747,273 @@ static void RunDomainRuleTests()
         "서로 다른 숫자 스탯은 값 차이로 표시해야 합니다.");
     Assert(comparison.Single(x => x.StatKey == "CRIT_RATE").Result == "일치",
         "같은 숫자와 단위의 스탯은 일치로 표시해야 합니다.");
+    var whitespaceKeyComparison = BuildStatComparisonRules.Compare(
+        new[] { new BuildStatInput { StatKey = " ATK ", NumericValue = 1500 } },
+        new[] { new BuildStatInput { StatKey = "ATK", NumericValue = 1500 } });
+    Assert(whitespaceKeyComparison.Count == 1 &&
+        whitespaceKeyComparison[0].StatKey == "ATK" &&
+        whitespaceKeyComparison[0].Result == "일치",
+        "스탯 키 앞뒤 공백은 비교 결과에 영향을 주지 않아야 합니다.");
     Assert(comparison.Single(x => x.StatKey == "HP").Result == "확정 빌드에 없음" &&
         comparison.Single(x => x.StatKey == "DEF").Result == "가져온 기록에 없음",
         "한쪽에만 존재하는 스탯은 각각 구분해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildStatComparisonRules.Compare(
+        new[] { new BuildStatInput { StatKey = "ATK" }, new BuildStatInput { StatKey = "atk" } },
+        Array.Empty<BuildStatInput>()), "비교 입력의 중복 스탯 키는 명확한 검증 오류로 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildStatComparisonRules.Compare(
+        new[] { new BuildStatInput { StatKey = " " } },
+        Array.Empty<BuildStatInput>()), "비교 입력의 빈 스탯 키는 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildStatComparisonRules.Compare(
+        new[] { new BuildStatInput { StatKey = "ATK", NumericValue = double.NaN } },
+        Array.Empty<BuildStatInput>()), "비교 입력의 비정상 숫자는 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 6, NameRaw = "Invalid" } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 1~5 범위 밖의 슬롯을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = " " } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 빈 이름을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo", Cost = 5 } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 잘못된 코스트를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo", Level = -1 } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 음수 레벨을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1 }, new EchoSlotRecord { SlotIndex = 1 } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 중복 슬롯을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord { SlotIndex = 1, NameRaw = "Echo", MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = double.PositiveInfinity } } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 비정상 스탯 숫자를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord
+        {
+            SlotIndex = 1, NameRaw = "Echo",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+            SubStats = new List<EchoStatInput>
+            {
+                new() { StatKey = "CRIT_RATE", NumericValue = 5 },
+                new() { StatKey = "crit_rate", NumericValue = 6 }
+            }
+        } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 중복 부옵션 키를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => BuildEchoComparisonRules.Compare(
+        new[] { new EchoSlotRecord
+        {
+            SlotIndex = 1, NameRaw = "Echo",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+            SubStats = new List<EchoStatInput> { new() { StatKey = "atk", NumericValue = 5 } }
+        } },
+        Array.Empty<EchoSlotRecord>()), "에코 비교는 주옵션과 부옵션의 중복 키를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(
+        1, 1, "Echo", 4, 25,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+        new[] { new EchoStatInput { StatKey = " atk ", NumericValue = 5 } }),
+        "에코 도메인 규칙은 대소문자와 공백만 다른 주옵션/부옵션 중복 키를 거부해야 합니다.");
     Console.WriteLine("PASS: Domain BuildRules and EchoRules validation.");
+}
+
+static void RunApplicationDataPathTests()
+{
+    var localRoot = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.DataPathTests", "local");
+    var expectedDefaultDirectory = Path.GetFullPath(Path.Combine(localRoot, "TheEndOfWandering"));
+    var defaults = ApplicationDataPaths.Resolve(Array.Empty<string>(), localRoot);
+    Assert(defaults.DataDirectory == expectedDefaultDirectory &&
+        defaults.DatabasePath == Path.Combine(expectedDefaultDirectory, "wandering.db"),
+        "기본 데이터 경로는 실행 파일 폴더가 아닌 LocalAppData 아래에 있어야 합니다.");
+
+    var customDirectory = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.DataPathTests", "custom");
+    var custom = ApplicationDataPaths.Resolve(new[] { "--data-directory", customDirectory }, localRoot);
+    Assert(custom.DataDirectory == Path.GetFullPath(customDirectory) &&
+        custom.DatabasePath == Path.Combine(Path.GetFullPath(customDirectory), "wandering.db"),
+        "--data-directory는 데이터 루트와 기본 DB 경로를 함께 변경해야 합니다.");
+
+    var customDatabase = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.DataPathTests", "isolated.db");
+    var databaseOnly = ApplicationDataPaths.Resolve(new[] { "--database", customDatabase }, localRoot);
+    Assert(databaseOnly.DataDirectory == expectedDefaultDirectory &&
+        databaseOnly.DatabasePath == Path.GetFullPath(customDatabase),
+        "기존 --database 옵션은 데이터 루트와 독립적으로 DB 파일만 변경해야 합니다.");
+
+    var both = ApplicationDataPaths.Resolve(
+        new[] { "--data-directory", customDirectory, $"--database={customDatabase}" }, localRoot);
+    Assert(both.DataDirectory == Path.GetFullPath(customDirectory) &&
+        both.DatabasePath == Path.GetFullPath(customDatabase),
+        "--data-directory와 --database를 함께 지정하면 명시적 DB 파일 경로가 우선해야 합니다.");
+
+    var relative = ApplicationDataPaths.Resolve(new[] { "--data-directory=relative-data" }, localRoot);
+    Assert(relative.DataDirectory == Path.GetFullPath("relative-data"),
+        "상대 경로 옵션은 현재 작업 디렉터리를 기준으로 절대 경로로 정규화해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(
+        () => ApplicationDataPaths.Resolve(new[] { "--data-directory" }, localRoot),
+        "데이터 디렉터리 경로가 빠진 옵션은 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => ApplicationDataPaths.Resolve(new[] { "--database=" }, localRoot),
+        "빈 DB 경로는 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => ApplicationDataPaths.Resolve(new[] { "--data-directory", "one", "--data-directory=two" }, localRoot),
+        "중복 데이터 디렉터리 옵션은 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => ApplicationDataPaths.Resolve(new[] { "--database", "one.db", "--database=two.db" }, localRoot),
+        "중복 DB 경로 옵션은 거부해야 합니다.");
+
+    Console.WriteLine("PASS: WPF application data path resolution and startup options.");
+}
+
+static async Task RunEchoWeightProfileStoreTestsAsync()
+{
+    var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.WeightProfileTests", Guid.NewGuid().ToString("N"));
+    var profile = "CRIT_RATE=2\nCRIT_DMG=1.25;ATK_PCT=-0.5";
+    try
+    {
+        var store = new EchoWeightProfileStore(root);
+        Assert(await store.LoadAsync() is null,
+            "저장된 가중치 프로필이 없으면 null을 반환해야 합니다.");
+
+        await store.SaveAsync(profile);
+        Assert(await store.LoadAsync() == profile,
+            "가중치 프로필은 저장 후 원문 형식 그대로 복원되어야 합니다.");
+        Assert(File.Exists(Path.Combine(root, "echo-weight-profile.txt")),
+            "가중치 프로필은 애플리케이션 데이터 폴더에 저장해야 합니다.");
+
+        await ExpectThrows<FormatException>(
+            () => store.SaveAsync("ATK=NaN"),
+            "유효하지 않은 가중치 프로필은 저장하면 안 됩니다.");
+        Assert(await store.LoadAsync() == profile,
+            "잘못된 프로필 저장 시 기존의 유효한 프로필을 보존해야 합니다.");
+
+        await ExpectThrows<ArgumentOutOfRangeException>(
+            () => store.SaveAsync(new string('x', EchoWeightProfileStore.MaximumProfileLength + 1)),
+            "최대 크기를 초과하는 가중치 프로필은 저장하면 안 됩니다.");
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => store.SaveAsync("ATK=1", cancellation.Token),
+            "취소된 저장 요청은 파일을 변경하면 안 됩니다.");
+        Assert(await store.LoadAsync() == profile,
+            "취소된 저장 요청은 기존 프로필을 보존해야 합니다.");
+
+        await File.WriteAllTextAsync(Path.Combine(root, "echo-weight-profile.txt"), "ATK=NaN");
+        await ExpectThrows<FormatException>(
+            () => store.LoadAsync(),
+            "손상되거나 잘못된 저장 프로필은 불러오지 않아야 합니다.");
+
+        await File.WriteAllBytesAsync(
+            Path.Combine(root, "echo-weight-profile.txt"),
+            new byte[] { 0x41, 0xC3, 0x28 });
+        await ExpectThrows<System.Text.DecoderFallbackException>(
+            () => store.LoadAsync(),
+            "잘못된 UTF-8 바이트가 포함된 저장 파일은 거부해야 합니다.");
+
+        await ExpectThrows<System.Text.EncoderFallbackException>(
+            () => store.SaveAsync("ATK=\uD800"),
+            "잘못된 UTF-16 문자가 포함된 프로필은 저장하면 안 됩니다.");
+
+        await File.WriteAllTextAsync(
+            Path.Combine(root, "echo-weight-profile.txt"),
+            new string('x', EchoWeightProfileStore.MaximumProfileLength + 1));
+        await ExpectThrows<InvalidDataException>(
+            () => store.LoadAsync(),
+            "크기 제한을 초과한 저장 파일은 읽지 않아야 합니다.");
+
+        Console.WriteLine("PASS: Echo weight profile persistence and validation.");
+    }
+    finally
+    {
+        try { Directory.Delete(root, true); } catch { }
+    }
+}
+
+static async Task RunDiagnosticsLogExportTestsAsync()
+{
+    var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.LogExportTests", Guid.NewGuid().ToString("N"));
+    var logDirectory = Path.Combine(root, "logs");
+    Directory.CreateDirectory(logDirectory);
+    var activeLog = Path.Combine(logDirectory, "app.log");
+    var archivePath = Path.Combine(root, "support", "diagnostics.zip");
+    try
+    {
+        await File.WriteAllTextAsync(activeLog, "current log");
+        await File.WriteAllTextAsync(activeLog + ".1", "rotated log one");
+        await File.WriteAllTextAsync(activeLog + ".10", "rotated log ten");
+        await File.WriteAllTextAsync(Path.Combine(logDirectory, "unrelated-secret.txt"), "must not be exported");
+
+        var service = new DiagnosticsLogExportService();
+        var exportedCount = await service.ExportAsync(activeLog, archivePath);
+        Assert(exportedCount == 3 && File.Exists(archivePath),
+            "현재 로그와 번호가 붙은 순환 로그를 ZIP으로 내보내야 합니다.");
+
+        using (var archive = ZipFile.OpenRead(archivePath))
+        {
+            var names = archive.Entries.Select(x => x.FullName).OrderBy(x => x).ToArray();
+            Assert(names.SequenceEqual(new[] { "app.log", "app.log.1", "app.log.10" }),
+                "내보내기에는 알려진 app.log 파일만 포함하고 다른 폴더 파일은 제외해야 합니다.");
+            using var reader = new StreamReader(archive.GetEntry("app.log")!.Open());
+            Assert(await reader.ReadToEndAsync() == "current log",
+                "내보낸 로그 파일의 내용이 원본과 일치해야 합니다.");
+        }
+
+        await ExpectThrows<InvalidOperationException>(
+            () => service.ExportAsync(activeLog, activeLog),
+            "활성 로그 원본을 내보내기 결과로 덮어쓰면 안 됩니다.");
+        await ExpectThrows<InvalidOperationException>(
+            () => service.ExportAsync(activeLog, activeLog + ".5"),
+            "아직 생성되지 않은 순환 로그 파일 이름도 내보내기 결과 경로로 예약하면 안 됩니다.");
+        await ExpectThrows<FileNotFoundException>(
+            () => service.ExportAsync(Path.Combine(root, "missing", "app.log"), Path.Combine(root, "missing.zip")),
+            "로그 파일이 하나도 없으면 내보내기를 거부해야 합니다.");
+        await ExpectThrows<ArgumentException>(
+            () => service.ExportAsync(Path.Combine(logDirectory, "unrelated-secret.txt"), Path.Combine(root, "invalid.zip")),
+            "app.log가 아닌 파일을 로그 원본으로 지정하면 안 됩니다.");
+
+        Console.WriteLine("PASS: Safe rolling diagnostics log export.");
+    }
+    finally
+    {
+        try { Directory.Delete(root, true); } catch { }
+    }
+}
+
+static void RunLoggerTests()
+{
+    var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.LoggerTests", Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        var appendLogger = new RollingFileLogger(Path.Combine(root, "append"), 4096, 2);
+        appendLogger.Info("startup");
+        appendLogger.Error("handled failure", new InvalidOperationException("sample"));
+        var appended = File.ReadAllText(appendLogger.LogPath);
+        Assert(appended.Contains("startup") && appended.Contains("handled failure") &&
+            appended.Contains("InvalidOperationException"),
+            "로그는 일반 이벤트와 예외 정보를 파일에 추가해야 합니다.");
+
+        var rollingLogger = new RollingFileLogger(Path.Combine(root, "rolling"), 180, 2);
+        for (var index = 0; index < 6; index++)
+            rollingLogger.Info($"rotation-entry-{index}-" + new string('x', 45));
+
+        Assert(File.Exists(rollingLogger.LogPath) &&
+            File.Exists(rollingLogger.LogPath + ".1") &&
+            File.Exists(rollingLogger.LogPath + ".2") &&
+            !File.Exists(rollingLogger.LogPath + ".3"),
+            "로그는 설정된 보관 개수만큼만 순환 보관해야 합니다.");
+
+        var oversizedLogger = new RollingFileLogger(Path.Combine(root, "oversized"), 128, 1);
+        oversizedLogger.Error("large diagnostic entry", new InvalidOperationException(new string('z', 2000)));
+        Assert(new FileInfo(oversizedLogger.LogPath).Length <= 128 &&
+            File.ReadAllText(oversizedLogger.LogPath).Contains("[entry truncated]"),
+            "하나의 예외 항목이 로그 파일의 최대 크기를 초과하지 않도록 잘라야 합니다.");
+
+        var blockedPath = Path.Combine(root, "not-a-directory");
+        File.WriteAllText(blockedPath, "file");
+        var resilientLogger = new RollingFileLogger(blockedPath);
+        resilientLogger.Error("logging failure must not escape");
+        Console.WriteLine("PASS: Rolling application diagnostics and failure isolation.");
+    }
+    finally
+    {
+        try { Directory.Delete(root, true); } catch { }
+    }
 }
 
 static void ExpectThrowsSync<TException>(Action action, string message) where TException : Exception
@@ -966,6 +2028,7 @@ static void Assert(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 
+
 static async Task ExpectThrows<TException>(Func<Task> action, string message) where TException : Exception
 {
     try { await action(); }
@@ -975,20 +2038,32 @@ static async Task ExpectThrows<TException>(Func<Task> action, string message) wh
 
 sealed class TestScreenCapture(ScreenCaptureResult result) : IScreenCapture
 {
-    public ScreenCaptureResult CaptureGameWindow() => result;
+    public int CaptureCount { get; private set; }
+
+    public ScreenCaptureResult CaptureGameWindow()
+    {
+        CaptureCount++;
+        return result;
+    }
 }
 
 sealed class TestOcrProvider(
     IReadOnlyList<OcrTextBlock> blocks,
     bool isAvailable = true,
-    string? unavailableReason = null) : IOcrProvider
+    string? unavailableReason = null,
+    Action? onRecognize = null,
+    bool observeCancellation = true) : IOcrProvider
 {
     public bool IsAvailable => isAvailable;
     public string? UnavailableReason => unavailableReason;
+    public int RecognitionCount { get; private set; }
 
     public Task<IReadOnlyList<OcrTextBlock>> RecognizeAsync(byte[] pngBytes, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
+        RecognitionCount++;
+        onRecognize?.Invoke();
+        if (observeCancellation)
+            cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(blocks);
     }
 }

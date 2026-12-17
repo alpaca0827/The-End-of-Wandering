@@ -1,11 +1,13 @@
 using Microsoft.Data.Sqlite;
 using TheEndOfWandering.Application.Abstractions;
 using TheEndOfWandering.Domain.Models;
+using TheEndOfWandering.Domain.Rules;
 
 namespace TheEndOfWandering.Infrastructure.Data;
 
 public sealed class EchoLibraryRepository : IEchoLibraryRepository
 {
+    private const int MaximumBatchSize = 5000;
     private readonly DatabaseInitializer _database;
 
     public EchoLibraryRepository(DatabaseInitializer database)
@@ -18,6 +20,7 @@ public sealed class EchoLibraryRepository : IEchoLibraryRepository
         EchoStatInput mainStat, IReadOnlyCollection<EchoStatInput>? subStats = null,
         CancellationToken cancellationToken = default)
     {
+        name = ValidateEchoInput(name, cost, level, mainStat, subStats);
         var suppliedSubStats = (subStats ?? Array.Empty<EchoStatInput>())
             .Where(x => !string.IsNullOrWhiteSpace(x.StatKey) || x.NumericValue.HasValue || !string.IsNullOrWhiteSpace(x.RawValue))
             .OrderBy(x => x.DisplayOrder)
@@ -54,13 +57,33 @@ public sealed class EchoLibraryRepository : IEchoLibraryRepository
 
     public async Task AddManyAsync(IReadOnlyCollection<EchoLibraryRecord> echoes, CancellationToken cancellationToken = default)
     {
-        if (echoes.Count == 0) return;
+        ArgumentNullException.ThrowIfNull(echoes);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (echoes.Count > MaximumBatchSize)
+            throw new ArgumentOutOfRangeException(nameof(echoes), $"한 번에 최대 {MaximumBatchSize}개의 에코만 추가할 수 있습니다.");
+
+        var validatedEchoes = echoes.Select(echo =>
+        {
+            ArgumentNullException.ThrowIfNull(echo);
+            var normalizedName = ValidateEchoInput(
+                echo.NameRaw, echo.Cost, echo.Level, echo.MainStat, echo.SubStats);
+            return new EchoLibraryRecord
+            {
+                NameRaw = normalizedName,
+                Cost = echo.Cost,
+                SetKey = echo.SetKey,
+                Level = echo.Level,
+                MainStat = echo.MainStat,
+                SubStats = echo.SubStats
+            };
+        }).ToList();
+        if (validatedEchoes.Count == 0) return;
 
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        foreach (var echo in echoes)
+        foreach (var echo in validatedEchoes)
         {
             long echoId;
             await using (var insert = connection.CreateCommand())
@@ -96,6 +119,8 @@ public sealed class EchoLibraryRepository : IEchoLibraryRepository
         EchoStatInput mainStat, IReadOnlyCollection<EchoStatInput>? subStats = null,
         CancellationToken cancellationToken = default)
     {
+        if (echoId <= 0) throw new ArgumentOutOfRangeException(nameof(echoId));
+        name = ValidateEchoInput(name, cost, level, mainStat, subStats);
         var suppliedSubStats = (subStats ?? Array.Empty<EchoStatInput>())
             .Where(x => !string.IsNullOrWhiteSpace(x.StatKey) || x.NumericValue.HasValue || !string.IsNullOrWhiteSpace(x.RawValue))
             .OrderBy(x => x.DisplayOrder)
@@ -226,6 +251,14 @@ public sealed class EchoLibraryRepository : IEchoLibraryRepository
         command.Parameters.AddWithValue("$order", order);
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
+
+    private static string ValidateEchoInput(
+        string name,
+        int? cost,
+        int? level,
+        EchoStatInput mainStat,
+        IReadOnlyCollection<EchoStatInput>? subStats) =>
+        EchoRules.ValidateSlot(1, 1, name, cost, level, mainStat, subStats);
 
     private static string? Normalize(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();

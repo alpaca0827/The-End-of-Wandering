@@ -1,5 +1,6 @@
 using System.Windows;
 using System.IO;
+using System.Diagnostics;
 using Microsoft.Win32;
 using TheEndOfWandering.Application.UseCases;
 using System.Text.Json;
@@ -7,6 +8,7 @@ using TheEndOfWandering.Domain.Models;
 using TheEndOfWandering.Domain.Rules;
 using TheEndOfWandering.Wpf.ViewModels;
 using TheEndOfWandering.Infrastructure.Data;
+using TheEndOfWandering.Infrastructure.Diagnostics;
 
 namespace TheEndOfWandering.Wpf;
 
@@ -16,29 +18,130 @@ public partial class MainWindow : Window
     private readonly LegacyDatabaseImportUseCases _legacyImportUseCases;
     private readonly DatabaseBackupService _databaseBackupService;
     private readonly DatabaseRestoreService _databaseRestoreService;
+    private readonly EchoWeightProfileStore _echoWeightProfileStore;
 
     public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases,
         EchoLibraryUseCases echoLibraryUseCases, LegacyDatabaseImportUseCases legacyImportUseCases,
-        DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService, ScanUseCases scanUseCases)
+        DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService, ScanUseCases scanUseCases, ScanReviewUseCases scanReviewUseCases, EchoScanImportUseCases echoScanImportUseCases)
     {
         InitializeComponent();
-        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, scanUseCases);
+        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, scanUseCases, scanReviewUseCases, echoScanImportUseCases);
         _legacyImportUseCases = legacyImportUseCases;
         _databaseBackupService = databaseBackupService;
         _databaseRestoreService = databaseRestoreService;
         DataContext = _viewModel;
-        _pages = new FrameworkElement[] { DashboardPage, ResonatorPage, BuildPage, EchoPage, ScanPage };
-        _navItems = new[] { NavDashboard, NavResonator, NavBuild, NavEcho, NavScan };
+        _pages = new FrameworkElement[] { DashboardPage, ResonatorPage, BuildPage, EchoPage, ScanPage, SettingsPage };
+        _navItems = new[] { NavDashboard, NavResonator, NavBuild, NavEcho, NavScan, NavSettings };
+        var app = (App)System.Windows.Application.Current;
+        _echoWeightProfileStore = new EchoWeightProfileStore(app.DataPaths.DataDirectory);
+        DataDirectoryPathText.Text = app.DataPaths.DataDirectory;
+        DatabasePathText.Text = app.DataPaths.DatabasePath;
+        LogPathText.Text = app.DiagnosticsLogPath;
         Loaded += async (_, _) =>
         {
             PlayOpening();
+            try
+            {
+                _viewModel.EchoLibraryWeightsText = await _echoWeightProfileStore.LoadAsync() ?? "";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"저장된 에코 가중치를 불러오지 못했습니다.\n{ex.Message}",
+                    "가중치 불러오기 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
             await _viewModel.LoadAsync();
         };
         StateChanged += (_, _) => UpdateMaximizeState();
-        // the backdrop is ambience: keep it calm while another app has focus
+        // Keep the expensive procedural backdrop at a steady half-refresh rate while active.
+        // Interactive WPF storyboards are not globally capped and follow the display compositor.
         Activated += (_, _) => Sky.FrameRate = 30;
         Deactivated += (_, _) => Sky.FrameRate = 12;
         NavRail.SizeChanged += (_, _) => PlaceNavIndicator(_currentPage, animate: false);
+    }
+
+    private async void AcceptScanField_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.AcceptSelectedScanFieldAsync();
+
+    private async void CorrectScanField_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.CorrectSelectedScanFieldAsync();
+
+    private async void RejectScanField_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.RejectSelectedScanFieldAsync();
+
+    private async void ImportReviewedEchoScan_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.ImportReviewedEchoScanAsync();
+
+    private async void ExportDiagnosticsLogs_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SaveFileDialog
+        {
+            Title = "진단 로그 ZIP 저장",
+            Filter = "ZIP 파일 (*.zip)|*.zip",
+            DefaultExt = ".zip",
+            AddExtension = true,
+            FileName = $"the-end-of-wandering-logs-{DateTime.Now:yyyyMMdd-HHmmss}.zip"
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        var confirmation = MessageBox.Show(
+            "진단 로그에는 예외 정보와 PC의 로컬 파일 경로가 포함될 수 있습니다.\n" +
+            "다른 사람에게 전달하기 전에 ZIP 내용을 확인하세요.\n" +
+            "내보내기는 이 PC에서 파일을 생성할 뿐, 데이터를 전송하지 않습니다. 계속할까요?",
+            "진단 로그 개인정보 안내", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        if (confirmation != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            var app = (App)System.Windows.Application.Current;
+            var count = await new DiagnosticsLogExportService().ExportAsync(app.DiagnosticsLogPath, dialog.FileName);
+            MessageBox.Show($"진단 로그 {count}개 파일을 ZIP으로 내보냈습니다.",
+                "로그 내보내기 완료", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"진단 로그를 내보내지 못했습니다.\n{ex.Message}",
+                "로그 내보내기 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void CopyDataDirectory_Click(object sender, RoutedEventArgs e) => CopyPath(DataDirectoryPathText.Text);
+    private void CopyDatabasePath_Click(object sender, RoutedEventArgs e) => CopyPath(DatabasePathText.Text);
+    private void CopyLogPath_Click(object sender, RoutedEventArgs e) => CopyPath(LogPathText.Text);
+
+    private static void CopyPath(string path)
+    {
+        try
+        {
+            Clipboard.SetText(path);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"경로를 클립보드에 복사하지 못했습니다.\n{ex.Message}",
+                "경로 복사 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void OpenDataDirectory_Click(object sender, RoutedEventArgs e) => OpenDirectory(DataDirectoryPathText.Text);
+    private void OpenLogDirectory_Click(object sender, RoutedEventArgs e) =>
+        OpenDirectory(Path.GetDirectoryName(LogPathText.Text) ?? "");
+
+    private static void OpenDirectory(string path)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                throw new InvalidOperationException("폴더 경로가 비어 있습니다.");
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"폴더를 열지 못했습니다.\n{ex.Message}",
+                "폴더 열기 오류", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private async void BackupDatabase_Click(object sender, RoutedEventArgs e)
@@ -301,6 +404,36 @@ public partial class MainWindow : Window
         public List<EchoStatInput>? SubStats { get; set; }
     }
 
+    private void OpenResonatorImages_Click(object sender, RoutedEventArgs e)
+    {
+        var app = (App)System.Windows.Application.Current;
+        var directory = Path.Combine(app.DataPaths.DataDirectory, "ResonatorImages");
+        Directory.CreateDirectory(directory);
+        Process.Start(new ProcessStartInfo { FileName = directory, UseShellExecute = true });
+    }
+
+    private async void RefreshResonatorImages_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.RefreshResonatorImagesAsync();
+        MessageBox.Show("공명자 이미지 목록을 새로고침했습니다.", "이미지 새로고침",
+            MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void OpenEchoImages_Click(object sender, RoutedEventArgs e)
+    {
+        var app = (App)System.Windows.Application.Current;
+        var directory = Path.Combine(app.DataPaths.DataDirectory, "EchoImages");
+        Directory.CreateDirectory(directory);
+        Process.Start(new ProcessStartInfo { FileName = directory, UseShellExecute = true });
+    }
+
+    private void RefreshEchoImages_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.RefreshEchoImages();
+        MessageBox.Show("에코 이미지 목록을 새로고침했습니다.", "이미지 새로고침",
+            MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
     private async void AddResonator_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.AddResonatorAsync();
@@ -334,6 +467,26 @@ public partial class MainWindow : Window
     private async void RemoveEchoSlot_Click(object sender, RoutedEventArgs e)
     {
         await _viewModel.RemoveEchoSlotAsync();
+    }
+
+    private async void ApplyEchoLibraryScoreSort_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.ApplyEchoLibraryScoreSortAsync();
+    }
+
+    private async void SaveEchoLibraryWeights_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await _echoWeightProfileStore.SaveAsync(_viewModel.EchoLibraryWeightsText);
+            MessageBox.Show("에코 가중치 프로필을 저장했습니다. 다음 실행에도 유지됩니다.",
+                "가중치 저장", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"에코 가중치 프로필을 저장하지 못했습니다.\n{ex.Message}",
+                "가중치 저장 오류", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void ResetEchoLibraryFilters_Click(object sender, RoutedEventArgs e)
