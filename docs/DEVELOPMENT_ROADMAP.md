@@ -411,3 +411,13 @@ Issue #64: https://github.com/alpaca0827/The-End-of-Wandering/issues/64
 - [ ] Windows CI 결과 확인
 
 Issue #66: https://github.com/alpaca0827/The-End-of-Wandering/issues/66
+
+
+### 2026-12-15 — 공명자 목록 새로고침 오래된 응답 방지
+
+- [x] 공명자 목록 조회마다 요청 버전을 부여해 최신 조회만 목록에 반영
+- [x] 조회 중 사용자가 공명자 선택을 변경하면 진행 중인 목록 조회의 선택 덮어쓰기 방지
+- [x] 대체된 목록 조회의 오류가 현재 상태 메시지를 덮어쓰지 않도록 보호
+- [ ] Windows CI 결과 확인
+
+Issue #68: https://github.com/alpaca0827/The-End-of-Wandering/issues/68
