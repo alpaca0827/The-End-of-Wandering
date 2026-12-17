@@ -37,7 +37,7 @@ try
     {
         await upgradeConnection.OpenAsync();
         await using var resetVersion = upgradeConnection.CreateCommand();
-        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7, 8, 9); DROP INDEX IF EXISTS IX_GameResonators_ReleaseDate_Name; ALTER TABLE GameResonators DROP COLUMN ReleaseDate; DROP INDEX IF EXISTS IX_GameResonators_Rarity_Name; ALTER TABLE GameResonators DROP COLUMN Rarity; ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7, 8, 9, 10); DROP TRIGGER IF EXISTS TR_PartyPresetMembers_ValidateBuildInsert; DROP TRIGGER IF EXISTS TR_PartyPresetMembers_ValidateBuildUpdate; DROP INDEX IF EXISTS IX_PartyPresetMembers_UniqueResonator; DROP INDEX IF EXISTS IX_PartyPresetMembers_Resonator; DROP INDEX IF EXISTS IX_PartyPresets_UpdatedAt; DROP TABLE IF EXISTS PartyPresetMembers; DROP TABLE IF EXISTS PartyPresets; DROP INDEX IF EXISTS IX_GameResonators_ReleaseDate_Name; ALTER TABLE GameResonators DROP COLUMN ReleaseDate; DROP INDEX IF EXISTS IX_GameResonators_Rarity_Name; ALTER TABLE GameResonators DROP COLUMN Rarity; ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
         await resetVersion.ExecuteNonQueryAsync();
     }
     await upgradeDatabase.InitializeAsync();
@@ -46,8 +46,8 @@ try
         await upgradeConnection.OpenAsync();
         await using var upgradedVersion = upgradeConnection.CreateCommand();
         upgradedVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 9,
-            "기존 v4 데이터베이스는 최신 공명자 카탈로그 스키마까지 업그레이드되어야 합니다.");
+        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 10,
+            "기존 v4 데이터베이스는 파티 프리셋을 포함한 최신 스키마까지 업그레이드되어야 합니다.");
         await using var catalogCount = upgradeConnection.CreateCommand();
         catalogCount.CommandText = "SELECT COUNT(*) FROM GameResonators WHERE GameKey LIKE 'wuwa:%';";
         Assert(Convert.ToInt32(await catalogCount.ExecuteScalarAsync()) == 58,
@@ -69,7 +69,7 @@ try
         await connection.OpenAsync();
         await using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 9, "스키마 버전은 9이어야 합니다.");
+        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 10, "스키마 버전은 10이어야 합니다.");
         await using var foreignKeys = connection.CreateCommand();
         foreignKeys.CommandText = "PRAGMA foreign_keys;";
         Assert(Convert.ToInt32(await foreignKeys.ExecuteScalarAsync()) == 1, "외래 키가 활성화되어야 합니다.");
@@ -203,6 +203,11 @@ try
             new BuildStatInput { StatKey = "ATK", NumericValue = 1500 },
             new BuildStatInput { StatKey = "CRIT_RATE", NumericValue = 65.5, Unit = "%" }
         });
+
+    await resonatorUseCases.AddManualAsync("Party Preset Other Resonator", "Fusion", "Sword");
+    var otherPartyResonator = (await resonatorUseCases.GetAllAsync())
+        .Single(x => x.Name == "Party Preset Other Resonator");
+    await RunPartyPresetTestsAsync(database, resonator.Id, buildId, otherPartyResonator.Id);
 
     var history = await builds.GetHistoryAsync(resonator.Id);
     Assert(history.Count == 1 && history[0].Id == buildId && history[0].Status == "Draft", "Draft 빌드가 이력에 저장되어야 합니다.");
@@ -632,7 +637,7 @@ try
             "생성된 전체 백업은 SQLite 무결성 검사를 통과해야 합니다.");
         await using var backupVersion = backupConnection.CreateCommand();
         backupVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 9,
+        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 10,
             "백업에는 현재 데이터베이스 스키마 버전이 보존되어야 합니다.");
         await using var backupEchoCount = backupConnection.CreateCommand();
         backupEchoCount.CommandText = "SELECT COUNT(*) FROM EchoLibrary;";
@@ -1922,6 +1927,95 @@ static async Task RunEchoWeightProfileStoreTestsAsync()
     {
         try { Directory.Delete(root, true); } catch { }
     }
+}
+
+static async Task RunPartyPresetTestsAsync(
+    DatabaseInitializer database, long resonatorId, long buildId, long otherResonatorId)
+{
+    var useCases = new PartyPresetUseCases(new PartyPresetRepository(database));
+    var members = new[]
+    {
+        new PartyPresetMember { SlotIndex = 1, ResonatorId = resonatorId, BuildId = buildId },
+        new PartyPresetMember { SlotIndex = 2 },
+        new PartyPresetMember { SlotIndex = 3 }
+    };
+
+    var presetId = await useCases.CreateAsync("  테스트 파티  ", "  첫 번째 설명  ", members);
+    var saved = (await useCases.GetAllAsync()).Single(x => x.Id == presetId);
+    Assert(saved.Name == "테스트 파티" && saved.Description == "첫 번째 설명" &&
+        saved.Members.Count == 3 && saved.Members[0].SlotIndex == 1 &&
+        saved.Members[0].ResonatorId == resonatorId && saved.Members[0].BuildId == buildId &&
+        saved.Members[0].ResonatorName == "Integration Resonator" &&
+        saved.Members[1].ResonatorId is null && saved.Members[2].ResonatorId is null,
+        "파티 프리셋은 이름, 설명, 순서가 있는 세 슬롯과 빈 슬롯을 함께 저장해야 합니다.");
+
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var crossBuild = connection.CreateCommand();
+        crossBuild.CommandText = """
+            UPDATE PartyPresetMembers
+            SET ResonatorId = $otherResonatorId, BuildId = $buildId
+            WHERE PresetId = $presetId AND SlotIndex = 2;
+            """;
+        crossBuild.Parameters.AddWithValue("$otherResonatorId", otherResonatorId);
+        crossBuild.Parameters.AddWithValue("$buildId", buildId);
+        crossBuild.Parameters.AddWithValue("$presetId", presetId);
+        await ExpectThrows<SqliteException>(() => crossBuild.ExecuteNonQueryAsync(),
+            "SQLite 트리거도 다른 공명자의 빌드 연결을 차단해야 합니다.");
+
+        await using var duplicateResonator = connection.CreateCommand();
+        duplicateResonator.CommandText = """
+            UPDATE PartyPresetMembers
+            SET ResonatorId = $resonatorId
+            WHERE PresetId = $presetId AND SlotIndex = 2;
+            """;
+        duplicateResonator.Parameters.AddWithValue("$resonatorId", resonatorId);
+        duplicateResonator.Parameters.AddWithValue("$presetId", presetId);
+        await ExpectThrows<SqliteException>(() => duplicateResonator.ExecuteNonQueryAsync(),
+            "SQLite 고유 인덱스도 파티 내 공명자 중복을 차단해야 합니다.");
+    }
+
+    await useCases.UpdateAsync(presetId, "수정된 파티", null, members);
+    var updated = (await useCases.GetAllAsync()).Single(x => x.Id == presetId);
+    Assert(updated.Name == "수정된 파티" && updated.Description is null,
+        "파티 프리셋을 기존 ID로 수정하고 선택적 설명을 비울 수 있어야 합니다.");
+
+    var invalidBuildMembers = new[]
+    {
+        new PartyPresetMember { SlotIndex = 1, ResonatorId = otherResonatorId, BuildId = buildId },
+        new PartyPresetMember { SlotIndex = 2 },
+        new PartyPresetMember { SlotIndex = 3 }
+    };
+    await ExpectThrows<InvalidOperationException>(
+        () => useCases.UpdateAsync(presetId, "저장되면 안 되는 이름", "invalid", invalidBuildMembers),
+        "다른 공명자의 빌드를 파티 슬롯에 연결하면 거부해야 합니다.");
+    var afterRejectedUpdate = (await useCases.GetAllAsync()).Single(x => x.Id == presetId);
+    Assert(afterRejectedUpdate.Name == "수정된 파티" && afterRejectedUpdate.Description is null &&
+        afterRejectedUpdate.Members[0].ResonatorId == resonatorId,
+        "잘못된 빌드 참조로 업데이트가 실패하면 기존 프리셋과 슬롯을 보존해야 합니다.");
+
+    var duplicateMembers = new[]
+    {
+        new PartyPresetMember { SlotIndex = 1, ResonatorId = resonatorId },
+        new PartyPresetMember { SlotIndex = 2, ResonatorId = resonatorId },
+        new PartyPresetMember { SlotIndex = 3 }
+    };
+    await ExpectThrows<ArgumentException>(
+        () => useCases.CreateAsync("중복 파티", null, duplicateMembers),
+        "같은 공명자를 한 파티에 중복 배치하면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(
+        () => useCases.CreateAsync("잘못된 슬롯", null, members.Take(2).ToArray()),
+        "파티 슬롯 세 개가 모두 전달되지 않으면 저장하면 안 됩니다.");
+
+    await useCases.DeleteAsync(presetId);
+    Assert((await useCases.GetAllAsync()).All(x => x.Id != presetId),
+        "파티 프리셋 삭제는 해당 프리셋을 제거해야 합니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => useCases.DeleteAsync(presetId),
+        "존재하지 않는 파티 프리셋을 다시 삭제하면 명시적으로 실패해야 합니다.");
+
+    Console.WriteLine("PASS: Party preset CRUD, three-slot validation, and build ownership.");
 }
 
 static async Task RunDiagnosticsLogExportTestsAsync()

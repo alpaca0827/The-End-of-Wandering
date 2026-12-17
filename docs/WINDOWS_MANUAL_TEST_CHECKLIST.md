@@ -7,7 +7,7 @@
 ## 실행 전 준비
 
 - [ ] 최신 `fix/wpf-startup-uri` 브랜치 가져오기
-- [ ] Visual Studio 또는 .NET 10 SDK가 설치된 Windows에서 WPF 프로젝트 실행
+- [ ] Visual Studio 또는 .NET 9 SDK가 설치된 Windows에서 WPF 프로젝트 실행
 - [ ] 새 테스트 데이터 폴더를 사용하거나 기존 테스트 DB를 별도 복사
 - [ ] 기존 WinForms 앱과 WPF 앱이 서로 다른 DB 파일을 사용하는지 확인
 
