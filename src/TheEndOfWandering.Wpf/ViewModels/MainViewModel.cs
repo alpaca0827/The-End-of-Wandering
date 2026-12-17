@@ -77,6 +77,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _isLoadingScanHistory;
     private long _scanHistoryLoadVersion;
     private bool _isUpdatingBuildComparisonSelection;
+    private long _echoLibraryLoadVersion;
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<ScanFieldResult> ScanFields { get; } = new();
@@ -797,7 +798,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private async Task LoadEchoLibraryAsync()
     {
+        var loadVersion = ++_echoLibraryLoadVersion;
         var items = await _echoLibraryUseCases.GetAllAsync();
+        if (loadVersion != _echoLibraryLoadVersion)
+            return;
+
         EchoLibrary.Clear();
         foreach (var item in items) EchoLibrary.Add(item);
         EchoLibrarySetOptions.Clear();
