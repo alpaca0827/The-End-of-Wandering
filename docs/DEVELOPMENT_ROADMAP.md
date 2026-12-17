@@ -521,3 +521,11 @@ Issue #86: https://github.com/alpaca0827/The-End-of-Wandering/issues/86
 - Tesseract 엔진 잠금 대기 중 취소된 작업은 잠금을 획득한 뒤 실제 인식에 진입하지 않습니다.
 - 통합 테스트에 캡처 전 취소, OCR 전 취소, OCR 공급자 실행 중 취소 시나리오를 추가했습니다.
 - Issue #88: https://github.com/alpaca0827/The-End-of-Wandering/issues/88
+
+
+### 2026-12-16 — OCR 캡처 입력 및 검토 단위 보강
+
+- [x] 캡처 이미지 데이터가 null/빈 배열이거나 프레임 너비·높이가 유효하지 않으면 OCR 전에 실패 처리 — [PR #91](https://github.com/alpaca0827/The-End-of-Wandering/pull/91), Windows CI run 49737964919 성공
+- [x] 잘못된 캡처 프레임에서 OCR 공급자가 호출되지 않는 통합 테스트 추가
+- [ ] OCR 필드 수정 시 원문·숫자 값·단위를 함께 저장하도록 Repository 계약 및 SQLite 갱신 보완 — [PR #92](https://github.com/alpaca0827/The-End-of-Wandering/pull/92), CI 대기 중
+- [ ] 수정 값에 % 단위를 추가하거나 제거하는 회귀 테스트 확인
