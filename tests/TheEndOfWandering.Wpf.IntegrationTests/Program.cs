@@ -196,6 +196,8 @@ try
     var echoes = new EchoRepository(database);
     var echoUseCases = new EchoUseCases(echoes);
     var echoLibrary = new EchoLibraryUseCases(new EchoLibraryRepository(database), echoUseCases);
+    await RunEchoScanImportTestsAsync(database, echoLibrary);
+
     var batchItems = new[]
     {
         new EchoLibraryRecord
@@ -778,6 +780,62 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
     var refreshed = (await useCases.GetRecentAsync()).Single(x => x.Id == sessionId);
     Assert(refreshed.PendingCount == 0, "모든 필드 검토가 끝나면 대기 필드 수가 0이어야 합니다.");
     Console.WriteLine("PASS: Scan session persistence and field review.");
+}
+
+
+static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, EchoLibraryUseCases echoLibrary)
+{
+    var scanRepository = new ScanSessionRepository(database);
+    var review = new ScanReviewUseCases(scanRepository);
+    var fields = new[]
+    {
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "방어력", RawValue = "41.8%", ParsedValue = 41.8, Unit = "%" }, "DEF_PCT"),
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "공격력", RawValue = "150", ParsedValue = 150 }, "ATK"),
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "크리티컬 피해", RawValue = "12.6%", ParsedValue = 12.6, Unit = "%" }, "CRIT_DMG"),
+        new ScanFieldResult(new ScanFieldCandidate { FieldKey = "HP", RawValue = "8.6%", ParsedValue = 8.6, Unit = "%" }, "HP_PCT")
+    };
+    var sessionId = await review.SaveAsync(null, ScanScreenType.EchoDetails,
+        new ScanResult(true, null, null, Array.Empty<OcrTextBlock>(), fields));
+    var saved = await review.GetFieldsAsync(sessionId);
+    await review.AcceptAsync(saved.Single(x => x.FieldKey == "방어력").Id);
+    await review.AcceptAsync(saved.Single(x => x.FieldKey == "공격력").Id);
+    await review.CorrectAsync(saved.Single(x => x.FieldKey == "크리티컬 피해").Id, "13.2%");
+    await review.RejectAsync(saved.Single(x => x.FieldKey == "HP").Id);
+
+    var importer = new EchoScanImportUseCases(scanRepository, echoLibrary);
+    var mainId = saved.Single(x => x.FieldKey == "방어력").Id;
+    var subIds = new[]
+    {
+        saved.Single(x => x.FieldKey == "공격력").Id,
+        saved.Single(x => x.FieldKey == "크리티컬 피해").Id
+    };
+    var before = (await echoLibrary.GetAllAsync()).Count;
+    var importedId = await importer.ImportReviewedAsync(
+        sessionId, "Reviewed OCR Echo", 4, "Test Set", 25, mainId, subIds);
+    var imported = (await echoLibrary.GetAllAsync()).Single(x => x.Id == importedId);
+    Assert((await echoLibrary.GetAllAsync()).Count == before + 1 &&
+        imported.NameRaw == "Reviewed OCR Echo" &&
+        imported.MainStat.StatKey == "DEF_PCT" &&
+        imported.MainStat.NumericValue == 41.8 &&
+        imported.SubStats.Count == 2 &&
+        imported.SubStats.Any(x => x.StatKey == "ATK" && x.NumericValue == 150) &&
+        imported.SubStats.Any(x => x.StatKey == "CRIT_DMG" && x.NumericValue == 13.2 && x.RawValue == "13.2%"),
+        "에코 OCR 가져오기는 승인/수정된 필드만 사용자 지정 주옵션·부옵션으로 저장해야 합니다.");
+
+    await ExpectThrows<InvalidOperationException>(
+        () => importer.ImportReviewedAsync(sessionId, "Pending Echo", 4, null, 25,
+            saved.Single(x => x.FieldKey == "HP").Id, Array.Empty<long>()),
+        "거부된 필드는 에코 OCR 가져오기에 사용할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => importer.ImportReviewedAsync(sessionId, "Duplicate Echo", 4, null, 25,
+            mainId, new[] { mainId }),
+        "주옵션 필드를 부옵션에 중복 지정하면 안 됩니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => importer.ImportReviewedAsync(sessionId, "Invalid Cost Echo", 5, null, 25,
+            mainId, subIds),
+        "에코 OCR 가져오기는 유효하지 않은 코스트를 거부해야 합니다.");
+
+    Console.WriteLine("PASS: Reviewed Echo scan import into the un-equipped library.");
 }
 
 static void RunDomainRuleTests()
