@@ -120,6 +120,31 @@ jobs:
           }
           New-Item -ItemType Directory -Path $negativeRoot -Force | Out-Null
 
+          $preserveFixture = Join-Path $negativeRoot "preserve-publish-input"
+          New-Item -ItemType Directory -Path (Join-Path $preserveFixture "tessdata") -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $preserveFixture "TheEndOfWandering.Wpf.exe") -Value "fixture"
+          Set-Content -LiteralPath (Join-Path $preserveFixture "tessdata/eng.traineddata") -Value "fixture"
+          Set-Content -LiteralPath (Join-Path $preserveFixture "README.txt") -Value "preserve-original-readme"
+          & ./scripts/New-WindowsReleasePackage.ps1 -PublishDirectory $preserveFixture -OutputDirectory (Join-Path $negativeRoot "preserve-publish-output") -DistributionReadmePath docs/DISTRIBUTION.md -RefType branch -RefName "ci-test" -RunNumber $env:RUN_NUMBER | Out-Null
+          $preservedReadme = Get-Content -LiteralPath (Join-Path $preserveFixture "README.txt") -Raw
+          if ($preservedReadme.Trim() -ne "preserve-original-readme") {
+            throw "The release packaging script modified the source publish directory."
+          }
+
+          $nestedOutputRejected = $false
+          try {
+            & ./scripts/New-WindowsReleasePackage.ps1 -PublishDirectory $preserveFixture -OutputDirectory (Join-Path $preserveFixture "nested-output") -DistributionReadmePath docs/DISTRIBUTION.md -RefType branch -RefName "ci-test" -RunNumber $env:RUN_NUMBER | Out-Null
+          }
+          catch {
+            if ($_.Exception.Message -notlike "*output directory must be outside the publish directory*") {
+              throw "Nested output fixture failed for an unexpected reason: $($_.Exception.Message)"
+            }
+            $nestedOutputRejected = $true
+          }
+          if (-not $nestedOutputRejected) {
+            throw "The release packaging script accepted an output directory inside the publish directory."
+          }
+
           function Assert-PackageInputRejected {
             param(
               [string] $FixtureName,
