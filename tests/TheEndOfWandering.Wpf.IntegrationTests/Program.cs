@@ -201,7 +201,8 @@ try
 
     var echoes = new EchoRepository(database);
     var echoUseCases = new EchoUseCases(echoes);
-    var echoLibrary = new EchoLibraryUseCases(new EchoLibraryRepository(database), echoUseCases);
+    var echoLibraryRepository = new EchoLibraryRepository(database);
+    var echoLibrary = new EchoLibraryUseCases(echoLibraryRepository, echoUseCases);
     await RunEchoScanImportTestsAsync(database, echoLibrary);
 
     var batchItems = new[]
@@ -277,6 +278,38 @@ try
         new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
         new[] { new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 10, Unit = "%" } });
     var archivedEcho = (await echoLibrary.GetAllAsync()).Single(x => x.Id == archivedEchoId);
+    await ExpectThrows<ArgumentException>(() => echoLibraryRepository.AddAsync(
+        "Invalid Direct Echo", 4, "Sierra Gale", 25,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+        new[] { new EchoStatInput { StatKey = " atk ", NumericValue = 5 } }),
+        "보관함 Repository는 유스케이스를 거치지 않은 주옵션/부옵션 중복 키를 거부해야 합니다.");
+    var beforeDirectInvalidBatch = (await echoLibrary.GetAllAsync()).Count;
+    await ExpectThrows<ArgumentException>(() => echoLibraryRepository.AddManyAsync(new[]
+    {
+        new EchoLibraryRecord
+        {
+            NameRaw = "Valid Direct Batch Echo",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 }
+        },
+        new EchoLibraryRecord
+        {
+            NameRaw = "Invalid Direct Batch Echo",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+            SubStats = new List<EchoStatInput> { new() { StatKey = " atk ", NumericValue = 5 } }
+        }
+    }), "보관함 Repository는 일괄 저장 시작 전에 모든 에코를 검증해야 합니다.");
+    Assert((await echoLibrary.GetAllAsync()).Count == beforeDirectInvalidBatch,
+        "보관함 Repository의 일괄 입력 검증 실패는 어떤 에코도 추가하면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(() => echoLibraryRepository.UpdateAsync(archivedEchoId,
+        "Invalid Direct Update", 4, "Moonlit Clouds", 24,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 45 },
+        new[] { new EchoStatInput { StatKey = " crit_dmg ", NumericValue = 7 } }),
+        "보관함 Repository는 유스케이스를 거치지 않은 잘못된 수정 입력을 거부해야 합니다.");
+    var afterDirectInvalidUpdate = (await echoLibrary.GetAllAsync()).Single(x => x.Id == archivedEchoId);
+    Assert(afterDirectInvalidUpdate.NameRaw == "Library Echo" &&
+        afterDirectInvalidUpdate.MainStat.StatKey == "CRIT_DMG" &&
+        afterDirectInvalidUpdate.SubStats.Single().StatKey == "ATK_PERCENT",
+        "보관함 Repository의 잘못된 수정은 기존 에코와 옵션을 보존해야 합니다.");
     Assert(archivedEcho.NameRaw == "Library Echo" && archivedEcho.MainStat.StatKey == "CRIT_DMG" &&
         archivedEcho.SubStats.Count == 1 && archivedEcho.SubStats[0].StatKey == "ATK_PERCENT",
         "에코 보관함은 에코 정보와 주옵션/부옵션을 저장하고 다시 조회해야 합니다.");

@@ -235,3 +235,14 @@ Issue #31: https://github.com/alpaca0827/The-End-of-Wandering/issues/31
 - [x] Windows CI 결과 확인 — run 49513379441 성공
 
 Issue #33: https://github.com/alpaca0827/The-End-of-Wandering/issues/33
+
+
+### 2026-12-15 — 에코 보관함 Repository 입력 검증
+
+- [x] 보관함 단건 추가/수정에서 Domain 에코 규칙을 저장 트랜잭션 전에 재검증
+- [x] 보관함 일괄 추가에서 모든 항목을 먼저 검증한 뒤 저장 시작
+- [x] 유스케이스를 우회한 Repository 직접 호출의 중복 키 거부 테스트 추가
+- [x] 일괄 추가 실패 시 부분 삽입 방지 및 수정 실패 시 기존 데이터 보존 테스트 추가
+- [x] Windows CI 결과 확인 — run 49513465743 성공
+
+Issue #35: https://github.com/alpaca0827/The-End-of-Wandering/issues/35
