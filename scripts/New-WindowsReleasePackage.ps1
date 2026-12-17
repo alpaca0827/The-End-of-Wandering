@@ -31,13 +31,20 @@ $executablePath = Join-Path $publishPath "TheEndOfWandering.Wpf.exe"
 if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
     throw "The WPF executable is missing from the publish directory."
 }
+if ((Get-Item -LiteralPath $executablePath).Length -eq 0) {
+    throw "The WPF executable is empty."
+}
+
+if ((Get-Item -LiteralPath $readmePath).Length -eq 0) {
+    throw "The distribution README is empty."
+}
 
 $tessdataPath = Join-Path $publishPath "tessdata"
 if (-not (Test-Path -LiteralPath $tessdataPath -PathType Container)) {
     throw "The OCR tessdata directory is missing from the publish directory."
 }
 
-$trainedDataFiles = @(Get-ChildItem -LiteralPath $tessdataPath -Filter "*.traineddata" -File)
+$trainedDataFiles = @(Get-ChildItem -LiteralPath $tessdataPath -Filter "*.traineddata" -File | Where-Object { $_.Length -gt 0 })
 if ($trainedDataFiles.Count -eq 0) {
     throw "No OCR traineddata files were found in the publish directory."
 }
@@ -113,14 +120,23 @@ try {
             }
         }
 
-        $hasTrainedData = @(
-            $entries | Where-Object {
-                $_ -match '^tessdata/.+\.traineddata$'
-            }
-        ).Count -gt 0
+        $executableEntry = $zip.GetEntry("TheEndOfWandering.Wpf.exe")
+        if ($null -eq $executableEntry -or $executableEntry.Length -eq 0) {
+            throw "The release ZIP contains an empty or missing WPF executable."
+        }
 
-        if (-not $hasTrainedData) {
-            throw "The release ZIP does not contain OCR traineddata files."
+        $readmeEntry = $zip.GetEntry("README.txt")
+        if ($null -eq $readmeEntry -or $readmeEntry.Length -eq 0) {
+            throw "The release ZIP contains an empty or missing README."
+        }
+
+        $trainedDataEntries = @(
+            $zip.Entries | Where-Object {
+                $_.FullName -match '^tessdata/.+\.traineddata$' -and $_.Length -gt 0
+            }
+        )
+        if ($trainedDataEntries.Count -eq 0) {
+            throw "The release ZIP does not contain non-empty OCR traineddata files."
         }
     }
     finally {
