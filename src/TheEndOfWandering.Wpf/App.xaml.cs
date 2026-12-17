@@ -73,8 +73,9 @@ public partial class App : System.Windows.Application
                 new GameWindowScreenCapture(),
                 _ocrProvider,
                 new LabelValueScanFieldParser());
+            var scanReviewUseCases = new ScanReviewUseCases(new ScanSessionRepository(Database));
             var window = new MainWindow(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases,
-                legacyImportUseCases, databaseBackupService, databaseRestoreService, scanUseCases);
+                legacyImportUseCases, databaseBackupService, databaseRestoreService, scanUseCases, scanReviewUseCases);
             MainWindow = window;
             window.Show();
         }

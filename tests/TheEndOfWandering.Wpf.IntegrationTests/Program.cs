@@ -26,7 +26,7 @@ try
     {
         await upgradeConnection.OpenAsync();
         await using var resetVersion = upgradeConnection.CreateCommand();
-        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6); DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7); ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
         await resetVersion.ExecuteNonQueryAsync();
     }
     await upgradeDatabase.InitializeAsync();
@@ -35,8 +35,8 @@ try
         await upgradeConnection.OpenAsync();
         await using var upgradedVersion = upgradeConnection.CreateCommand();
         upgradedVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 6,
-            "기존 v4 데이터베이스는 v6 에코 보관함 스키마까지 업그레이드되어야 합니다.");
+        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 7,
+            "기존 v4 데이터베이스는 최신 스캔 검토 스키마까지 업그레이드되어야 합니다.");
         await using var mappingTable = upgradeConnection.CreateCommand();
         mappingTable.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'LegacyImportMappings';";
         Assert(Convert.ToInt32(await mappingTable.ExecuteScalarAsync()) == 1,
@@ -54,7 +54,7 @@ try
         await connection.OpenAsync();
         await using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 6, "스키마 버전은 6이어야 합니다.");
+        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 7, "스키마 버전은 7이어야 합니다.");
         await using var foreignKeys = connection.CreateCommand();
         foreignKeys.CommandText = "PRAGMA foreign_keys;";
         Assert(Convert.ToInt32(await foreignKeys.ExecuteScalarAsync()) == 1, "외래 키가 활성화되어야 합니다.");
@@ -141,6 +141,7 @@ try
     await resonatorUseCases.AddManualAsync("Integration Resonator", "Aero", "Sword");
     var resonator = (await resonatorUseCases.GetAllAsync()).Single(x => x.Name == "Integration Resonator");
     Assert(resonator.Name == "Integration Resonator", "Application 유스케이스를 통해 공명자를 등록하고 조회할 수 있어야 합니다.");
+    await RunScanPersistenceTestsAsync(database, resonator.Id);
 
     await resonatorUseCases.AddManualAsync("  Lifecycle Resonator  ", "  Aero  ", "  Sword  ");
     var lifecycleResonator = (await resonatorUseCases.GetAllAsync())
@@ -528,7 +529,7 @@ try
             "생성된 전체 백업은 SQLite 무결성 검사를 통과해야 합니다.");
         await using var backupVersion = backupConnection.CreateCommand();
         backupVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 6,
+        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 7,
             "백업에는 현재 데이터베이스 스키마 버전이 보존되어야 합니다.");
         await using var backupEchoCount = backupConnection.CreateCommand();
         backupEchoCount.CommandText = "SELECT COUNT(*) FROM EchoLibrary;";
@@ -723,6 +724,62 @@ static async Task RunScanUseCaseTestsAsync()
     Console.WriteLine("PASS: Scan capture and OCR application use cases.");
 }
 
+static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, long resonatorId)
+{
+    var repository = new ScanSessionRepository(database);
+    var useCases = new ScanReviewUseCases(repository);
+    var fields = new[]
+    {
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "공격력", RawValue = "1500", ParsedValue = 1500, Unit = "", Confidence = 0.92
+        }, "ATK"),
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "치명타 확률", RawValue = "오인식", ParsedValue = null, Unit = "%",
+            ValidationMessages = new[] { "숫자로 변환할 수 없습니다." }
+        }, "CRIT_RATE"),
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "방어력", RawValue = "900", ParsedValue = 900, Unit = "", Confidence = null
+        }, "DEF")
+    };
+    var result = new ScanResult(true, null, null, Array.Empty<OcrTextBlock>(), fields);
+    var sessionId = await useCases.SaveAsync(resonatorId, ScanScreenType.ResonatorDetails, result);
+    var history = await useCases.GetRecentAsync();
+    var session = history.Single(x => x.Id == sessionId);
+    Assert(session.Status == "Completed" && session.FieldCount == 3 && session.PendingCount == 3,
+        "스캔 세션과 모든 OCR 필드는 Pending 상태로 함께 저장되어야 합니다.");
+
+    var stored = await useCases.GetFieldsAsync(sessionId);
+    Assert(stored.Count == 3 && stored.Single(x => x.FieldKey == "공격력").ParsedValue == 1500 &&
+        stored.Single(x => x.FieldKey == "치명타 확률").ParsedValue is null &&
+        stored.Single(x => x.FieldKey == "치명타 확률").Unit == "%",
+        "OCR 원문, 정규화 값 및 신뢰도 누락 상태가 데이터베이스에 보존되어야 합니다.");
+
+    await ExpectThrows<InvalidOperationException>(() => useCases.AcceptAsync(stored[1].Id),
+        "숫자 파싱에 실패한 필드는 바로 승인할 수 없어야 합니다.");
+    await useCases.AcceptAsync(stored[0].Id);
+    await useCases.CorrectAsync(stored[1].Id, "65.5%");
+    await useCases.RejectAsync(stored[2].Id);
+
+    var reviewed = await useCases.GetFieldsAsync(sessionId);
+    Assert(reviewed.Single(x => x.Id == stored[0].Id).ReviewStatus == "Accepted" &&
+        reviewed.Single(x => x.Id == stored[1].Id).ReviewStatus == "Corrected" &&
+        reviewed.Single(x => x.Id == stored[1].Id).ParsedValue == 65.5 &&
+        reviewed.Single(x => x.Id == stored[1].Id).RawValue == "65.5%" &&
+        reviewed.Single(x => x.Id == stored[2].Id).ReviewStatus == "Rejected",
+        "필드별 승인·수정·거부가 각각 저장되고 수정 값이 정규화되어야 합니다.");
+
+    await ExpectThrows<InvalidOperationException>(() => useCases.RejectAsync(stored[2].Id),
+        "이미 검토한 필드는 다시 검토 처리할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => useCases.CorrectAsync(stored[1].Id, "not-a-number"),
+        "수정 값이 숫자가 아니면 저장하면 안 됩니다.");
+    var refreshed = (await useCases.GetRecentAsync()).Single(x => x.Id == sessionId);
+    Assert(refreshed.PendingCount == 0, "모든 필드 검토가 끝나면 대기 필드 수가 0이어야 합니다.");
+    Console.WriteLine("PASS: Scan session persistence and field review.");
+}
+
 static void RunDomainRuleTests()
 {
     var ocrBlock = new OcrTextBlock
@@ -845,6 +902,52 @@ static void RunDomainRuleTests()
     Assert(realMapped.GetValueOrDefault("HP") == 7525 && realMapped.GetValueOrDefault("ATK") == 756 &&
         realMapped.GetValueOrDefault("CRIT_RATE") == 36.3 && realMapped.GetValueOrDefault("ENERGY_REGEN") == 47.9,
         "좌표 기준으로 같은 행의 라벨/값을 짝짓고, 아이콘 블록보다 가까운 실제 라벨에 값을 붙여야 합니다.");
+    // 사용자 제공 919x513 에코 장착 화면 캡처의 오른쪽 스탯 패널(2026-12-14).
+    // 라벨과 값은 서로 떨어진 OCR 블록으로 들어오며, 메인 옵션과 부옵션이 세로로 이어진다.
+    var equippedEchoPanel = labelParser.Parse(ScanScreenType.EchoDetails, new[]
+    {
+        new OcrTextBlock { Text = "COST 4", Bounds = new TextBounds(716, 100, 48, 14) },
+        new OcrTextBlock { Text = "+25", Bounds = new TextBounds(716, 109, 20, 13) },
+        new OcrTextBlock { Text = "방어력", Bounds = new TextBounds(716, 118, 30, 14) },
+        new OcrTextBlock { Text = "41.8%", Bounds = new TextBounds(856, 120, 34, 11) },
+        new OcrTextBlock { Text = "공격력", Bounds = new TextBounds(716, 137, 30, 12) },
+        new OcrTextBlock { Text = "150", Bounds = new TextBounds(870, 138, 20, 11) },
+        new OcrTextBlock { Text = "크리티컬 피해", Bounds = new TextBounds(709, 157, 80, 13) },
+        new OcrTextBlock { Text = "12.6%", Bounds = new TextBounds(858, 158, 32, 10) },
+        new OcrTextBlock { Text = "HP", Bounds = new TextBounds(710, 174, 20, 10) },
+        new OcrTextBlock { Text = "8.6%", Bounds = new TextBounds(863, 174, 27, 10) },
+        new OcrTextBlock { Text = "공격력", Bounds = new TextBounds(709, 190, 29, 11) },
+        new OcrTextBlock { Text = "7.9%", Bounds = new TextBounds(864, 190, 26, 10) },
+        new OcrTextBlock { Text = "방어력", Bounds = new TextBounds(709, 205, 29, 11) },
+        new OcrTextBlock { Text = "9.0%", Bounds = new TextBounds(862, 205, 28, 10) },
+        new OcrTextBlock { Text = "공명 효율", Bounds = new TextBounds(709, 221, 42, 12) },
+        new OcrTextBlock { Text = "12.4%", Bounds = new TextBounds(858, 221, 32, 10) },
+        new OcrTextBlock { Text = "에코 어빌리티", Bounds = new TextBounds(709, 245, 70, 14) }
+    });
+    var equippedEchoKeys = equippedEchoPanel
+        .Select(f => (Key: OcrStatLabelRules.TryMapStatKey(f.FieldKey, f.Unit), f.ParsedValue))
+        .Where(f => f.Key is not null)
+        .ToArray();
+    Assert(equippedEchoKeys.Length == 7 &&
+        equippedEchoKeys[0] == ("DEF_PCT", 41.8) &&
+        equippedEchoKeys[1] == ("ATK", 150) &&
+        equippedEchoKeys[2] == ("CRIT_DMG", 12.6) &&
+        equippedEchoKeys[3] == ("HP_PCT", 8.6) &&
+        equippedEchoKeys[4] == ("ATK_PCT", 7.9) &&
+        equippedEchoKeys[5] == ("DEF_PCT", 9.0) &&
+        equippedEchoKeys[6] == ("ENERGY_REGEN", 12.4),
+        "사용자 제공 에코 장착 화면의 메인 옵션 1개와 부옵션 6개를 각각 올바른 값으로 파싱해야 합니다.");
+    var competingPairs = labelParser.Parse(ScanScreenType.EchoDetails, new[]
+    {
+        new OcrTextBlock { Text = "첫 번째 라벨", Bounds = new TextBounds(0, 0, 10, 10) },
+        new OcrTextBlock { Text = "두 번째 라벨", Bounds = new TextBounds(15, 0, 10, 10) },
+        new OcrTextBlock { Text = "100", Bounds = new TextBounds(25, 0, 5, 10) },
+        new OcrTextBlock { Text = "200", Bounds = new TextBounds(40, 0, 5, 10) }
+    });
+    Assert(competingPairs.Count == 2 &&
+        competingPairs.Single(x => x.FieldKey == "첫 번째 라벨").RawValue == "200" &&
+        competingPairs.Single(x => x.FieldKey == "두 번째 라벨").RawValue == "100",
+        "OCR 라벨/값 짝짓기에서 이미 사용된 값 후보를 건너뛰어도 라벨이 소모되지 않아야 합니다.");
     Assert(OcrStatLabelRules.TryMapStatKey("© HP", "") == "HP" &&
         OcrStatLabelRules.TryMapStatKey("& 용용피해보너스", "%") == "FUSION_DMG_BONUS" &&
         OcrStatLabelRules.TryMapStatKey("크리티컬 피해", "") is null &&

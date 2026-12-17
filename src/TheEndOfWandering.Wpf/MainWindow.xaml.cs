@@ -19,10 +19,10 @@ public partial class MainWindow : Window
 
     public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases,
         EchoLibraryUseCases echoLibraryUseCases, LegacyDatabaseImportUseCases legacyImportUseCases,
-        DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService, ScanUseCases scanUseCases)
+        DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService, ScanUseCases scanUseCases, ScanReviewUseCases scanReviewUseCases)
     {
         InitializeComponent();
-        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, scanUseCases);
+        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, scanUseCases, scanReviewUseCases);
         _legacyImportUseCases = legacyImportUseCases;
         _databaseBackupService = databaseBackupService;
         _databaseRestoreService = databaseRestoreService;
@@ -40,6 +40,15 @@ public partial class MainWindow : Window
         Deactivated += (_, _) => Sky.FrameRate = 12;
         NavRail.SizeChanged += (_, _) => PlaceNavIndicator(_currentPage, animate: false);
     }
+
+    private async void AcceptScanField_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.AcceptSelectedScanFieldAsync();
+
+    private async void CorrectScanField_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.CorrectSelectedScanFieldAsync();
+
+    private async void RejectScanField_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.RejectSelectedScanFieldAsync();
 
     private async void BackupDatabase_Click(object sender, RoutedEventArgs e)
     {

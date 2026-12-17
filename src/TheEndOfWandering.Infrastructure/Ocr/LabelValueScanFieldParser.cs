@@ -78,10 +78,11 @@ public sealed partial class LabelValueScanFieldParser : IScanFieldParser
         var usedValues = new HashSet<int>();
         foreach (var (_, li, vi) in pairs.OrderBy(p => p.Distance))
         {
-            if (!usedLabels.Add(li) || !usedValues.Add(vi))
-            {
+            if (usedLabels.Contains(li) || usedValues.Contains(vi))
                 continue;
-            }
+
+            usedLabels.Add(li);
+            usedValues.Add(vi);
 
             var label = labels[li].Block;
             var value = values[vi].Block;

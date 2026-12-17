@@ -45,7 +45,7 @@ public sealed class DatabaseInitializer
 
         var version = await GetVersionAsync(connection, cancellationToken);
 
-        if (version > 6)
+        if (version > 7)
             throw new InvalidOperationException($"지원하지 않는 데이터베이스 버전입니다. 현재 버전: {version}");
 
         if (version == 0)
@@ -79,7 +79,13 @@ public sealed class DatabaseInitializer
         }
 
         if (version == 5)
+        {
             await ApplyEchoLibraryMigrationAsync(connection, cancellationToken);
+            version = 6;
+        }
+
+        if (version == 6)
+            await ApplyScanFieldUnitMigrationAsync(connection, cancellationToken);
 
         await using var check = connection.CreateCommand();
         check.CommandText = "PRAGMA foreign_key_check;";
@@ -442,6 +448,26 @@ public sealed class DatabaseInitializer
             VALUES (5, 'Track imported WinForms records', $appliedAt);
 
             PRAGMA user_version = 5;
+            """;
+        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task ApplyScanFieldUnitMigrationAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            ALTER TABLE ScanFieldResults ADD COLUMN Unit TEXT;
+
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
+            VALUES (7, 'Persist OCR field units for review', $appliedAt);
+
+            PRAGMA user_version = 7;
             """;
         command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
