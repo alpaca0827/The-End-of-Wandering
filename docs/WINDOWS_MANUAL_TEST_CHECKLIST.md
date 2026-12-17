@@ -1,6 +1,6 @@
 # Windows 수동 검증 체크리스트
 
-- 대상 브랜치: `fix/wpf-startup-uri`
+- 대상 브랜치: `main` (기능 PR 검증 시에는 해당 PR 브랜치)
 - 목적: 자동 CI에서 확인할 수 없는 WPF 화면 배치, 사용자 입력 흐름, 파일 선택 대화상자를 Windows 데스크톱에서 확인한다.
 - 원칙: 실제 사용자 DB 대신 테스트용 복사본 또는 새 임시 데이터 폴더를 사용한다. 기존 WinForms DB 원본은 선택하거나 수정하지 않는다.
 
@@ -261,3 +261,24 @@ dotnet run --project .\\src\\TheEndOfWandering.Wpf\\TheEndOfWandering.Wpf.csproj
 - [ ] 패키지의 tessdata를 사용해 OCR 공급자가 정상 초기화되는지 확인한다.
 - [ ] 새 버전 ZIP으로 실행 파일을 교체하기 전에 전체 DB 백업을 만들 수 있다.
 - [ ] GitHub Release의 ZIP 파일과 Actions 아티팩트의 파일 목록이 일치한다.
+
+
+## ZIP 배포 및 체크섬 — 자동화/수동 검증
+
+- [ ] Windows CI에서 공용 패키징 스크립트가 실행되고 ZIP 및 SHA-256 파일을 생성한다.
+- [ ] ZIP 내부에 `TheEndOfWandering.Wpf.exe`, `README.txt`, `tessdata/*.traineddata`가 포함된다.
+- [ ] 잘못된 버전 태그가 패키지 생성 단계에서 거부된다.
+- [ ] GitHub Release에서 ZIP과 동일한 이름의 `.zip.sha256` 파일을 내려받을 수 있다.
+- [ ] 다운로드한 ZIP과 체크섬 파일을 같은 폴더에 둔 뒤 아래 명령으로 체크섬을 확인한다.
+
+```powershell
+$archive = Get-ChildItem .\The-End-of-Wandering-*-win-x64.zip | Select-Object -First 1
+$expected = (Get-Content "$($archive.FullName).sha256" -Raw).Trim().Split(' ')[0]
+$actual = (Get-FileHash $archive.FullName -Algorithm SHA256).Hash
+
+if ($actual -ne $expected) {
+    throw "ZIP 체크섬이 일치하지 않습니다."
+}
+
+Write-Host "SHA-256 확인 완료"
+```
