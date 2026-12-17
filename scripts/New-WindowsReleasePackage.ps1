@@ -82,10 +82,12 @@ try {
     if (-not ($entries | Where-Object { $_ -match '^tessdata/.+\.traineddata = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
 "$($actualHash.ToLowerInvariant())  $archiveName" | Set-Content -LiteralPath $checksumPath -Encoding ascii
 
-$expectedHash = (Get-Content -LiteralPath $checksumPath -Raw).Trim().Split(
-    [char[]]@(' ', "`t", "`r", "`n"),
-    [System.StringSplitOptions]::RemoveEmptyEntries
-)[0]
+$checksumText = Get-Content -LiteralPath $checksumPath -Raw
+$checksumMatch = [regex]::Match($checksumText, '\\A([0-9a-fA-F]{64})\\s+')
+if (-not $checksumMatch.Success) {
+    throw "The generated SHA-256 sidecar has an invalid format."
+}
+$expectedHash = $checksumMatch.Groups[1].Value
 
 if (-not [string]::Equals($actualHash, $expectedHash, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "Package SHA-256 verification failed."
