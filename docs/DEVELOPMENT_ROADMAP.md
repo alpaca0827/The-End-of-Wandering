@@ -431,3 +431,12 @@ Issue #68: https://github.com/alpaca0827/The-End-of-Wandering/issues/68
 - [ ] Windows CI 결과 확인
 
 Issue #70: https://github.com/alpaca0827/The-End-of-Wandering/issues/70
+
+
+### 2026-12-15 — 빌드 기록 새로고침의 오래된 오류 방지
+
+- [x] 빌드 기록 조회 시작 시 대상 공명자 ID를 고정
+- [x] 최신 요청이 아니거나 대상 공명자가 바뀐 요청의 오류 알림 억제
+- [ ] Windows CI 결과 확인
+
+Issue #72: https://github.com/alpaca0827/The-End-of-Wandering/issues/72

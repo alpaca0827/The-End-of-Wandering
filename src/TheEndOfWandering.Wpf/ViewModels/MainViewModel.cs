@@ -709,10 +709,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public async Task LoadBuildHistoryAsync()
     {
         if (SelectedResonator is null) return;
+        var resonatorId = SelectedResonator.Id;
         var loadVersion = ++_buildHistoryLoadVersion;
         try
         {
-            var resonatorId = SelectedResonator.Id;
             var items = await _buildUseCases.GetHistoryAsync(resonatorId);
             if (loadVersion != _buildHistoryLoadVersion || SelectedResonator?.Id != resonatorId) return;
             BuildHistory.Clear();
@@ -720,7 +720,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
             SelectedBuild = null;
             SelectedBuildStats.Clear();
         }
-        catch (Exception ex) { ShowError("빌드 기록을 불러오지 못했습니다.", ex); }
+        catch (Exception ex)
+        {
+            if (loadVersion == _buildHistoryLoadVersion && SelectedResonator?.Id == resonatorId)
+                ShowError("빌드 기록을 불러오지 못했습니다.", ex);
+        }
     }
 
 
