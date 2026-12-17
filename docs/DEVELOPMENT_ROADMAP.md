@@ -670,3 +670,13 @@ Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
 - [ ] 새 Windows 환경에서 ZIP 압축 해제 및 첫 실행/데이터 생성 확인
 
 자동화된 패키징 테스트는 Windows CI에서 통과했다. 실제 GitHub Release 생성은 버전 태그 푸시를 통해, 데스크톱 동작은 Windows 로컬 수동 테스트를 통해 별도로 확인해야 한다.
+
+
+### 2026-12-17 — Release 태그 생성 안전성
+
+- [x] GitHub Release 생성 명령에 `--verify-tag`를 추가해 이미 원격에 존재하는 태그만 Release에 첨부하도록 제한 — PR #129 병합, Windows CI 성공
+- [x] 패키지 입력 검증에서 빈 실행 파일·README·OCR traineddata 거부 — PR #128 병합
+- [ ] 실제 버전 태그 푸시로 ZIP/체크섬 Actions 아티팩트와 GitHub Release 첨부 검증
+- [ ] 새 Windows 환경에서 압축 해제, 첫 실행, DB 생성 및 재실행 검증
+
+실제 태그 푸시와 공개 Release 생성은 명시적인 배포 승인 후 수행한다. 자동 CI 성공은 실제 GitHub Release 생성이나 새 Windows 환경 실행을 대신하지 않는다.
