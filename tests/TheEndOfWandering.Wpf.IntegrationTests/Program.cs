@@ -15,6 +15,8 @@ RunApplicationDataPathTests();
 RunLoggerTests();
 await RunDiagnosticsLogExportTestsAsync();
 RunEchoStatNormalizationTests();
+RunEchoStatScoringTests();
+RunEchoLibraryScoringTests();
 RunDomainRuleTests();
 await RunScanUseCaseTestsAsync();
 
@@ -1123,6 +1125,151 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
     }
 
     Console.WriteLine("PASS: Reviewed Echo scan import into the un-equipped library, duplicate-stat validation, and transaction rollback.");
+}
+
+static void RunEchoLibraryScoringTests()
+{
+    var echoes = new[]
+    {
+        new EchoLibraryRecord
+        {
+            Id = 2,
+            NameRaw = "Zeta",
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+            SubStats = new List<EchoStatInput>
+            {
+                new() { StatKey = "CRIT_RATE", NumericValue = 8.6, Unit = "%" },
+                new() { StatKey = "ATK_PCT", NumericValue = 10.1, Unit = "%" }
+            }
+        },
+        new EchoLibraryRecord
+        {
+            Id = 1,
+            NameRaw = "Alpha",
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+            SubStats = new List<EchoStatInput>
+            {
+                new() { StatKey = "CRIT_RATE", NumericValue = 5, Unit = "%" }
+            }
+        },
+        new EchoLibraryRecord
+        {
+            Id = 3,
+            NameRaw = "No values",
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", RawValue = "44%" },
+            SubStats = new List<EchoStatInput>()
+        }
+    };
+
+    var ranked = EchoLibraryScoringRules.Rank(
+        echoes,
+        new Dictionary<string, double>
+        {
+            ["CRIT_DMG"] = 1,
+            ["CRIT_RATE"] = 2,
+            ["ATK_PCT"] = 1
+        });
+
+    Assert(ranked.Count == 3 &&
+        ranked[0].Echo.NameRaw == "Zeta" &&
+        ranked[1].Echo.NameRaw == "Alpha" &&
+        ranked[2].Echo.NameRaw == "No values",
+        "에코 보관함은 가중 점수가 높은 순서로 정렬해야 합니다.");
+    Assert(Math.Abs(ranked[0].Score.TotalScore - 71.3) < 0.000001 &&
+        Math.Abs(ranked[1].Score.TotalScore - 54) < 0.000001 &&
+        ranked[2].Score.UnscoredStatKeys.SequenceEqual(new[] { "CRIT_DMG" }),
+        "에코별 주옵션과 부옵션을 함께 점수화하고 원본 숫자가 없는 항목은 점수에서 제외해야 합니다.");
+
+    var ties = EchoLibraryScoringRules.Rank(
+        new[]
+        {
+            new EchoLibraryRecord
+            {
+                Id = 10,
+                NameRaw = "Beta",
+                MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 10 }
+            },
+            new EchoLibraryRecord
+            {
+                Id = 11,
+                NameRaw = "Alpha",
+                MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 10 }
+            }
+        },
+        new Dictionary<string, double> { ["ATK"] = 1 });
+    Assert(ties[0].Echo.NameRaw == "Alpha" && ties[1].Echo.NameRaw == "Beta",
+        "동점 에코는 이름순으로 안정적으로 정렬해야 합니다.");
+
+    Console.WriteLine("PASS: Echo library weighted ranking.");
+}
+
+static void RunEchoStatScoringTests()
+{
+    var result = EchoStatScoringRules.Calculate(
+        new[]
+        {
+            new EchoStatInput { StatKey = " CRIT_RATE ", NumericValue = 8.6, Unit = "%" },
+            new EchoStatInput { StatKey = "ATK_PCT", NumericValue = 10.1, Unit = "%" },
+            new EchoStatInput { StatKey = "CRIT_DMG", RawValue = "44.0%" }
+        },
+        new Dictionary<string, double>(StringComparer.Ordinal)
+        {
+            ["crit_rate"] = 2,
+            ["ATK_PCT"] = 1.5,
+            ["DEF_PCT"] = 0.5
+        });
+
+    Assert(Math.Abs(result.TotalScore - 32.35) < 0.000001 &&
+        result.Contributions.Count == 2 &&
+        result.Contributions[0].StatKey == "CRIT_RATE" &&
+        Math.Abs(result.Contributions[0].WeightedValue - 17.2) < 0.000001 &&
+        Math.Abs(result.Contributions[1].WeightedValue - 15.15) < 0.000001,
+        "사용자 가중치로 스탯별 기여도와 총점을 계산해야 합니다.");
+    Assert(result.UnscoredStatKeys.SequenceEqual(new[] { "CRIT_DMG" }) &&
+        result.UnweightedStatKeys.Count == 0 &&
+        result.UnusedWeightKeys.SequenceEqual(new[] { "DEF_PCT" }),
+        "숫자 미확인, 가중치 누락, 사용되지 않은 가중치를 서로 구분해야 합니다.");
+
+    var negativeWeight = EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "DEF", NumericValue = 100 } },
+        new Dictionary<string, double> { ["DEF"] = -0.25 });
+    Assert(negativeWeight.TotalScore == -25,
+        "사용자 지정 가중치는 특정 스탯을 감점하는 음수도 허용해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[]
+        {
+            new EchoStatInput { StatKey = "ATK", NumericValue = 10 },
+            new EchoStatInput { StatKey = " atk ", NumericValue = 20 }
+        },
+        new Dictionary<string, double>()),
+        "공백 및 대소문자 정규화 후 중복 스탯 키를 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = 10 } },
+        new Dictionary<string, double>
+        {
+            ["ATK"] = 1,
+            [" atk "] = 2
+        }),
+        "정규화 후 중복 가중치 키를 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = 10 } },
+        new Dictionary<string, double> { ["ATK"] = double.NaN }),
+        "NaN 가중치를 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = double.PositiveInfinity } },
+        new Dictionary<string, double> { ["ATK"] = 1 }),
+        "무한대 스탯 값을 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = double.MaxValue } },
+        new Dictionary<string, double> { ["ATK"] = 2 }),
+        "가중치 적용 결과가 숫자 범위를 넘으면 거부해야 합니다.");
+
+    Console.WriteLine("PASS: Configurable echo stat scoring.");
 }
 
 static void RunEchoStatNormalizationTests()

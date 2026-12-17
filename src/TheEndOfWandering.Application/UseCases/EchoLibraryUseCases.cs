@@ -63,6 +63,15 @@ public sealed class EchoLibraryUseCases
     public Task<IReadOnlyList<EchoLibraryRecord>> GetAllAsync(CancellationToken cancellationToken = default) =>
         _repository.GetAllAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<EchoLibraryScore>> GetRankedByScoreAsync(
+        IReadOnlyDictionary<string, double> weights,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(weights);
+        var echoes = await _repository.GetAllAsync(cancellationToken);
+        return EchoLibraryScoringRules.Rank(echoes, weights);
+    }
+
     public async Task EquipAsync(long echoId, long buildId, int slotIndex, CancellationToken cancellationToken = default)
     {
         if (echoId <= 0) throw new ArgumentOutOfRangeException(nameof(echoId));

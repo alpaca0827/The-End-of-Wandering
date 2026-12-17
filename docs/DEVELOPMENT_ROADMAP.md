@@ -538,3 +538,17 @@ Issue #86: https://github.com/alpaca0827/The-End-of-Wandering/issues/86
 - [x] BitBlt 실패를 포함한 모든 종료 경로에서 선택된 GDI 객체를 복원한 뒤 핸들 해제
 - [x] Windows CI run 49739660665에서 WPF/WinForms 빌드 및 테스트 성공
 - [ ] 실제 게임 창 캡처와 반복 캡처 후 리소스 안정성 확인 — [Issue #96](https://github.com/alpaca0827/The-End-of-Wandering/issues/96)
+
+
+### 2026-12-16 — 사용자 지정 에코 스탯 가중치 및 보관함 점수 정렬
+
+- [x] 사용자 지정 스탯 가중치로 개별 스탯 기여도와 총점 계산
+- [x] 가중치 누락, 숫자 미확인, 사용되지 않은 가중치 구분
+- [x] 에코 주옵션과 부옵션을 합산해 보관함 에코를 점수순으로 정렬하는 Domain 규칙 추가
+- [x] Application의 에코 보관함 점수 순위 조회 유스케이스 추가
+- [x] 중복 키, NaN/Infinity, 점수 오버플로 및 동점 정렬 경계 테스트
+- [x] Windows CI 통과 — run 49742148810
+
+PR #99: https://github.com/alpaca0827/The-End-of-Wandering/pull/99
+
+점수 공식이나 기본 가중치는 임의로 고정하지 않는다. 실제 사용자 인터페이스에서 가중치를 입력하고 결과를 확인하는 작업은 별도 단계로 진행하며, 그 단계에서는 Windows 앱 실행 검증이 필요하다.
