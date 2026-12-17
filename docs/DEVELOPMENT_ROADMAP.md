@@ -257,3 +257,14 @@ Issue #35: https://github.com/alpaca0827/The-End-of-Wandering/issues/35
 - [ ] Windows CI 결과 확인
 
 Issue #37: https://github.com/alpaca0827/The-End-of-Wandering/issues/37
+
+
+### 2026-12-15 — WPF 애니메이션 프레임 제한 개선
+
+- [x] 전체 WPF Timeline에 적용되던 40 FPS 전역 제한 제거
+- [x] 화면 전환/내비게이션 애니메이션은 디스플레이 합성 주기에 맞춰 실행
+- [x] 절차적 배경은 활성 상태 30 FPS, 비활성 상태 12 FPS로 독립 제한 유지
+- [x] 배경의 캐시 레이어 및 최소화/언로드 시 렌더링 중단 동작 유지
+- [ ] 실제 Windows 화면에서 애니메이션 부드러움과 CPU/GPU 사용량 확인
+
+Issue #39: https://github.com/alpaca0827/The-End-of-Wandering/issues/39

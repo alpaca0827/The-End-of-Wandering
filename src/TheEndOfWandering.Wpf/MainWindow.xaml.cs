@@ -41,7 +41,8 @@ public partial class MainWindow : Window
             await _viewModel.LoadAsync();
         };
         StateChanged += (_, _) => UpdateMaximizeState();
-        // the backdrop is ambience: keep it calm while another app has focus
+        // Keep the expensive procedural backdrop at a steady half-refresh rate while active.
+        // Interactive WPF storyboards are not globally capped and follow the display compositor.
         Activated += (_, _) => Sky.FrameRate = 30;
         Deactivated += (_, _) => Sky.FrameRate = 12;
         NavRail.SizeChanged += (_, _) => PlaceNavIndicator(_currentPage, animate: false);
