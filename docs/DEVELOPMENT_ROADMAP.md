@@ -268,3 +268,15 @@ Issue #37: https://github.com/alpaca0827/The-End-of-Wandering/issues/37
 - [ ] 실제 Windows 화면에서 애니메이션 부드러움과 CPU/GPU 사용량 확인
 
 Issue #39: https://github.com/alpaca0827/The-End-of-Wandering/issues/39
+
+
+### 2026-12-15 — SmoothScroll 이벤트 수명 관리
+
+- [x] SmoothScroll 비활성화 시 마우스 휠 및 Unloaded 이벤트 핸들러 정리
+- [x] ScrollViewer 언로드/비활성화 시 활성 GlideState를 정적 활성 목록에서 제거
+- [x] 활성 스크롤이 없으면 CompositionTarget.Rendering 구독 즉시 해제
+- [x] 언로드되거나 숨겨진 뷰어에 추가 ScrollToVerticalOffset 호출 방지
+- [ ] Windows CI 결과 확인
+- [ ] 화면 전환 중 스크롤 컨테이너가 제거되는 실제 UI 동작 확인
+
+Issue #41: https://github.com/alpaca0827/The-End-of-Wandering/issues/41
