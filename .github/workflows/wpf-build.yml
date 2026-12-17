@@ -3,6 +3,7 @@ name: WPF and WinForms Build
 on:
   push:
     branches:
+      - main
       - master
     paths:
       - "src/TheEndOfWandering.Wpf/**"
