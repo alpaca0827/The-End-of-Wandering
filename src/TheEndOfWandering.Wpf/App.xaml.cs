@@ -1,9 +1,11 @@
 using System.Windows;
 using System.IO;
+using System.Windows.Threading;
 using TheEndOfWandering.Infrastructure.Data;
 using TheEndOfWandering.Application.UseCases;
 using TheEndOfWandering.Infrastructure.Ocr;
 using TheEndOfWandering.Wpf.Services;
+using TheEndOfWandering.Infrastructure.Diagnostics;
 
 namespace TheEndOfWandering.Wpf;
 
@@ -11,6 +13,7 @@ public partial class App : System.Windows.Application
 {
     public DatabaseInitializer Database { get; private set; } = null!;
     private TesseractOcrProvider? _ocrProvider;
+    private RollingFileLogger? _logger;
 
     private static string? ResolveDatabasePath(string[] args)
     {
@@ -57,6 +60,12 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
+        _logger = new RollingFileLogger();
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+        _logger.Info("Application startup.");
+
         try
         {
             Database = new DatabaseInitializer(ResolveDatabasePath(e.Args));
@@ -83,6 +92,7 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex)
         {
+            _logger?.Error("Application startup failed.", ex);
             MessageBox.Show(
                 $"앱 초기화에 실패했습니다.\n{ex.Message}",
                 "The End of Wandering",
@@ -92,8 +102,18 @@ public partial class App : System.Windows.Application
         }
     }
 
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e) =>
+        _logger?.Error("Unhandled WPF dispatcher exception.", e.Exception);
+
+    private void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e) =>
+        _logger?.Error($"Unhandled process exception. IsTerminating={e.IsTerminating}.", e.ExceptionObject as Exception);
+
+    private void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e) =>
+        _logger?.Error("Unobserved task exception.", e.Exception);
+
     protected override void OnExit(ExitEventArgs e)
     {
+        _logger?.Info("Application shutdown.");
         _ocrProvider?.Dispose();
         base.OnExit(e);
     }

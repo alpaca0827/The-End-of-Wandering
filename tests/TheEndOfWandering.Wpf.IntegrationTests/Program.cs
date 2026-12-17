@@ -8,7 +8,9 @@ using TheEndOfWandering.Domain.Models;
 using TheEndOfWandering.Application.UseCases;
 using TheEndOfWandering.Application.Abstractions;
 using TheEndOfWandering.Domain.Rules;
+using TheEndOfWandering.Infrastructure.Diagnostics;
 
+RunLoggerTests();
 RunDomainRuleTests();
 await RunScanUseCaseTestsAsync();
 
@@ -1217,6 +1219,48 @@ static void RunDomainRuleTests()
         comparison.Single(x => x.StatKey == "DEF").Result == "가져온 기록에 없음",
         "한쪽에만 존재하는 스탯은 각각 구분해야 합니다.");
     Console.WriteLine("PASS: Domain BuildRules and EchoRules validation.");
+}
+
+static void RunLoggerTests()
+{
+    var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.LoggerTests", Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        var appendLogger = new RollingFileLogger(Path.Combine(root, "append"), 4096, 2);
+        appendLogger.Info("startup");
+        appendLogger.Error("handled failure", new InvalidOperationException("sample"));
+        var appended = File.ReadAllText(appendLogger.LogPath);
+        Assert(appended.Contains("startup") && appended.Contains("handled failure") &&
+            appended.Contains("InvalidOperationException"),
+            "로그는 일반 이벤트와 예외 정보를 파일에 추가해야 합니다.");
+
+        var rollingLogger = new RollingFileLogger(Path.Combine(root, "rolling"), 180, 2);
+        for (var index = 0; index < 6; index++)
+            rollingLogger.Info($"rotation-entry-{index}-" + new string('x', 45));
+
+        Assert(File.Exists(rollingLogger.LogPath) &&
+            File.Exists(rollingLogger.LogPath + ".1") &&
+            File.Exists(rollingLogger.LogPath + ".2") &&
+            !File.Exists(rollingLogger.LogPath + ".3"),
+            "로그는 설정된 보관 개수만큼만 순환 보관해야 합니다.");
+
+        var oversizedLogger = new RollingFileLogger(Path.Combine(root, "oversized"), 128, 1);
+        oversizedLogger.Error("large diagnostic entry", new InvalidOperationException(new string('z', 2000)));
+        Assert(new FileInfo(oversizedLogger.LogPath).Length <= 128 &&
+            File.ReadAllText(oversizedLogger.LogPath).Contains("[entry truncated]"),
+            "하나의 예외 항목이 로그 파일의 최대 크기를 초과하지 않도록 잘라야 합니다.");
+
+        var blockedPath = Path.Combine(root, "not-a-directory");
+        File.WriteAllText(blockedPath, "file");
+        var resilientLogger = new RollingFileLogger(blockedPath);
+        resilientLogger.Error("logging failure must not escape");
+        Console.WriteLine("PASS: Rolling application diagnostics and failure isolation.");
+    }
+    finally
+    {
+        try { Directory.Delete(root, true); } catch { }
+    }
 }
 
 static void ExpectThrowsSync<TException>(Action action, string message) where TException : Exception
