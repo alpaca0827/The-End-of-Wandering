@@ -320,3 +320,14 @@ Issue #47: https://github.com/alpaca0827/The-End-of-Wandering/issues/47
 - [ ] Windows CI 결과 확인
 
 Issue #49: https://github.com/alpaca0827/The-End-of-Wandering/issues/49
+
+
+### 2026-12-15 — 빌드 비교 중복 조회 방지
+
+- [x] 선택 빌드 변경 시 기본 비교 대상 설정 과정의 자동 조회를 일시 억제
+- [x] 선택 빌드와 비교 대상 설정이 끝난 뒤 비교 데이터 단일 조회
+- [x] 사용자가 비교 대상을 직접 변경하는 기존 자동 갱신 동작 유지
+- [x] 선택 해제 시 불필요한 비교 조회 방지
+- [ ] Windows CI 결과 확인
+
+Issue #51: https://github.com/alpaca0827/The-End-of-Wandering/issues/51

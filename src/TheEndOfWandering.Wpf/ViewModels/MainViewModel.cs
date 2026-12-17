@@ -75,6 +75,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _scanResultMessage = "게임을 실행하고 공명자 속성 상세 화면을 연 뒤 캡처를 시작하세요.";
     private bool _isScanning;
     private bool _isLoadingScanHistory;
+    private bool _isUpdatingBuildComparisonSelection;
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<ScanFieldResult> ScanFields { get; } = new();
@@ -191,7 +192,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         get => _comparisonBuild;
         set
         {
-            if (SetField(ref _comparisonBuild, value) && SelectedBuild is not null)
+            if (SetField(ref _comparisonBuild, value) &&
+                SelectedBuild is not null &&
+                !_isUpdatingBuildComparisonSelection)
                 _ = LoadBuildComparisonAsync(SelectedBuild, value);
         }
     }
@@ -217,11 +220,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
             BuildMetadataComparisons.Clear();
             BuildEchoComparisons.Clear();
             ReviewComparisonMessage = "비교할 다른 빌드를 선택하면 스탯과 에코 구성을 비교합니다.";
-            ComparisonBuild = value is null ? null : BuildHistory
-                .Where(x => x.Id != value.Id)
-                .OrderByDescending(x => x.CapturedAt)
-                .ThenByDescending(x => x.Id)
-                .FirstOrDefault();
+            _isUpdatingBuildComparisonSelection = true;
+            try
+            {
+                ComparisonBuild = value is null ? null : BuildHistory
+                    .Where(x => x.Id != value.Id)
+                    .OrderByDescending(x => x.CapturedAt)
+                    .ThenByDescending(x => x.Id)
+                    .FirstOrDefault();
+            }
+            finally
+            {
+                _isUpdatingBuildComparisonSelection = false;
+            }
+
             if (value is not null)
             {
                 _ = LoadSelectedBuildStatsAsync(value);
