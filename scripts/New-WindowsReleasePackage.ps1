@@ -70,6 +70,40 @@ if (Test-Path -LiteralPath $checksumPath) {
 
 Compress-Archive -Path (Join-Path $publishPath "*") -DestinationPath $archivePath -CompressionLevel Optimal
 
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
+try {
+    $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+    foreach ($requiredEntry in @("TheEndOfWandering.Wpf.exe", "README.txt")) {
+        if ($entries -notcontains $requiredEntry) {
+            throw "The release ZIP is missing required entry: $requiredEntry"
+        }
+    }
+    if (-not ($entries | Where-Object { $_ -match '^tessdata/.+\.traineddata = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
+"$($actualHash.ToLowerInvariant())  $archiveName" | Set-Content -LiteralPath $checksumPath -Encoding ascii
+
+$expectedHash = (Get-Content -LiteralPath $checksumPath -Raw).Trim().Split(
+    [char[]]@(' ', "`t", "`r", "`n"),
+    [System.StringSplitOptions]::RemoveEmptyEntries
+)[0]
+
+if (-not [string]::Equals($actualHash, $expectedHash, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "Package SHA-256 verification failed."
+}
+
+[pscustomobject]@{
+    PackagePath = $archivePath
+    ChecksumPath = $checksumPath
+    Version = $version
+}
+ })) {
+        throw "The release ZIP does not contain OCR traineddata files."
+    }
+}
+finally {
+    $zip.Dispose()
+}
+
 $actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
 "$($actualHash.ToLowerInvariant())  $archiveName" | Set-Content -LiteralPath $checksumPath -Encoding ascii
 
