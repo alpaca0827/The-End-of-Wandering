@@ -33,6 +33,7 @@ public sealed class ScanUseCases
 
     public async Task<ScanResult> ScanGameWindowAsync(ScanScreenType screenType, CancellationToken cancellationToken)
     {
+        ValidateScreenType(screenType);
         var capture = _capture.CaptureGameWindow();
         if (!capture.Success)
             return ScanResult.Fail(capture.FailureReason ?? "화면을 캡처하지 못했습니다.");
@@ -41,6 +42,7 @@ public sealed class ScanUseCases
 
     public async Task<ScanResult> ScanImageAsync(ScanScreenType screenType, CapturedFrame frame, CancellationToken cancellationToken)
     {
+        ValidateScreenType(screenType);
         ArgumentNullException.ThrowIfNull(frame);
         if (!_ocr.IsAvailable)
             return ScanResult.Fail(_ocr.UnavailableReason ?? "OCR 엔진을 사용할 수 없습니다.", frame);
@@ -52,5 +54,11 @@ public sealed class ScanUseCases
         return fields.Length == 0
             ? new ScanResult(false, "인식된 스탯이 없습니다. 게임 화면과 화면 유형을 확인해주세요.", frame, blocks, fields)
             : new ScanResult(true, null, frame, blocks, fields);
+    }
+
+    private static void ValidateScreenType(ScanScreenType screenType)
+    {
+        if (screenType == ScanScreenType.Unknown || !Enum.IsDefined(screenType))
+            throw new ArgumentOutOfRangeException(nameof(screenType), screenType, "지원하지 않는 스캔 화면 유형입니다.");
     }
 }

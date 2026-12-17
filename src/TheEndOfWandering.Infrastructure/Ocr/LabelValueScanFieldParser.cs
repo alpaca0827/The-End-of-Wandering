@@ -28,6 +28,8 @@ public sealed partial class LabelValueScanFieldParser : IScanFieldParser
         IReadOnlyList<OcrTextBlock> textBlocks)
     {
         ArgumentNullException.ThrowIfNull(textBlocks);
+        if (!Enum.IsDefined(screenType))
+            throw new ArgumentOutOfRangeException(nameof(screenType), screenType, "정의되지 않은 스캔 화면 유형입니다.");
         if (screenType == ScanScreenType.Unknown)
             return Array.Empty<ScanFieldCandidate>();
 

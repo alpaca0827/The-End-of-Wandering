@@ -280,3 +280,12 @@ Issue #39: https://github.com/alpaca0827/The-End-of-Wandering/issues/39
 - [ ] 화면 전환 중 스크롤 컨테이너가 제거되는 실제 UI 동작 확인
 
 Issue #41: https://github.com/alpaca0827/The-End-of-Wandering/issues/41
+
+### 2026-12-15 — 스캔 화면 유형 검증 경계 보완
+
+- [x] Application 스캔 진입점에서 Unknown 및 정의되지 않은 화면 유형을 캡처/OCR 실행 전에 거부
+- [x] OCR 파서에서도 정의되지 않은 enum 값 방어
+- [x] 잘못된 화면 유형에 대해 캡처/OCR 호출 횟수가 0인지 통합 테스트 추가
+- [ ] Windows CI 결과 확인
+
+Issue #43: https://github.com/alpaca0827/The-End-of-Wandering/issues/43

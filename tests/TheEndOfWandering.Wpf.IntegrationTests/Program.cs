@@ -770,6 +770,27 @@ static async Task RunScanUseCaseTestsAsync()
         result.Fields[1].StatKey == "CRIT_RATE" && result.Fields[1].Candidate.ParsedValue == 65.5,
         "스캔 유스케이스는 OCR 후보를 도메인 스탯 키로 매핑해야 합니다.");
 
+    var invalidCaptureProbe = new TestScreenCapture(new ScreenCaptureResult(frame, null));
+    var invalidOcrProbe = new TestOcrProvider(new[] { new OcrTextBlock { Text = "공격력 100" } });
+    var invalidUseCases = new ScanUseCases(
+        invalidCaptureProbe,
+        invalidOcrProbe,
+        new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => invalidUseCases.ScanGameWindowAsync(ScanScreenType.Unknown, CancellationToken.None),
+        "미확인 화면 유형은 게임 창 캡처 전에 거부되어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => invalidUseCases.ScanGameWindowAsync((ScanScreenType)999, CancellationToken.None),
+        "정의되지 않은 화면 유형은 게임 창 캡처 전에 거부되어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => invalidUseCases.ScanImageAsync(ScanScreenType.Unknown, frame, CancellationToken.None),
+        "미확인 화면 유형은 OCR 실행 전에 거부되어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => invalidUseCases.ScanImageAsync((ScanScreenType)999, frame, CancellationToken.None),
+        "정의되지 않은 화면 유형은 OCR 실행 전에 거부되어야 합니다.");
+    Assert(invalidCaptureProbe.CaptureCount == 0 && invalidOcrProbe.RecognitionCount == 0,
+        "잘못된 화면 유형은 캡처와 OCR 엔진을 실행하면 안 됩니다.");
+
     var failedCapture = new ScanUseCases(
         new TestScreenCapture(new ScreenCaptureResult(null, "게임 창이 없습니다.")),
         ocr,
@@ -1123,6 +1144,9 @@ static void RunDomainRuleTests()
         "모호한 숫자는 원문을 보존하고 값 없이 검증 메시지를 남겨야 합니다.");
     Assert(labelParser.Parse(ScanScreenType.Unknown, new[] { new OcrTextBlock { Text = "공격력 100" } }).Count == 0,
         "미확인 화면에서는 후보를 만들면 안 됩니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => labelParser.Parse((ScanScreenType)999, new[] { new OcrTextBlock { Text = "공격력 100" } }),
+        "정의되지 않은 화면 유형은 OCR 파서에서 거부해야 합니다.");
 
     var mixedGeometryFields = labelParser.Parse(ScanScreenType.EchoDetails, new[]
     {
@@ -1587,6 +1611,7 @@ static void Assert(bool condition, string message)
     if (!condition) throw new InvalidOperationException(message);
 }
 
+
 static async Task ExpectThrows<TException>(Func<Task> action, string message) where TException : Exception
 {
     try { await action(); }
@@ -1596,7 +1621,13 @@ static async Task ExpectThrows<TException>(Func<Task> action, string message) wh
 
 sealed class TestScreenCapture(ScreenCaptureResult result) : IScreenCapture
 {
-    public ScreenCaptureResult CaptureGameWindow() => result;
+    public int CaptureCount { get; private set; }
+
+    public ScreenCaptureResult CaptureGameWindow()
+    {
+        CaptureCount++;
+        return result;
+    }
 }
 
 sealed class TestOcrProvider(
@@ -1606,9 +1637,11 @@ sealed class TestOcrProvider(
 {
     public bool IsAvailable => isAvailable;
     public string? UnavailableReason => unavailableReason;
+    public int RecognitionCount { get; private set; }
 
     public Task<IReadOnlyList<OcrTextBlock>> RecognizeAsync(byte[] pngBytes, CancellationToken cancellationToken)
     {
+        RecognitionCount++;
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(blocks);
     }
