@@ -8,7 +8,7 @@
 ## 구현된 항목
 
 - 기존 WinForms 프로젝트를 유지하면서 별도 WPF 프로젝트 구성
-- WPF와 독립적인 `TheEndOfWandering.Domain` 클래스 라이브러리 생성 (`net10.0`, WPF/SQLite 참조 없음)
+- WPF와 독립적인 `TheEndOfWandering.Domain` 클래스 라이브러리 생성 (`net9.0`, WPF/SQLite 참조 없음)
 - 공명자·빌드·스탯·에코 조회 모델을 Domain 프로젝트로 이동하고 WPF/통합 테스트에서 참조
 - `TheEndOfWandering.Application` 프로젝트를 생성하고 Domain만 참조하도록 구성
 - 공명자/빌드/에코 저장소 인터페이스를 Application 계층에 정의
@@ -58,8 +58,8 @@
 
 ## 보안 및 의존성
 
-- `Microsoft.Data.Sqlite`를 10.0.13으로 업데이트
-- 이 버전은 수정된 `SQLitePCLRaw.bundle_e_sqlite3` 2.1.13 이상을 의존성으로 사용하므로 GHSA-2m69-gcr7-jv3q 대상 버전(2.1.11 이하)을 벗어난다.
+- `Microsoft.Data.Sqlite`를 9.0.11로 조정해 .NET 9 런타임과 호환
+- SQLitePCLRaw 네이티브 번들 의존성은 NuGet 복원 결과와 보안 공지를 CI에서 함께 확인한다.
 - NuGet Restore 결과 NU1903 경고 없음
 
 ## 검증 결과
