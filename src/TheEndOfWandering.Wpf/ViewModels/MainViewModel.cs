@@ -60,6 +60,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _selectedEchoLibraryCost = "전체";
     private string _selectedEchoLibrarySet = "전체";
     private string _selectedEchoLibrarySort = "최근 저장순";
+    private string _echoLibraryWeightsText = "";
+    private string _echoLibraryScoreMessage = "사용자 지정 가중치를 입력하면 에코를 점수순으로 정렬합니다.";
+    private IReadOnlyDictionary<long, double> _echoLibraryScores = new Dictionary<long, double>();
     private readonly ScanUseCases _scanUseCases;
     private readonly ScanReviewUseCases _scanReviewUseCases;
     private readonly EchoScanImportUseCases _echoScanImportUseCases;
@@ -79,6 +82,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private long _scanReviewFieldsLoadVersion;
     private bool _isUpdatingBuildComparisonSelection;
     private long _echoLibraryLoadVersion;
+    private long _echoLibraryScoreLoadVersion;
     private long _buildHistoryLoadVersion;
     private long _buildComparisonLoadVersion;
     private long _selectedBuildStatsLoadVersion;
@@ -160,11 +164,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ICollectionView EchoLibraryView { get; }
     public ObservableCollection<string> EchoLibraryCostOptions { get; } = new() { "전체", "0", "1", "2", "3", "4" };
     public ObservableCollection<string> EchoLibrarySetOptions { get; } = new() { "전체" };
-    public ObservableCollection<string> EchoLibrarySortOptions { get; } = new() { "최근 저장순", "이름순", "코스트 높은순", "코스트 낮은순" };
+    public ObservableCollection<string> EchoLibrarySortOptions { get; } = new() { "최근 저장순", "이름순", "코스트 높은순", "코스트 낮은순", "가중 점수순" };
     public string EchoLibrarySearchText { get => _echoLibrarySearchText; set { if (SetField(ref _echoLibrarySearchText, value)) EchoLibraryView.Refresh(); } }
     public string SelectedEchoLibraryCost { get => _selectedEchoLibraryCost; set { if (SetField(ref _selectedEchoLibraryCost, value)) EchoLibraryView.Refresh(); } }
     public string SelectedEchoLibrarySet { get => _selectedEchoLibrarySet; set { if (SetField(ref _selectedEchoLibrarySet, value)) EchoLibraryView.Refresh(); } }
     public string SelectedEchoLibrarySort { get => _selectedEchoLibrarySort; set { if (SetField(ref _selectedEchoLibrarySort, value)) ApplyEchoLibrarySort(); } }
+    public string EchoLibraryWeightsText { get => _echoLibraryWeightsText; set => SetField(ref _echoLibraryWeightsText, value); }
+    public string EchoLibraryScoreMessage { get => _echoLibraryScoreMessage; private set => SetField(ref _echoLibraryScoreMessage, value); }
     public ScanScreenType SelectedScanScreenType
     {
         get => _selectedScanScreenType;
@@ -953,16 +959,65 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private void ApplyEchoLibrarySort()
     {
-        EchoLibraryView.SortDescriptions.Clear();
-        var sort = SelectedEchoLibrarySort switch
+        if (EchoLibraryView is not ListCollectionView listView)
+            return;
+
+        listView.CustomSort = null;
+        listView.SortDescriptions.Clear();
+
+        if (SelectedEchoLibrarySort == "가중 점수순")
         {
-            "이름순" => new SortDescription(nameof(EchoLibraryRecord.NameRaw), ListSortDirection.Ascending),
-            "코스트 높은순" => new SortDescription(nameof(EchoLibraryRecord.Cost), ListSortDirection.Descending),
-            "코스트 낮은순" => new SortDescription(nameof(EchoLibraryRecord.Cost), ListSortDirection.Ascending),
-            _ => new SortDescription(nameof(EchoLibraryRecord.SavedAt), ListSortDirection.Descending)
-        };
-        EchoLibraryView.SortDescriptions.Add(sort);
+            listView.CustomSort = Comparer<EchoLibraryRecord>.Create((left, right) =>
+            {
+                var leftScore = _echoLibraryScores.TryGetValue(left.Id, out var leftValue)
+                    ? leftValue : double.NegativeInfinity;
+                var rightScore = _echoLibraryScores.TryGetValue(right.Id, out var rightValue)
+                    ? rightValue : double.NegativeInfinity;
+                var scoreOrder = rightScore.CompareTo(leftScore);
+                if (scoreOrder != 0)
+                    return scoreOrder;
+
+                var nameOrder = StringComparer.OrdinalIgnoreCase.Compare(left.NameRaw, right.NameRaw);
+                return nameOrder != 0 ? nameOrder : left.Id.CompareTo(right.Id);
+            });
+        }
+        else
+        {
+            var sort = SelectedEchoLibrarySort switch
+            {
+                "이름순" => new SortDescription(nameof(EchoLibraryRecord.NameRaw), ListSortDirection.Ascending),
+                "코스트 높은순" => new SortDescription(nameof(EchoLibraryRecord.Cost), ListSortDirection.Descending),
+                "코스트 낮은순" => new SortDescription(nameof(EchoLibraryRecord.Cost), ListSortDirection.Ascending),
+                _ => new SortDescription(nameof(EchoLibraryRecord.SavedAt), ListSortDirection.Descending)
+            };
+            listView.SortDescriptions.Add(sort);
+        }
+
         EchoLibraryView.Refresh();
+    }
+
+    public async Task ApplyEchoLibraryScoreSortAsync()
+    {
+        var loadVersion = ++_echoLibraryScoreLoadVersion;
+        try
+        {
+            var weights = EchoStatWeightProfileRules.Parse(EchoLibraryWeightsText);
+            var ranked = await _echoLibraryUseCases.GetRankedByScoreAsync(weights);
+            if (loadVersion != _echoLibraryScoreLoadVersion)
+                return;
+
+            _echoLibraryScores = ranked.ToDictionary(item => item.Echo.Id, item => item.Score.TotalScore);
+            SelectedEchoLibrarySort = "가중 점수순";
+
+            var unweightedCount = ranked.Sum(item =>
+                item.Score.UnweightedStatKeys.Count + item.Score.UnscoredStatKeys.Count);
+            EchoLibraryScoreMessage = $"에코 {ranked.Count}개 점수 계산 완료 · 가중치 미적용/숫자 미확인 스탯 {unweightedCount}개";
+        }
+        catch (Exception ex)
+        {
+            if (loadVersion == _echoLibraryScoreLoadVersion)
+                EchoLibraryScoreMessage = $"점수를 계산하지 못했습니다: {ex.Message}";
+        }
     }
 
     public void ResetEchoLibraryFilters()
@@ -971,6 +1026,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedEchoLibraryCost = "전체";
         SelectedEchoLibrarySet = "전체";
         SelectedEchoLibrarySort = "최근 저장순";
+        EchoLibraryScoreMessage = "사용자 지정 가중치를 입력하면 에코를 점수순으로 정렬합니다.";
         SelectedLibraryEcho = null;
         ClearEchoEditor();
     }
