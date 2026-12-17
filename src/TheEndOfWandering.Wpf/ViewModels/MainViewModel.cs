@@ -635,11 +635,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             await LoadEchoLibraryAsync();
+            if (loadVersion != _resonatorLoadVersion) return;
             await LoadScanHistoryAsync();
             if (loadVersion != _resonatorLoadVersion) return;
+            await LoadResonatorsAsync(selectId, loadVersion);
+        }
+        catch (Exception ex)
+        {
+            if (loadVersion == _resonatorLoadVersion)
+                StatusMessage = $"데이터를 불러오지 못했습니다: {ex.Message}";
+        }
+    }
 
+    private async Task<bool> LoadResonatorsAsync(long? selectId, long? requestVersion = null)
+    {
+        var loadVersion = requestVersion ?? ++_resonatorLoadVersion;
+        if (loadVersion != _resonatorLoadVersion) return false;
+
+        try
+        {
             var items = await _resonatorUseCases.GetAllAsync();
-            if (loadVersion != _resonatorLoadVersion) return;
+            if (loadVersion != _resonatorLoadVersion) return false;
 
             Resonators.Clear();
             foreach (var item in items) Resonators.Add(item);
@@ -656,23 +672,47 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
 
             StatusMessage = $"로컬 데이터베이스 연결됨 · {Resonators.Count}명의 공명자";
+            return true;
         }
         catch (Exception ex)
         {
             if (loadVersion == _resonatorLoadVersion)
-                StatusMessage = $"데이터를 불러오지 못했습니다: {ex.Message}";
+                StatusMessage = $"공명자 목록을 불러오지 못했습니다: {ex.Message}";
+            return false;
         }
     }
 
     public async Task AddResonatorAsync()
     {
         if (!ValidateInput()) return;
+        var name = NewResonatorName;
+        var element = NewElement;
+        var weaponType = NewWeaponType;
+        var initialSelectionId = SelectedResonator?.Id;
         try
         {
-            await _resonatorUseCases.AddManualAsync(NewResonatorName, NewElement, NewWeaponType);
-            ClearEditor();
-            await LoadAsync();
-            StatusMessage = "공명자를 추가했습니다.";
+            await _resonatorUseCases.AddManualAsync(name, element, weaponType);
+            var selectionChanged = SelectedResonator?.Id != initialSelectionId;
+            var currentName = NewResonatorName;
+            var currentElement = NewElement;
+            var currentWeaponType = NewWeaponType;
+            var editorChanged = currentName != name || currentElement != element || currentWeaponType != weaponType;
+
+            if (!selectionChanged && !editorChanged)
+                ClearEditor();
+
+            var refreshed = await LoadResonatorsAsync(!selectionChanged && !editorChanged ? null : SelectedResonator?.Id);
+            if (!refreshed) return;
+
+            if (editorChanged)
+            {
+                NewResonatorName = currentName;
+                NewElement = currentElement;
+                NewWeaponType = currentWeaponType;
+            }
+
+            if (!selectionChanged && !editorChanged)
+                StatusMessage = "공명자를 추가했습니다.";
         }
         catch (Exception ex) { ShowError("공명자를 저장하지 못했습니다.", ex); }
     }
@@ -685,12 +725,31 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return;
         }
         if (!ValidateInput()) return;
+        var id = SelectedResonator.Id;
+        var name = NewResonatorName;
+        var element = NewElement;
+        var weaponType = NewWeaponType;
         try
         {
-            var id = SelectedResonator.Id;
-            await _resonatorUseCases.UpdateManualAsync(id, NewResonatorName, NewElement, NewWeaponType);
-            await LoadAsync(id);
-            StatusMessage = "공명자 정보를 수정했습니다.";
+            await _resonatorUseCases.UpdateManualAsync(id, name, element, weaponType);
+            var currentSelectionId = SelectedResonator?.Id;
+            var currentName = NewResonatorName;
+            var currentElement = NewElement;
+            var currentWeaponType = NewWeaponType;
+            var editorChanged = currentName != name || currentElement != element || currentWeaponType != weaponType;
+
+            var refreshed = await LoadResonatorsAsync(currentSelectionId);
+            if (!refreshed) return;
+
+            if (editorChanged)
+            {
+                NewResonatorName = currentName;
+                NewElement = currentElement;
+                NewWeaponType = currentWeaponType;
+            }
+
+            if (currentSelectionId == id)
+                StatusMessage = "공명자 정보를 수정했습니다.";
         }
         catch (Exception ex) { ShowError("공명자 정보를 수정하지 못했습니다.", ex); }
     }
@@ -702,15 +761,33 @@ public sealed class MainViewModel : INotifyPropertyChanged
             MessageBox.Show("비활성화할 수 있는 수동 등록 공명자를 선택해 주세요.", "선택 확인", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        var result = MessageBox.Show($"'{SelectedResonator.Name}' 항목을 목록에서 비활성화할까요?\n데이터베이스에서는 삭제되지 않습니다.",
+        var resonator = SelectedResonator;
+        var result = MessageBox.Show($"'{resonator.Name}' 항목을 목록에서 비활성화할까요?\n데이터베이스에서는 삭제되지 않습니다.",
             "공명자 비활성화", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (result != MessageBoxResult.Yes) return;
         try
         {
-            await _resonatorUseCases.DeactivateAsync(SelectedResonator.Id);
-            ClearEditor();
-            await LoadAsync();
-            StatusMessage = "공명자를 비활성화했습니다. 데이터는 보존됩니다.";
+            await _resonatorUseCases.DeactivateAsync(resonator.Id);
+            var currentSelectionId = SelectedResonator?.Id;
+            var currentName = NewResonatorName;
+            var currentElement = NewElement;
+            var currentWeaponType = NewWeaponType;
+
+            if (currentSelectionId == resonator.Id)
+                ClearEditor();
+
+            var refreshed = await LoadResonatorsAsync(currentSelectionId == resonator.Id ? null : currentSelectionId);
+            if (!refreshed) return;
+
+            if (currentSelectionId != resonator.Id)
+            {
+                NewResonatorName = currentName;
+                NewElement = currentElement;
+                NewWeaponType = currentWeaponType;
+            }
+
+            if (currentSelectionId == resonator.Id)
+                StatusMessage = "공명자를 비활성화했습니다. 데이터는 보존됩니다.";
         }
         catch (Exception ex) { ShowError("공명자를 비활성화하지 못했습니다.", ex); }
     }

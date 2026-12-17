@@ -478,7 +478,7 @@ Issue #78: https://github.com/alpaca0827/The-End-of-Wandering/issues/78
 - [x] 탐색 컨텍스트가 그대로일 때만 새 스캔 세션을 자동 선택
 - [x] 스캔 중 다른 세션으로 이동했다면 해당 세션을 유지하며 이력만 새로고침
 - [x] 스캔 중 세션 선택을 해제했다면 완료 후 새 세션을 강제로 선택하지 않음
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #80: https://github.com/alpaca0827/The-End-of-Wandering/issues/80
 
@@ -489,6 +489,17 @@ Issue #80: https://github.com/alpaca0827/The-End-of-Wandering/issues/80
 - [x] 에코 수정 완료 후 기존 항목이 계속 선택된 경우에만 갱신된 항목 객체로 교체
 - [x] 에코 삭제 완료 후 삭제 대상이 계속 선택된 경우에만 선택 해제
 - [x] 장착 완료 메시지에 저장 시작 시점의 슬롯 번호 사용
-- [ ] Windows CI 결과 확인
+- [x] Windows CI 결과 확인
 
 Issue #82: https://github.com/alpaca0827/The-End-of-Wandering/issues/82
+
+
+### 2026-12-15 — 공명자 CRUD 완료 후 선택 상태 보호
+
+- [x] 전체 앱 로딩과 공명자 목록 전용 새로고침 분리
+- [x] 공명자 추가/수정/비활성화 후 에코 보관함과 스캔 이력을 불필요하게 다시 조회하지 않도록 개선
+- [x] 작업 중 선택이나 편집 입력이 바뀌었다면 완료 후 기존 UI 상태를 덮어쓰지 않도록 보호
+- [x] 최신 공명자 목록 조회가 실제로 반영된 경우에만 완료 상태 메시지 표시
+- [ ] Windows CI 결과 확인
+
+Issue #84: https://github.com/alpaca0827/The-End-of-Wandering/issues/84
