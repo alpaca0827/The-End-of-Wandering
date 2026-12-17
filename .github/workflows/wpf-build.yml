@@ -39,6 +39,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Verify release workflow requires an existing tag
+        shell: pwsh
+        run: |
+          $releaseWorkflow = Get-Content -LiteralPath .github/workflows/release-windows.yml -Raw
+          $releaseCommand = $releaseWorkflow -split "`n" | Where-Object { $_ -match 'gh release create' } | Select-Object -First 1
+          if ([string]::IsNullOrWhiteSpace($releaseCommand)) {
+            throw "The release workflow does not contain its expected GitHub Release command."
+          }
+          if (-not $releaseCommand.Contains('--verify-tag')) {
+            throw "The release workflow must require an existing tag with --verify-tag."
+          }
+
       - name: Setup .NET 8 and 9
         uses: actions/setup-dotnet@v4
         with:
