@@ -930,7 +930,15 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
         new ScanFieldResult(new ScanFieldCandidate
         {
             FieldKey = "추가 스탯", RawValue = "10%", ParsedValue = 10, Unit = "%"
-        }, "EXTRA")
+        }, "EXTRA"),
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "공격력", RawValue = "1500", ParsedValue = 1500, Unit = ""
+        }, "ATK"),
+        new ScanFieldResult(new ScanFieldCandidate
+        {
+            FieldKey = "공격력", RawValue = "15%", ParsedValue = 15, Unit = "%"
+        }, "ATK_PCT")
     };
     var result = new ScanResult(true, null, null, Array.Empty<OcrTextBlock>(), fields);
     await ExpectThrows<ArgumentOutOfRangeException>(
@@ -943,7 +951,7 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
         () => useCases.AcceptAsync(0),
         "필드 승인 작업은 양수 ID만 허용해야 합니다.");
     await ExpectThrows<ArgumentOutOfRangeException>(
-        () => useCases.CorrectAsync(0, "1"),
+        () => useCases.CorrectAsync(0, "공격력", "1"),
         "필드 수정 작업은 양수 ID만 허용해야 합니다.");
     await ExpectThrows<ArgumentOutOfRangeException>(
         () => useCases.RejectAsync(0),
@@ -951,21 +959,26 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
     var sessionId = await useCases.SaveAsync(resonatorId, ScanScreenType.ResonatorDetails, result);
     var history = await useCases.GetRecentAsync();
     var session = history.Single(x => x.Id == sessionId);
-    Assert(session.Status == "Completed" && session.FieldCount == 4 && session.PendingCount == 4,
+    Assert(session.Status == "Completed" && session.FieldCount == 6 && session.PendingCount == 6,
         "스캔 세션과 모든 OCR 필드는 Pending 상태로 함께 저장되어야 합니다.");
 
     var stored = await useCases.GetFieldsAsync(sessionId);
-    Assert(stored.Count == 4 && stored.Single(x => x.FieldKey == "공격력").ParsedValue == 1500 &&
+    Assert(stored.Count == 6 && stored[0].ParsedValue == 1500 &&
         stored.Single(x => x.FieldKey == "치명타 확률").ParsedValue is null &&
         stored.Single(x => x.FieldKey == "치명타 확률").Unit == "%",
         "OCR 원문, 정규화 값 및 신뢰도 누락 상태가 데이터베이스에 보존되어야 합니다.");
 
     await ExpectThrows<InvalidOperationException>(() => useCases.AcceptAsync(stored[1].Id),
         "숫자 파싱에 실패한 필드는 바로 승인할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => repository.ReviewFieldAsync(stored[0].Id, "Accepted", correctedEntityKey: "ATK_PCT"),
+        "승인 작업에는 수정 스탯 키를 지정할 수 없어야 합니다.");
     await useCases.AcceptAsync(stored[0].Id);
-    await useCases.CorrectAsync(stored[1].Id, " 65.5％ ");
+    await useCases.CorrectAsync(stored[1].Id, stored[1].FieldKey, " 65.5％ ");
     await useCases.RejectAsync(stored[2].Id);
-    await useCases.CorrectAsync(stored[3].Id, "10");
+    await useCases.CorrectAsync(stored[3].Id, stored[3].FieldKey, "10");
+    await useCases.CorrectAsync(stored[4].Id, stored[4].FieldKey, "15%");
+    await useCases.CorrectAsync(stored[5].Id, stored[5].FieldKey, "1500");
 
     var reviewed = await useCases.GetFieldsAsync(sessionId);
     Assert(reviewed.Single(x => x.Id == stored[0].Id).ReviewStatus == "Accepted" &&
@@ -975,14 +988,19 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
         reviewed.Single(x => x.Id == stored[1].Id).Unit == "%" &&
         reviewed.Single(x => x.Id == stored[2].Id).ReviewStatus == "Rejected" &&
         reviewed.Single(x => x.Id == stored[3].Id).RawValue == "10" &&
-        reviewed.Single(x => x.Id == stored[3].Id).Unit is null or "",
-        "필드별 승인·수정·거부가 저장되고 수정 원문, 숫자 및 단위가 함께 갱신되어야 합니다.");
+        reviewed.Single(x => x.Id == stored[3].Id).Unit is null or "" &&
+        reviewed.Single(x => x.Id == stored[3].Id).EntityKey is null &&
+        reviewed.Single(x => x.Id == stored[4].Id).EntityKey == "ATK_PCT" &&
+        reviewed.Single(x => x.Id == stored[4].Id).Unit == "%" &&
+        reviewed.Single(x => x.Id == stored[5].Id).EntityKey == "ATK" &&
+        reviewed.Single(x => x.Id == stored[5].Id).Unit is null or "",
+        "필드 수정 시 원문·숫자·단위와 단위에 따른 스탯 키가 함께 갱신되어야 합니다.");
 
     await ExpectThrows<InvalidOperationException>(() => useCases.RejectAsync(stored[2].Id),
         "이미 검토한 필드는 다시 검토 처리할 수 없어야 합니다.");
-    await ExpectThrows<ArgumentException>(() => useCases.CorrectAsync(stored[1].Id, "not-a-number"),
+    await ExpectThrows<ArgumentException>(() => useCases.CorrectAsync(stored[1].Id, stored[1].FieldKey, "not-a-number"),
         "수정 값이 숫자가 아니면 저장하면 안 됩니다.");
-    await ExpectThrows<ArgumentException>(() => useCases.CorrectAsync(stored[2].Id, "1,234"),
+    await ExpectThrows<ArgumentException>(() => useCases.CorrectAsync(stored[2].Id, stored[2].FieldKey, "1,234"),
         "소수점과 천 단위 구분이 모호한 수정 값은 추측해서 저장하면 안 됩니다.");
     var refreshed = (await useCases.GetRecentAsync()).Single(x => x.Id == sessionId);
     Assert(refreshed.PendingCount == 0, "모든 필드 검토가 끝나면 대기 필드 수가 0이어야 합니다.");
@@ -1009,7 +1027,7 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
     var saved = await review.GetFieldsAsync(sessionId);
     await review.AcceptAsync(saved.Single(x => x.FieldKey == "방어력").Id);
     await review.AcceptAsync(saved.Single(x => x.FieldKey == "공격력").Id);
-    await review.CorrectAsync(saved.Single(x => x.FieldKey == "크리티컬 피해").Id, "13.2%");
+    await review.CorrectAsync(saved.Single(x => x.FieldKey == "크리티컬 피해").Id, "크리티컬 피해", "13.2%");
     await review.RejectAsync(saved.Single(x => x.FieldKey == "HP").Id);
     await review.AcceptAsync(saved.Single(x => x.FieldKey == "방어력 중복").Id);
     await review.AcceptAsync(saved.Single(x => x.FieldKey == "공격력 중복").Id);

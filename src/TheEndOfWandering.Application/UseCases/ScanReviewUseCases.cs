@@ -61,18 +61,23 @@ public sealed class ScanReviewUseCases
 
     public Task CorrectAsync(
         long fieldId,
+        string fieldKey,
         string rawValue,
         CancellationToken cancellationToken = default)
     {
         if (fieldId <= 0)
             throw new ArgumentOutOfRangeException(nameof(fieldId));
+        if (string.IsNullOrWhiteSpace(fieldKey))
+            throw new ArgumentException("수정할 필드 라벨이 필요합니다.", nameof(fieldKey));
         if (string.IsNullOrWhiteSpace(rawValue))
             throw new ArgumentException("수정할 값을 입력해 주세요.", nameof(rawValue));
         var parsed = OcrValueParsingRules.ParseNumericValue(rawValue);
         if (!parsed.Success || parsed.NumericValue is null)
             throw new ArgumentException(parsed.Error ?? "수정 값은 유효한 숫자여야 합니다.", nameof(rawValue));
+        var correctedEntityKey = OcrStatLabelRules.TryMapStatKey(fieldKey, parsed.Unit);
         return _repository.ReviewFieldAsync(
-            fieldId, "Corrected", rawValue.Trim(), parsed.NumericValue.Value, parsed.Unit, cancellationToken);
+            fieldId, "Corrected", rawValue.Trim(), parsed.NumericValue.Value,
+            parsed.Unit, correctedEntityKey, cancellationToken);
     }
 
     public Task RejectAsync(long fieldId, CancellationToken cancellationToken = default)

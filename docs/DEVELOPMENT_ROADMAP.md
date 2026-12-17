@@ -527,5 +527,7 @@ Issue #86: https://github.com/alpaca0827/The-End-of-Wandering/issues/86
 
 - [x] 캡처 이미지 데이터가 null/빈 배열이거나 프레임 너비·높이가 유효하지 않으면 OCR 전에 실패 처리 — [PR #91](https://github.com/alpaca0827/The-End-of-Wandering/pull/91), Windows CI run 49737964919 성공
 - [x] 잘못된 캡처 프레임에서 OCR 공급자가 호출되지 않는 통합 테스트 추가
-- [ ] OCR 필드 수정 시 원문·숫자 값·단위를 함께 저장하도록 Repository 계약 및 SQLite 갱신 보완 — [PR #92](https://github.com/alpaca0827/The-End-of-Wandering/pull/92), CI 대기 중
-- [ ] 수정 값에 % 단위를 추가하거나 제거하는 회귀 테스트 확인
+- [x] OCR 필드 수정 시 원문·숫자 값·단위를 함께 저장하도록 Repository 계약 및 SQLite 갱신 보완 — [PR #93](https://github.com/alpaca0827/The-End-of-Wandering/pull/93), Windows CI run 49738683677 성공
+- [x] 수정 값에 % 단위를 추가하거나 제거하는 회귀 테스트 확인
+- [ ] 단위 수정 시 단위 의존 스탯 키(EntityKey)도 함께 재계산 — [PR #94](https://github.com/alpaca0827/The-End-of-Wandering/pull/95), Windows CI 확인 대기
+- [x] 공격력 고정값↔백분율 양방향 수정 및 미확인 라벨 키 제거 통합 테스트

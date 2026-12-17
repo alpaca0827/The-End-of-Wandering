@@ -560,11 +560,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         if (!CanReviewScanField || SelectedScanReviewField is null || SelectedScanSession is null) return;
         var fieldId = SelectedScanReviewField.Id;
+        var fieldKey = SelectedScanReviewField.FieldKey;
         var sessionId = SelectedScanSession.Id;
         var correctionValue = ScanCorrectionValue;
         try
         {
-            await _scanReviewUseCases.CorrectAsync(fieldId, correctionValue);
+            await _scanReviewUseCases.CorrectAsync(fieldId, fieldKey, correctionValue);
             if (SelectedScanSession?.Id != sessionId) return;
             await LoadScanHistoryAsync(sessionId);
         }

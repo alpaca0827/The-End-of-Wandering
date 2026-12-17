@@ -26,5 +26,6 @@ public interface IScanSessionRepository
         string? correctedRawValue = null,
         double? correctedValue = null,
         string? correctedUnit = null,
+        string? correctedEntityKey = null,
         CancellationToken cancellationToken = default);
 }

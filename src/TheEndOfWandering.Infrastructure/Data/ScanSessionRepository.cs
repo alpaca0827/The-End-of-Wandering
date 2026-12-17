@@ -157,6 +157,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
         string? correctedRawValue = null,
         double? correctedValue = null,
         string? correctedUnit = null,
+        string? correctedEntityKey = null,
         CancellationToken cancellationToken = default)
     {
         if (fieldId <= 0)
@@ -170,8 +171,8 @@ public sealed class ScanSessionRepository : IScanSessionRepository
              double.IsNaN(correctedValue.Value) || double.IsInfinity(correctedValue.Value) ||
              correctedUnit is not ("" or "%")))
             throw new ArgumentException("수정 작업에는 유효한 원문, 숫자 값 및 단위가 필요합니다.");
-        if (reviewStatus != "Corrected" && correctedUnit is not null)
-            throw new ArgumentException("수정 단위는 수정 작업에만 지정할 수 있습니다.", nameof(correctedUnit));
+        if (reviewStatus != "Corrected" && (correctedUnit is not null || correctedEntityKey is not null))
+            throw new ArgumentException("수정 단위와 스탯 키는 수정 작업에만 지정할 수 있습니다.");
 
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
@@ -181,6 +182,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
             SET RawValue = CASE WHEN $reviewStatus = 'Corrected' THEN $rawValue ELSE RawValue END,
                 ParsedValue = CASE WHEN $reviewStatus = 'Corrected' THEN $parsedValue ELSE ParsedValue END,
                 Unit = CASE WHEN $reviewStatus = 'Corrected' THEN $unit ELSE Unit END,
+                EntityKey = CASE WHEN $reviewStatus = 'Corrected' THEN $entityKey ELSE EntityKey END,
                 ReviewStatus = $reviewStatus,
                 ReviewedAt = $reviewedAt
             WHERE Id = $fieldId AND ReviewStatus = 'Pending'
@@ -192,6 +194,7 @@ public sealed class ScanSessionRepository : IScanSessionRepository
             ? correctedValue.Value.ToString("R", CultureInfo.InvariantCulture)
             : DBNull.Value);
         command.Parameters.AddWithValue("$unit", (object?)Normalize(correctedUnit) ?? DBNull.Value);
+        command.Parameters.AddWithValue("$entityKey", (object?)Normalize(correctedEntityKey) ?? DBNull.Value);
         command.Parameters.AddWithValue("$reviewedAt", DateTimeOffset.UtcNow.ToString("O"));
         command.Parameters.AddWithValue("$fieldId", fieldId);
         if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
