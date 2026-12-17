@@ -114,6 +114,76 @@ jobs:
             throw "The release packaging script accepted an invalid version tag."
           }
 
+          $negativeRoot = Join-Path $env:RUNNER_TEMP "release-package-negative-tests"
+          if (Test-Path -LiteralPath $negativeRoot) {
+            Remove-Item -LiteralPath $negativeRoot -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $negativeRoot -Force | Out-Null
+
+          function Assert-PackageInputRejected {
+            param(
+              [string] $FixtureName,
+              [string] $ExpectedMessage
+            )
+
+            $fixture = Join-Path $negativeRoot $FixtureName
+            New-Item -ItemType Directory -Path $fixture -Force | Out-Null
+            Set-Content -LiteralPath (Join-Path $fixture "README-source.txt") -Value "Test readme"
+
+            $rejected = $false
+            try {
+              & ./scripts/New-WindowsReleasePackage.ps1 -PublishDirectory $fixture -OutputDirectory (Join-Path $negativeRoot "$FixtureName-output") -DistributionReadmePath (Join-Path $fixture "README-source.txt") -RefType branch -RefName "ci-test" -RunNumber $env:RUN_NUMBER | Out-Null
+            }
+            catch {
+              if ($_.Exception.Message -notlike "*$ExpectedMessage*") {
+                throw "Fixture '$FixtureName' failed for an unexpected reason: $($_.Exception.Message)"
+              }
+              $rejected = $true
+            }
+
+            if (-not $rejected) {
+              throw "The release packaging script accepted invalid fixture '$FixtureName'."
+            }
+          }
+
+          Assert-PackageInputRejected -FixtureName "missing-executable" -ExpectedMessage "WPF executable is missing"
+
+          $missingTessdata = Join-Path $negativeRoot "missing-tessdata"
+          New-Item -ItemType Directory -Path $missingTessdata -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $missingTessdata "TheEndOfWandering.Wpf.exe") -Value "fixture"
+          Set-Content -LiteralPath (Join-Path $missingTessdata "README-source.txt") -Value "Test readme"
+          $tessdataRejected = $false
+          try {
+            & ./scripts/New-WindowsReleasePackage.ps1 -PublishDirectory $missingTessdata -OutputDirectory (Join-Path $negativeRoot "missing-tessdata-output") -DistributionReadmePath (Join-Path $missingTessdata "README-source.txt") -RefType branch -RefName "ci-test" -RunNumber $env:RUN_NUMBER | Out-Null
+          }
+          catch {
+            if ($_.Exception.Message -notlike "*OCR tessdata directory is missing*") {
+              throw "Missing tessdata fixture failed for an unexpected reason: $($_.Exception.Message)"
+            }
+            $tessdataRejected = $true
+          }
+          if (-not $tessdataRejected) {
+            throw "The release packaging script accepted a missing tessdata directory."
+          }
+
+          $emptyTessdata = Join-Path $negativeRoot "empty-tessdata"
+          New-Item -ItemType Directory -Path (Join-Path $emptyTessdata "tessdata") -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $emptyTessdata "TheEndOfWandering.Wpf.exe") -Value "fixture"
+          Set-Content -LiteralPath (Join-Path $emptyTessdata "README-source.txt") -Value "Test readme"
+          $trainedDataRejected = $false
+          try {
+            & ./scripts/New-WindowsReleasePackage.ps1 -PublishDirectory $emptyTessdata -OutputDirectory (Join-Path $negativeRoot "empty-tessdata-output") -DistributionReadmePath (Join-Path $emptyTessdata "README-source.txt") -RefType branch -RefName "ci-test" -RunNumber $env:RUN_NUMBER | Out-Null
+          }
+          catch {
+            if ($_.Exception.Message -notlike "*No OCR traineddata files*") {
+              throw "Empty tessdata fixture failed for an unexpected reason: $($_.Exception.Message)"
+            }
+            $trainedDataRejected = $true
+          }
+          if (-not $trainedDataRejected) {
+            throw "The release packaging script accepted an empty tessdata directory."
+          }
+
       - name: Run SQLite integration tests
         run: dotnet run --project tests/TheEndOfWandering.Wpf.IntegrationTests/TheEndOfWandering.Wpf.IntegrationTests.csproj --configuration Release
 
