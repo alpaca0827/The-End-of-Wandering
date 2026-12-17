@@ -241,6 +241,24 @@ try
     }), "일괄 복원에 잘못된 에코가 있으면 전체 입력을 거부해야 합니다.");
     Assert((await echoLibrary.GetAllAsync()).Count == beforeInvalidBatch,
         "일괄 복원 검증 실패 시 보관함 데이터가 일부만 추가되면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(
+        () => echoLibrary.AddManyAsync(new EchoLibraryRecord[] { null! }),
+        "Application 유스케이스는 null 에코 항목을 저장 전에 명시적으로 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoLibrary.AddManyAsync(Enumerable.Repeat(batchItems[0], 5001).ToArray()),
+        "Application 유스케이스는 최대 일괄 추가 개수를 초과한 입력을 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoLibraryRepository.AddManyAsync(Enumerable.Repeat(batchItems[0], 5001).ToArray()),
+        "Repository도 Application 유스케이스를 우회한 과도한 일괄 추가를 거부해야 합니다.");
+    using (var cancelledBatch = new System.Threading.CancellationTokenSource())
+    {
+        cancelledBatch.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => echoLibrary.AddManyAsync(batchItems, cancelledBatch.Token),
+            "이미 취소된 일괄 추가는 입력 검증과 저장 전에 중단되어야 합니다.");
+    }
+    Assert((await echoLibrary.GetAllAsync()).Count == beforeInvalidBatch,
+        "null/과도한/취소된 일괄 추가는 보관함 데이터를 변경하면 안 됩니다.");
 
     var beforeFailedTransaction = (await echoLibrary.GetAllAsync()).Count;
     await using (var triggerConnection = database.CreateConnection())

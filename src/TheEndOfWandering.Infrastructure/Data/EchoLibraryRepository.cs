@@ -7,6 +7,7 @@ namespace TheEndOfWandering.Infrastructure.Data;
 
 public sealed class EchoLibraryRepository : IEchoLibraryRepository
 {
+    private const int MaximumBatchSize = 5000;
     private readonly DatabaseInitializer _database;
 
     public EchoLibraryRepository(DatabaseInitializer database)
@@ -57,6 +58,10 @@ public sealed class EchoLibraryRepository : IEchoLibraryRepository
     public async Task AddManyAsync(IReadOnlyCollection<EchoLibraryRecord> echoes, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(echoes);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (echoes.Count > MaximumBatchSize)
+            throw new ArgumentOutOfRangeException(nameof(echoes), $"한 번에 최대 {MaximumBatchSize}개의 에코만 추가할 수 있습니다.");
+
         var validatedEchoes = echoes.Select(echo =>
         {
             ArgumentNullException.ThrowIfNull(echo);

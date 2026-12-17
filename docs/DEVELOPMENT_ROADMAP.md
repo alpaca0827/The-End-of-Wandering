@@ -578,3 +578,14 @@ PR #101: https://github.com/alpaca0827/The-End-of-Wandering/pull/101
 
 Issue #104: https://github.com/alpaca0827/The-End-of-Wandering/issues/104
 PR #105: https://github.com/alpaca0827/The-End-of-Wandering/pull/105
+
+
+### 2026-12-16 — 에코 보관함 일괄 추가 입력 경계 검증
+
+- [x] Application 유스케이스에서 null 항목과 최대 5,000개 제한 검증
+- [x] SQLite Repository에서도 동일한 최대 배치 크기 제한 적용
+- [x] 일괄 추가 시작 전 취소 토큰 확인
+- [x] null 항목, 초과 배치, 취소된 요청의 저장 전 거부 통합 테스트 추가
+- [ ] Windows CI 결과 확인
+
+Issue #106: https://github.com/alpaca0827/The-End-of-Wandering/issues/106
