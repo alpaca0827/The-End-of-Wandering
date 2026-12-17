@@ -57,7 +57,15 @@ if (-not (Test-Path -LiteralPath $OutputDirectory -PathType Container)) {
 }
 $outputPath = (Resolve-Path -LiteralPath $OutputDirectory).Path
 
-Copy-Item -LiteralPath $readmePath -Destination (Join-Path $publishPath "README.txt") -Force
+$publishFullPath = [System.IO.Path]::GetFullPath($publishPath).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+$outputFullPath = [System.IO.Path]::GetFullPath($outputPath).TrimEnd([System.IO.Path]::DirectorySeparatorChar)
+$outputInsidePublish = $outputFullPath.StartsWith(
+    $publishFullPath + [System.IO.Path]::DirectorySeparatorChar,
+    [System.StringComparison]::OrdinalIgnoreCase
+)
+if ([string]::Equals($publishFullPath, $outputFullPath, [System.StringComparison]::OrdinalIgnoreCase) -or $outputInsidePublish) {
+    throw "The package output directory must be outside the publish directory."
+}
 
 $archiveName = "The-End-of-Wandering-$version-win-x64.zip"
 $archivePath = Join-Path $outputPath $archiveName
@@ -69,31 +77,59 @@ foreach ($existingPath in @($archivePath, $checksumPath)) {
     }
 }
 
-Compress-Archive -Path (Join-Path $publishPath "*") -DestinationPath $archivePath -CompressionLevel Optimal
-
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
-try {
-    $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+$stagingPath = Join-Path ([System.IO.Path]::GetTempPath()) ("TheEndOfWandering-release-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $stagingPath -Force | Out-Null
 
-    foreach ($requiredEntry in @("TheEndOfWandering.Wpf.exe", "README.txt")) {
-        if ($entries -notcontains $requiredEntry) {
-            throw "The release ZIP is missing required entry: $requiredEntry"
-        }
+try {
+    foreach ($directory in [System.IO.Directory]::GetDirectories($publishPath, "*", [System.IO.SearchOption]::AllDirectories)) {
+        $relativeDirectory = [System.IO.Path]::GetRelativePath($publishPath, $directory)
+        [System.IO.Directory]::CreateDirectory((Join-Path $stagingPath $relativeDirectory)) | Out-Null
     }
 
-    $hasTrainedData = @(
-        $entries | Where-Object {
-            $_ -match '^tessdata/.+\.traineddata$'
-        }
-    ).Count -gt 0
+    foreach ($file in [System.IO.Directory]::GetFiles($publishPath, "*", [System.IO.SearchOption]::AllDirectories)) {
+        $relativeFile = [System.IO.Path]::GetRelativePath($publishPath, $file)
+        $stagedFile = Join-Path $stagingPath $relativeFile
+        [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($stagedFile)) | Out-Null
+        [System.IO.File]::Copy($file, $stagedFile, $true)
+    }
 
-    if (-not $hasTrainedData) {
-        throw "The release ZIP does not contain OCR traineddata files."
+    [System.IO.File]::Copy($readmePath, (Join-Path $stagingPath "README.txt"), $true)
+    [System.IO.Compression.ZipFile]::CreateFromDirectory(
+        $stagingPath,
+        $archivePath,
+        [System.IO.Compression.CompressionLevel]::Optimal,
+        $false
+    )
+
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
+    try {
+        $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+
+        foreach ($requiredEntry in @("TheEndOfWandering.Wpf.exe", "README.txt")) {
+            if ($entries -notcontains $requiredEntry) {
+                throw "The release ZIP is missing required entry: $requiredEntry"
+            }
+        }
+
+        $hasTrainedData = @(
+            $entries | Where-Object {
+                $_ -match '^tessdata/.+\.traineddata$'
+            }
+        ).Count -gt 0
+
+        if (-not $hasTrainedData) {
+            throw "The release ZIP does not contain OCR traineddata files."
+        }
+    }
+    finally {
+        $zip.Dispose()
     }
 }
 finally {
-    $zip.Dispose()
+    if (Test-Path -LiteralPath $stagingPath) {
+        Remove-Item -LiteralPath $stagingPath -Recurse -Force
+    }
 }
 
 $actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
