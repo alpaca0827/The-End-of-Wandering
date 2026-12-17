@@ -120,6 +120,36 @@ jobs:
           }
           New-Item -ItemType Directory -Path $negativeRoot -Force | Out-Null
 
+          $tagFixture = Join-Path $negativeRoot "semver-fixture"
+          New-Item -ItemType Directory -Path (Join-Path $tagFixture "tessdata") -Force | Out-Null
+          Set-Content -LiteralPath (Join-Path $tagFixture "TheEndOfWandering.Wpf.exe") -Value "fixture"
+          Set-Content -LiteralPath (Join-Path $tagFixture "tessdata/eng.traineddata") -Value "fixture"
+
+          foreach ($validTag in @("v1.2.3", "v1.2.3-rc.1", "v1.2.3+build.7", "v1.2.3-rc.1+build.7")) {
+            $validOutput = Join-Path $negativeRoot ("valid-tag-" + ($validTag -replace '[^0-9A-Za-z-]', '_'))
+            $validPackage = & ./scripts/New-WindowsReleasePackage.ps1 -PublishDirectory $tagFixture -OutputDirectory $validOutput -DistributionReadmePath docs/DISTRIBUTION.md -RefType tag -RefName $validTag -RunNumber $env:RUN_NUMBER
+            if ($validPackage.Version -ne $validTag -or !(Test-Path -LiteralPath $validPackage.PackagePath -PathType Leaf)) {
+              throw "The release packaging script did not accept valid SemVer tag '$validTag'."
+            }
+          }
+
+          foreach ($invalidTag in @("v01.2.3", "v1.02.3", "v1.2.03", "v1.2.3-", "v1.2.3+", "v1.2.3-01", "v1.2.3..", "v1.2.3-rc..1", "v1.2.3+build..7")) {
+            $invalidOutput = Join-Path $negativeRoot ("invalid-tag-" + ($invalidTag -replace '[^0-9A-Za-z-]', '_'))
+            $invalidRejected = $false
+            try {
+              & ./scripts/New-WindowsReleasePackage.ps1 -PublishDirectory $tagFixture -OutputDirectory $invalidOutput -DistributionReadmePath docs/DISTRIBUTION.md -RefType tag -RefName $invalidTag -RunNumber $env:RUN_NUMBER | Out-Null
+            }
+            catch {
+              if ($_.Exception.Message -notlike "*Release tag must use a version*") {
+                throw "Invalid SemVer tag '$invalidTag' failed for an unexpected reason: $($_.Exception.Message)"
+              }
+              $invalidRejected = $true
+            }
+            if (-not $invalidRejected) {
+              throw "The release packaging script accepted invalid SemVer tag '$invalidTag'."
+            }
+          }
+
           $preserveFixture = Join-Path $negativeRoot "preserve-publish-input"
           New-Item -ItemType Directory -Path (Join-Path $preserveFixture "tessdata") -Force | Out-Null
           Set-Content -LiteralPath (Join-Path $preserveFixture "TheEndOfWandering.Wpf.exe") -Value "fixture"
