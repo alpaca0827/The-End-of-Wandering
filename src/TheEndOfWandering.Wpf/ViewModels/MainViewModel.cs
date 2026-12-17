@@ -75,6 +75,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _scanResultMessage = "게임을 실행하고 공명자 속성 상세 화면을 연 뒤 캡처를 시작하세요.";
     private bool _isScanning;
     private bool _isLoadingScanHistory;
+    private long _scanHistoryLoadVersion;
     private bool _isUpdatingBuildComparisonSelection;
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
@@ -105,6 +106,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         set
         {
             if (!SetField(ref _selectedScanSession, value)) return;
+            if (!_isLoadingScanHistory)
+                _scanHistoryLoadVersion++;
             OnPropertyChanged(nameof(CanApplyScanResults));
             if (value is not null && !_isLoadingScanHistory) _ = LoadScanReviewFieldsSafelyAsync(value.Id);
             else
@@ -366,7 +369,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public async Task LoadScanHistoryAsync(long? selectSessionId = null)
     {
+        var loadVersion = ++_scanHistoryLoadVersion;
         var sessions = await _scanReviewUseCases.GetRecentAsync();
+        if (loadVersion != _scanHistoryLoadVersion)
+            return;
+
         ScanSessions.Clear();
         foreach (var session in sessions) ScanSessions.Add(session);
 
