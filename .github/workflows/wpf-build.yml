@@ -14,6 +14,7 @@ on:
       - "src/WuwaScanner/**"
       - "tests/WuwaScanner.SelfTest/**"
       - "scripts/**"
+      - "docs/WINDOWS_MANUAL_TEST_CHECKLIST.md"
       - ".github/workflows/wpf-build.yml"
       - ".github/workflows/release-windows.yml"
   pull_request:
