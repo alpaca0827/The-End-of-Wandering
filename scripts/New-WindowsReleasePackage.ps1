@@ -83,7 +83,7 @@ try {
 "$($actualHash.ToLowerInvariant())  $archiveName" | Set-Content -LiteralPath $checksumPath -Encoding ascii
 
 $checksumText = Get-Content -LiteralPath $checksumPath -Raw
-$checksumMatch = [regex]::Match($checksumText, '\\A([0-9a-fA-F]{64})\\s+')
+$checksumMatch = [regex]::Match($checksumText, '\A([0-9a-fA-F]{64})\s+')
 if (-not $checksumMatch.Success) {
     throw "The generated SHA-256 sidecar has an invalid format."
 }
