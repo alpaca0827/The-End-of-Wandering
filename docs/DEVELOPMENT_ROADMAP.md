@@ -657,3 +657,16 @@ Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
 
 현재 자동 검증은 Windows x64 게시 결과에 실행 파일과 OCR 학습 데이터가 포함되는 것까지 확인한다. 실제 게임 화면 캡처, 화면 배치, OCR 정확도 및 UI 조작은 Windows 로컬 수동 검증 항목으로 남긴다.
 
+
+
+### 2026-12-17 — Windows 배포 패키지 검증 자동화 보강
+
+- [x] ZIP 생성과 SHA-256 체크섬 생성을 공용 PowerShell 스크립트로 통합 — PR #123 병합
+- [x] ZIP 내부 실행 파일, README 및 OCR traineddata 포함 여부 검증
+- [x] 생성한 SHA-256 체크섬을 별도 재계산해 일치 여부 검증
+- [x] 잘못된 버전 태그 입력 거부 테스트 추가
+- [x] 실행 파일 누락, tessdata 폴더 누락, traineddata 파일 누락 입력 거부 테스트 추가 — PR #124 병합, Windows CI run 50029301528 성공
+- [ ] 실제 버전 태그를 푸시해 GitHub Release에 ZIP과 체크섬 파일이 함께 첨부되는지 확인
+- [ ] 새 Windows 환경에서 ZIP 압축 해제 및 첫 실행/데이터 생성 확인
+
+자동화된 패키징 테스트는 Windows CI에서 통과했다. 실제 GitHub Release 생성은 버전 태그 푸시를 통해, 데스크톱 동작은 Windows 로컬 수동 테스트를 통해 별도로 확인해야 한다.
