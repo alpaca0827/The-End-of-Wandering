@@ -9,11 +9,11 @@
 현재 개발은 기존 WinForms 앱을 보존하면서 별도 WPF 앱으로 기능을 이전하는 방식으로 진행 중입니다. 실제 사용 및 화면 검증 전까지 WinForms 프로젝트와 원본 데이터는 삭제하지 않습니다.
 
 - WPF 프로젝트: `src/TheEndOfWandering.Wpf`
-- 대상 프레임워크: .NET 10 / Windows x64
+- 대상 프레임워크: .NET 9 / Windows x64
 - 저장소: SQLite
 - 기본 DB 경로: `%LOCALAPPDATA%\\TheEndOfWandering\\wandering.db`
 - 전체 DB 백업 및 복원 UI가 포함되어 있습니다. 복원 전 현재 DB의 안전 백업을 만들며, 복원 완료 후 앱을 다시 실행해야 합니다.
-- 새 PC에서는 저장소를 clone한 뒤 .NET 10 SDK를 설치하고 아래 명령으로 실행할 수 있습니다. 별도의 DB 파일이나 이미지 폴더를 복사할 필요가 없습니다.
+- 새 PC에서는 저장소를 clone한 뒤 .NET 9 SDK를 설치하고 아래 명령으로 실행할 수 있습니다. 별도의 DB 파일이나 이미지 폴더를 복사할 필요가 없습니다.
 - 첫 실행 시 사용자 데이터 폴더와 SQLite 데이터베이스, 기본 공명자 카탈로그가 자동 생성됩니다. 초상화 이미지가 없어도 기본 대체 표시로 실행됩니다.
 - 사용자 데이터는 실행 파일 폴더가 아닌 `%LOCALAPPDATA%\\TheEndOfWandering`에 저장되므로 저장소를 다시 clone하거나 앱을 업데이트해도 유지됩니다.
 
@@ -54,8 +54,9 @@ UI는 모두 한국어이며, 어두운 테마와 청록색 강조 색을 사용
 ## 요구 사항
 
 - Windows 10/11 (x64)
-- [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0) — 실행 시
-- .NET 8 SDK — 빌드 시
+- [.NET 9 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/9.0) — WPF 앱 실행 시
+- [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0) — WPF 앱 빌드 시
+- 기존 WinForms 앱을 실행·빌드할 경우 .NET 8 Desktop Runtime 및 SDK도 필요합니다.
 
 OCR은 NuGet으로 포함된 Tesseract 5를 사용하며, `kor` · `eng` 학습 데이터가 `Assets/tessdata`에 함께 들어 있습니다.
 

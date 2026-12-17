@@ -361,7 +361,7 @@
                             </StackPanel>
                         </Grid>
                         <TextBlock Text="TOOLS" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource FaintTextBrush}" Margin="12,26,0,10" />
-                        <RadioButton Style="{StaticResource NavItem}" Tag="◇" Content="파티 프리셋 · 준비 중" IsEnabled="False" GroupName="Disabled" Margin="0,0,0,4" />
+                        <Button Content="◇  파티 프리셋" Click="OpenPartyPresets_Click" Style="{StaticResource GhostButton}" HorizontalAlignment="Stretch" Margin="0,0,0,4" />
 
                     </StackPanel>
                 </DockPanel>
