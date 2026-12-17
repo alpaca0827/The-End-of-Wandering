@@ -246,3 +246,14 @@ Issue #33: https://github.com/alpaca0827/The-End-of-Wandering/issues/33
 - [x] Windows CI 결과 확인 — run 49513465743 성공
 
 Issue #35: https://github.com/alpaca0827/The-End-of-Wandering/issues/35
+
+
+### 2026-12-15 — 스캔 검토 입력 검증 강화
+
+- [x] 미확인/정의되지 않은 화면 유형의 스캔 세션 저장 거부
+- [x] 필드 승인·수정·거부 작업에서 양수 ID 검증을 Application 경계로 통일
+- [x] OCR 숫자 파서 재사용으로 전각 퍼센트와 공백이 포함된 수정 값 처리
+- [x] 모호한 천 단위/소수점 값의 수정 거부 회귀 테스트 추가
+- [ ] Windows CI 결과 확인
+
+Issue #37: https://github.com/alpaca0827/The-End-of-Wandering/issues/37

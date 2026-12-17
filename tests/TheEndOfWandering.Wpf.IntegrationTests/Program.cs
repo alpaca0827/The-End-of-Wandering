@@ -810,6 +810,21 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
         }, "DEF")
     };
     var result = new ScanResult(true, null, null, Array.Empty<OcrTextBlock>(), fields);
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.SaveAsync(resonatorId, ScanScreenType.Unknown, result),
+        "미확인 화면 유형은 스캔 세션 대상에 매핑하면 안 됩니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.SaveAsync(resonatorId, (ScanScreenType)999, result),
+        "정의되지 않은 화면 유형은 스캔 세션 대상에 매핑하면 안 됩니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.AcceptAsync(0),
+        "필드 승인 작업은 양수 ID만 허용해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.CorrectAsync(0, "1"),
+        "필드 수정 작업은 양수 ID만 허용해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.RejectAsync(0),
+        "필드 거부 작업은 양수 ID만 허용해야 합니다.");
     var sessionId = await useCases.SaveAsync(resonatorId, ScanScreenType.ResonatorDetails, result);
     var history = await useCases.GetRecentAsync();
     var session = history.Single(x => x.Id == sessionId);
@@ -825,14 +840,14 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
     await ExpectThrows<InvalidOperationException>(() => useCases.AcceptAsync(stored[1].Id),
         "숫자 파싱에 실패한 필드는 바로 승인할 수 없어야 합니다.");
     await useCases.AcceptAsync(stored[0].Id);
-    await useCases.CorrectAsync(stored[1].Id, "65.5%");
+    await useCases.CorrectAsync(stored[1].Id, " 65.5％ ");
     await useCases.RejectAsync(stored[2].Id);
 
     var reviewed = await useCases.GetFieldsAsync(sessionId);
     Assert(reviewed.Single(x => x.Id == stored[0].Id).ReviewStatus == "Accepted" &&
         reviewed.Single(x => x.Id == stored[1].Id).ReviewStatus == "Corrected" &&
         reviewed.Single(x => x.Id == stored[1].Id).ParsedValue == 65.5 &&
-        reviewed.Single(x => x.Id == stored[1].Id).RawValue == "65.5%" &&
+        reviewed.Single(x => x.Id == stored[1].Id).RawValue == "65.5％" &&
         reviewed.Single(x => x.Id == stored[2].Id).ReviewStatus == "Rejected",
         "필드별 승인·수정·거부가 각각 저장되고 수정 값이 정규화되어야 합니다.");
 
@@ -840,6 +855,8 @@ static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, lon
         "이미 검토한 필드는 다시 검토 처리할 수 없어야 합니다.");
     await ExpectThrows<ArgumentException>(() => useCases.CorrectAsync(stored[1].Id, "not-a-number"),
         "수정 값이 숫자가 아니면 저장하면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(() => useCases.CorrectAsync(stored[2].Id, "1,234"),
+        "소수점과 천 단위 구분이 모호한 수정 값은 추측해서 저장하면 안 됩니다.");
     var refreshed = (await useCases.GetRecentAsync()).Single(x => x.Id == sessionId);
     Assert(refreshed.PendingCount == 0, "모든 필드 검토가 끝나면 대기 필드 수가 0이어야 합니다.");
     Console.WriteLine("PASS: Scan session persistence and field review.");
