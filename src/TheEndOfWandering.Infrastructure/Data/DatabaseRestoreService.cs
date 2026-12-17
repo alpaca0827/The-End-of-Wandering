@@ -153,7 +153,7 @@ public sealed class DatabaseRestoreService
         await using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version;";
         var schemaVersion = Convert.ToInt32(await version.ExecuteScalarAsync(cancellationToken));
-        if (schemaVersion is < 1 or > 7)
+        if (schemaVersion is < 1 or > 8)
             throw new InvalidDataException($"지원하지 않는 데이터베이스 스키마 버전입니다: {schemaVersion}");
 
         var requiredTables = new List<string> { "SchemaMigrations", "GameResonators" };

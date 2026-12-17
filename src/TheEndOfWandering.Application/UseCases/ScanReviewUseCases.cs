@@ -20,10 +20,11 @@ public sealed class ScanReviewUseCases
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(result);
-        var entityType = screenType == ScanScreenType.ResonatorDetails ? "Resonator" : "Echo";
+        if (!Enum.IsDefined(screenType) || screenType == ScanScreenType.Unknown)
+            throw new ArgumentOutOfRangeException(nameof(screenType), "스캔 화면 유형을 지정해야 합니다.");
         return _repository.SaveAsync(
             targetResonatorId,
-            entityType,
+            screenType,
             result.Fields,
             result.Success ? null : result.FailureReason,
             cancellationToken);

@@ -94,7 +94,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string EchoScanSetKey { get => _echoScanSetKey; set => SetField(ref _echoScanSetKey, value); }
     public string EchoScanLevel { get => _echoScanLevel; set => SetField(ref _echoScanLevel, value); }
     public bool CanImportEchoScan =>
-        SelectedScanSession is not null &&
+        SelectedScanSession?.ScreenType == ScanScreenType.EchoDetails &&
         SelectedEchoMainScanField is not null &&
         EchoScanImportFields.Any(x => x.Id == SelectedEchoMainScanField.Id);
     public ScanSessionRecord? SelectedScanSession
@@ -320,7 +320,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             var result = await _scanUseCases.ScanGameWindowAsync(SelectedScanScreenType, CancellationToken.None);
-            var sessionId = await _scanReviewUseCases.SaveAsync(SelectedResonator?.Id, SelectedScanScreenType, result);
+            var targetResonatorId = SelectedScanScreenType == ScanScreenType.ResonatorDetails
+                ? SelectedResonator?.Id
+                : null;
+            var sessionId = await _scanReviewUseCases.SaveAsync(targetResonatorId, SelectedScanScreenType, result);
             await LoadScanHistoryAsync(sessionId);
             foreach (var field in result.Fields)
                 ScanFields.Add(field);
@@ -370,6 +373,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void RefreshEchoScanImportFields()
     {
         EchoScanImportFields.Clear();
+        if (SelectedScanSession?.ScreenType != ScanScreenType.EchoDetails)
+        {
+            SelectedEchoMainScanField = null;
+            OnPropertyChanged(nameof(CanImportEchoScan));
+            return;
+        }
+
         foreach (var field in ScanReviewFields.Where(x =>
             x.EntityType == "Echo" &&
             !string.IsNullOrWhiteSpace(x.EntityKey) &&

@@ -434,7 +434,7 @@ Tesseract는 같은 행의 라벨과 값을 별도 블록으로, 순서를 섞�
 - 승인/수정/거부는 필드 이력만 갱신하며 빌드나 CurrentBuild 포인터를 변경하지 않는다.
 - OCR Draft 가져오기는 현재 선택된 공명자와 일치하는 세션에서 Accepted 또는 Corrected 상태인 필드만 사용한다. Pending/Rejected 및 숫자 파싱 실패 필드는 제외한다.
 - 스캔 센터에서 최근 세션과 필드 검토 상태를 조회하고 선택한 필드를 승인·수정·거부할 수 있다.
-- DB schema v7은 ScanFieldResults.Unit을 추가한다. v6 이하 데이터베이스는 순차 마이그레이션으로 업그레이드한다.
+- DB schema v7은 ScanFieldResults.Unit을 추가하고, v8은 ScanSessions.ScreenType을 추가한다. v7 이하 데이터베이스는 순차 마이그레이션으로 업그레이드한다.
 - 테스트는 세션/필드 저장, 단위 보존, 승인 불가 값 차단, 수정/거부, 중복 검토 차단을 확인한다.
 
 
@@ -444,6 +444,8 @@ Tesseract는 같은 행의 라벨과 값을 별도 블록으로, 순서를 섞�
 - 선택 필드는 모두 동일 세션의 `Echo` 엔터티여야 하며, 검토 상태가 Accepted 또는 Corrected여야 한다. Pending/Rejected 필드는 사용할 수 없다.
 - 스탯 종류(`EntityKey`)와 유한한 숫자 값이 확인되지 않은 필드는 가져오기를 거부한다.
 - 에코 이름, 코스트, 세트, 레벨은 OCR로 추측하지 않고 사용자가 입력한다. 주옵션/부옵션 배정도 사용자가 직접 선택한다.
+- 스캔 세션은 ResonatorDetails, EchoDetails, EchoLoadout의 정확한 화면 유형을 보존한다. Echo Library 가져오기는 EchoDetails 세션만 허용하며 EchoLoadout 및 Unknown 세션은 차단한다.
+- v8 이전의 기존 Resonator 세션은 ResonatorDetails로 이관하고, 화면 종류를 구분할 수 없는 기존 Echo 세션은 Unknown으로 유지한다.
 - 가져온 결과는 장착되지 않은 Echo Library 항목으로 저장한다. 기존 빌드, 확정 스냅샷, CurrentBuild 포인터는 변경하지 않는다.
 - WPF 스캔 센터에는 검토 완료 필드 중 주옵션 선택, 부옵션 선택, 에코 메타데이터 입력 및 보관함 저장 흐름을 제공한다.
 - 통합 테스트는 Accepted/Corrected 필드 가져오기, Rejected 필드 차단, 주/부옵션 중복 선택 차단, 잘못된 코스트 차단을 확인한다.
