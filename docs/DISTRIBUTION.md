@@ -28,7 +28,7 @@
     git tag v0.1.0
     git push origin v0.1.0
 
-워크플로는 Windows x64 self-contained 게시물을 만들고 ZIP 아카이브를 생성합니다. 태그 푸시로 실행된 경우 동일한 아카이브를 GitHub Release에 첨부합니다. 태그가 아닌 수동 실행에서는 Actions 아티팩트로만 업로드합니다.
+워크플로는 Windows x64 self-contained 게시물을 만들고 ZIP 아카이브를 생성합니다. 태그 푸시로 실행된 경우 동일한 아카이브를 GitHub Release에 첨부합니다. workflow_dispatch는 이 워크플로가 저장소 기본 브랜치에 포함된 경우 사용할 수 있습니다. 현재 기본 브랜치가 master인 동안에는 main에 병합된 변경을 기준으로 버전 태그를 푸시해 실행합니다.
 
 ## 현재 배포 제한
 
