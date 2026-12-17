@@ -709,11 +709,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (item is not EchoLibraryRecord echo) return false;
         if (SelectedEchoLibraryCost != "전체" && echo.Cost?.ToString() != SelectedEchoLibraryCost) return false;
         if (SelectedEchoLibrarySet != "전체" && !string.Equals(echo.SetKey, SelectedEchoLibrarySet, StringComparison.OrdinalIgnoreCase)) return false;
-        if (string.IsNullOrWhiteSpace(EchoLibrarySearchText)) return true;
-        var query = EchoLibrarySearchText.Trim();
-        return echo.NameRaw.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || (echo.SetKey?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false)
-            || echo.MainStat.StatKey.Contains(query, StringComparison.OrdinalIgnoreCase);
+        return EchoLibrarySearchRules.Matches(echo, EchoLibrarySearchText);
     }
 
     public Task<IReadOnlyList<EchoLibraryRecord>> GetEchoLibraryForBackupAsync() =>
