@@ -46,6 +46,10 @@ public sealed class ScanUseCases
         ValidateScreenType(screenType);
         ArgumentNullException.ThrowIfNull(frame);
         cancellationToken.ThrowIfCancellationRequested();
+        if (frame.PngBytes is null || frame.PngBytes.Length == 0)
+            return ScanResult.Fail("캡처 이미지 데이터가 비어 있습니다.", frame);
+        if (frame.Width <= 0 || frame.Height <= 0)
+            return ScanResult.Fail("캡처 이미지 크기가 올바르지 않습니다.", frame);
         if (!_ocr.IsAvailable)
             return ScanResult.Fail(_ocr.UnavailableReason ?? "OCR 엔진을 사용할 수 없습니다.", frame);
 
