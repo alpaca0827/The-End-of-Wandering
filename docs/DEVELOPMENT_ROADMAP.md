@@ -566,3 +566,15 @@ PR #99: https://github.com/alpaca0827/The-End-of-Wandering/pull/99
 - [ ] Windows 앱에서 가중치 입력, 점수순 정렬, 검색/필터 조합 로컬 검증
 
 PR #101: https://github.com/alpaca0827/The-End-of-Wandering/pull/101
+
+### 2026-12-16 — 에코 보관함 점수 정렬 최신 상태 유지
+
+- [x] 가중 점수순 상태에서 보관함이 다시 로드되면 현재 보관함 데이터 기준으로 점수를 재계산
+- [x] 보관함 새로고침 시작 시 진행 중인 이전 점수 계산 응답 무효화
+- [x] 사용자가 다른 정렬 방식으로 전환하면 진행 중인 점수 계산 응답 무효화
+- [x] 점수 계산 실패 시 오래된 점수를 비우고 최근 저장순으로 안전하게 복귀
+- [x] Windows CI 결과 확인 — run 49748779558 성공
+- [ ] WPF 로컬에서 에코 추가·수정·가져오기 후 점수순 정렬 갱신 확인
+
+Issue #104: https://github.com/alpaca0827/The-End-of-Wandering/issues/104
+PR #105: https://github.com/alpaca0827/The-End-of-Wandering/pull/105
