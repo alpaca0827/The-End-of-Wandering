@@ -589,3 +589,15 @@ PR #105: https://github.com/alpaca0827/The-End-of-Wandering/pull/105
 - [ ] Windows CI 결과 확인
 
 Issue #106: https://github.com/alpaca0827/The-End-of-Wandering/issues/106
+
+
+### 2026-12-16 — 출시 공명자 기본 카탈로그
+
+- [x] 3.8 기준 출시 공명자 58명(5성 46명, 4성 12명) 등록
+- [x] 방랑자 속성 변형을 단일 공명자로 관리
+- [x] 신규 DB 및 기존 DB 업그레이드에서 기본 목록 자동 삽입
+- [x] 기존 수동 등록/이관 데이터 보존 및 재초기화 중복 방지
+- [x] 공명자 목록에 별 등급과 한국어 속성 표시
+- [ ] Windows CI 결과 확인
+
+Issue #108: https://github.com/alpaca0827/The-End-of-Wandering/issues/108
