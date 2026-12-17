@@ -641,3 +641,19 @@ Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
 - [x] 저장 대화상자를 통한 PNG 내보내기 연결
 - [ ] 최신 CI 및 실제 Windows 이미지 저장 테스트
 
+---
+
+## 2026-12-17 — main 통합 및 Windows 배포 준비
+
+- [x] 한국어 공명자 속성명과 속성 아이콘/색상 키를 연결해 아이콘 누락 수정 — PR #117 병합, Windows CI 성공
+- [x] 파티 프리셋 저장소, WPF 편집 화면, 슬롯별 빌드 연결 및 PNG 내보내기를 main에 통합 — PR #118 병합, Windows CI 성공
+- [x] Windows 빌드 워크플로가 main과 master 푸시를 모두 검증하도록 수정 — PR #119 병합
+- [x] Windows x64 self-contained 게시 및 실행 파일/OCR tessdata 포함 검증 추가 — PR #120 병합
+- [x] 파티 프리셋과 배포 패키지의 수동 Windows 테스트 체크리스트 추가
+- [ ] 실제 버전 태그를 통한 ZIP 아티팩트 업로드와 GitHub Release 생성 확인
+- [ ] 새 Windows 환경에서 압축 해제, 첫 실행, 데이터베이스 생성, 재실행 및 백업/복원 확인
+- [ ] 파티 프리셋 CRUD 및 PNG 내보내기 실제 UI 확인
+- [ ] 게임 화면을 이용한 OCR 캡처/인식 정확도 확인
+
+현재 자동 검증은 Windows x64 게시 결과에 실행 파일과 OCR 학습 데이터가 포함되는 것까지 확인한다. 실제 게임 화면 캡처, 화면 배치, OCR 정확도 및 UI 조작은 Windows 로컬 수동 검증 항목으로 남긴다.
+
