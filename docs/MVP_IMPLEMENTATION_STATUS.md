@@ -58,7 +58,7 @@
 
 ## 보안 및 의존성
 
-- `Microsoft.Data.Sqlite`를 9.0.11로 조정해 .NET 9 런타임과 호환
+- `Microsoft.Data.Sqlite`를 .NET 9 최종 패치 9.0.23으로 조정
 - SQLitePCLRaw 네이티브 번들 의존성은 NuGet 복원 결과와 보안 공지를 CI에서 함께 확인한다.
 - NuGet Restore 결과 NU1903 경고 없음
 
