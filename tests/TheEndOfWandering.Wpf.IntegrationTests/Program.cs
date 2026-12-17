@@ -6,9 +6,11 @@ using Microsoft.Data.Sqlite;
 using TheEndOfWandering.Infrastructure.Data;
 using TheEndOfWandering.Domain.Models;
 using TheEndOfWandering.Application.UseCases;
+using TheEndOfWandering.Application.Abstractions;
 using TheEndOfWandering.Domain.Rules;
 
 RunDomainRuleTests();
+await RunScanUseCaseTestsAsync();
 
 var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.IntegrationTests", Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
@@ -684,6 +686,43 @@ static async Task CreateLegacyDatabaseAsync(string path)
     await command.ExecuteNonQueryAsync();
 }
 
+static async Task RunScanUseCaseTestsAsync()
+{
+    var frame = new CapturedFrame(new byte[] { 1, 2, 3 }, 1920, 1080, DateTimeOffset.UtcNow);
+    var capture = new TestScreenCapture(new ScreenCaptureResult(frame, null));
+    var ocr = new TestOcrProvider(new[]
+    {
+        new OcrTextBlock { Text = "공격력 1 500" },
+        new OcrTextBlock { Text = "치명타 확률 65.5%" }
+    });
+    var useCases = new ScanUseCases(capture, ocr, new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+    var result = await useCases.ScanGameWindowAsync(ScanScreenType.ResonatorDetails, CancellationToken.None);
+
+    Assert(result.Success && result.Frame == frame && result.Fields.Count == 2,
+        "게임 화면 캡처부터 OCR 필드 후보 생성까지 이어져야 합니다.");
+    Assert(result.Fields[0].StatKey == "ATK" && result.Fields[0].Candidate.ParsedValue == 1500 &&
+        result.Fields[1].StatKey == "CRIT_RATE" && result.Fields[1].Candidate.ParsedValue == 65.5,
+        "스캔 유스케이스는 OCR 후보를 도메인 스탯 키로 매핑해야 합니다.");
+
+    var failedCapture = new ScanUseCases(
+        new TestScreenCapture(new ScreenCaptureResult(null, "게임 창이 없습니다.")),
+        ocr,
+        new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+    var failedResult = await failedCapture.ScanGameWindowAsync(ScanScreenType.ResonatorDetails, CancellationToken.None);
+    Assert(!failedResult.Success && failedResult.FailureReason == "게임 창이 없습니다." && failedResult.Fields.Count == 0,
+        "게임 창 캡처 실패는 OCR을 실행하지 않고 명확한 오류로 반환해야 합니다.");
+
+    var unavailableOcr = new ScanUseCases(
+        capture,
+        new TestOcrProvider(Array.Empty<OcrTextBlock>(), isAvailable: false, unavailableReason: "tessdata missing"),
+        new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+    var unavailableResult = await unavailableOcr.ScanGameWindowAsync(ScanScreenType.ResonatorDetails, CancellationToken.None);
+    Assert(!unavailableResult.Success && unavailableResult.FailureReason == "tessdata missing",
+        "OCR 엔진을 사용할 수 없으면 사용자에게 원인을 전달해야 합니다.");
+
+    Console.WriteLine("PASS: Scan capture and OCR application use cases.");
+}
+
 static void RunDomainRuleTests()
 {
     var ocrBlock = new OcrTextBlock
@@ -932,4 +971,24 @@ static async Task ExpectThrows<TException>(Func<Task> action, string message) wh
     try { await action(); }
     catch (TException) { return; }
     throw new InvalidOperationException(message);
+}
+
+sealed class TestScreenCapture(ScreenCaptureResult result) : IScreenCapture
+{
+    public ScreenCaptureResult CaptureGameWindow() => result;
+}
+
+sealed class TestOcrProvider(
+    IReadOnlyList<OcrTextBlock> blocks,
+    bool isAvailable = true,
+    string? unavailableReason = null) : IOcrProvider
+{
+    public bool IsAvailable => isAvailable;
+    public string? UnavailableReason => unavailableReason;
+
+    public Task<IReadOnlyList<OcrTextBlock>> RecognizeAsync(byte[] pngBytes, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(blocks);
+    }
 }

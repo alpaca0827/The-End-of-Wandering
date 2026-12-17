@@ -148,3 +148,24 @@ WPF에는 공명자 수동 등록, 빌드/스탯/에코 입력 및 SQLite 저장
 ## 바로 다음 작업
 
 다음 작업은 Application 유스케이스/DTO를 추가하고 ViewModel의 저장소 직접 호출을 유스케이스 호출로 전환하는 것이다. 기존 WinForms 앱과 데이터는 계속 보존한다.
+
+
+---
+
+## 2026-12-14 후속 진행 — WPF 스캔 센터
+
+- [x] 기존 읽기 전용 게임 창 캡처와 Tesseract OCR Provider를 WPF DI 구성에 연결
+- [x] 스캔 화면 유형 선택 및 OCR 후보 검토 UI 추가
+- [x] 공명자 상세 화면에서 검증된 스탯만 새 Ocr Draft로 복사
+- [x] OCR Draft는 자동 확정하지 않고 사용자 검토 상태 유지
+- [x] 캡처 실패, OCR 엔진 비가용, 정상 파싱 경로 통합 테스트 추가
+- [x] 스캔 설계 문서 및 Windows 수동 체크리스트 갱신
+- [ ] Windows CI 결과 확인
+- [ ] 실제 Windows 게임 창 캡처 및 OCR UI 수동 검증
+- [ ] ScanSession/ScanFieldResults 저장소 연결 및 스캔 이력 UI
+- [ ] 필드별 승인·수정·거부 처리와 검토 결과 반영
+- [ ] 에코 상세/장착 화면의 영역 기반 파싱 및 보관함 연결
+
+PR: https://github.com/alpaca0827/The-End-of-Wandering/pull/3
+
+실제 게임 창 캡처는 사용자가 실행한 Windows 환경에서 검증해야 하며, 자동화 테스트는 캡처/OCR 유스케이스의 성공·실패 경계를 확인한다.

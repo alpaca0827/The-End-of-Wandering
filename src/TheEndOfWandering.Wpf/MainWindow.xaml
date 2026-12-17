@@ -343,8 +343,8 @@
                                              Checked="Nav_Checked" Margin="0,0,0,4" />
                                 <RadioButton x:Name="NavEcho" Style="{StaticResource NavItem}" Tag="◈" Content="에코 관리"
                                              Checked="Nav_Checked" Margin="0,0,0,4" />
-                                <RadioButton Style="{StaticResource NavItem}" Tag="◎" Content="스캔 센터 · 준비 중"
-                                             IsEnabled="False" GroupName="Disabled" Margin="0,0,0,4" />
+                                <RadioButton x:Name="NavScan" Style="{StaticResource NavItem}" Tag="◎" Content="스캔 센터"
+                                             Checked="Nav_Checked" Margin="0,0,0,4" />
                             </StackPanel>
                         </Grid>
                         <TextBlock Text="TOOLS" FontSize="9.5" FontWeight="SemiBold" Foreground="{StaticResource FaintTextBrush}" Margin="12,26,0,10" />
@@ -907,6 +907,73 @@
                                 </Grid>
                             </Border>
                         </Grid>
+                    </Grid>
+
+                    <!-- ===================== 4 · SCAN CENTER ===================== -->
+                    <Grid x:Name="ScanPage" Visibility="Collapsed">
+                        <Grid.CacheMode><BitmapCache EnableClearType="False" SnapsToDevicePixels="True" /></Grid.CacheMode>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Grid.Row="0" Margin="0,0,0,20" c:Motion.Reveal="True">
+                            <TextBlock Text="READ-ONLY CAPTURE  ·  OCR REVIEW" Style="{StaticResource Eyebrow}" />
+                            <TextBlock Text="스캔 센터" Style="{StaticResource PageTitle}" Margin="0,6,0,0" />
+                            <TextBlock Text="게임 창을 읽기 전용으로 캡처하고, 인식한 값을 검토한 뒤 임시 빌드로 가져옵니다." Style="{StaticResource Caption}" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" Style="{StaticResource ScrollPane}" Padding="0">
+                            <StackPanel>
+                                <Border Style="{StaticResource GlassCard}" Margin="0,0,0,14" c:Motion.Reveal="True">
+                                    <StackPanel>
+                                        <TextBlock Text="CAPTURE SOURCE" Style="{StaticResource Eyebrow}" />
+                                        <TextBlock Text="캡처 설정" Style="{StaticResource Heading}" Margin="0,6,0,12" />
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <TextBlock Text="화면 유형" Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                            <ComboBox Width="190" ItemsSource="{Binding ScanScreenOptions}" DisplayMemberPath="DisplayName"
+                                                      SelectedValuePath="Value" SelectedValue="{Binding SelectedScanScreenType, Mode=TwoWay}"
+                                                      Margin="0,0,10,0" />
+                                            <Button Content="게임 화면 캡처 및 인식" Click="ScanGameWindow_Click"
+                                                    Style="{StaticResource PrimaryButton}" />
+                                        </WrapPanel>
+                                        <TextBlock Text="{Binding ScanResultMessage}" Foreground="{StaticResource MutedTextBrush}"
+                                                   TextWrapping="Wrap" Margin="0,12,0,0" />
+                                        <TextBlock Text="게임 창이 화면 맨 앞에 있어야 합니다. 캡처는 화면 픽셀만 읽으며 게임 입력이나 프로세스 메모리는 변경하지 않습니다."
+                                                   Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource GlassCard}" c:Motion.Reveal="True">
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <DockPanel Margin="0,0,0,12">
+                                            <TextBlock Text="인식 결과 검토" Style="{StaticResource Heading}" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding ScanFields.Count, StringFormat={}{0}개 후보}"
+                                                       Style="{StaticResource Caption}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <DataGrid Grid.Row="1" ItemsSource="{Binding ScanFields}" AutoGenerateColumns="False"
+                                                  CanUserAddRows="False" IsReadOnly="True" MinHeight="220" MaxHeight="420">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="인식 라벨" Binding="{Binding Candidate.FieldKey}" Width="2*" />
+                                                <DataGridTextColumn Header="원본 값" Binding="{Binding Candidate.RawValue}" Width="*" />
+                                                <DataGridTextColumn Header="정규화 값" Binding="{Binding Candidate.ParsedValue}" Width="*" />
+                                                <DataGridTextColumn Header="스탯 키" Binding="{Binding StatKey}" Width="1.5*" />
+                                                <DataGridTextColumn Header="신뢰도" Binding="{Binding Candidate.Confidence, StringFormat={}{0:P0}}" Width="*" />
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <StackPanel Grid.Row="2" Margin="0,12,0,0">
+                                            <TextBlock Text="공명자 속성 상세 화면에서 인식한 값만 새 Draft 빌드에 복사할 수 있습니다. OCR 결과는 자동 확정되지 않으며 빌드 기록에서 직접 확인해야 합니다."
+                                                       Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                                            <Button Content="인식한 스탯을 검토용 Draft 빌드로 가져오기"
+                                                    Click="ApplyScanResults_Click" IsEnabled="{Binding CanApplyScanResults}"
+                                                    Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
                     </Grid>
 
                     <!-- dawn sweep: a sliver of light that crosses the stage on every page change -->

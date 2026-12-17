@@ -58,6 +58,7 @@ public partial class MainWindow
     private void GoResonators_Click(object sender, RoutedEventArgs e) => NavResonator.IsChecked = true;
     private void GoBuilds_Click(object sender, RoutedEventArgs e) => NavBuild.IsChecked = true;
     private void GoEchoes_Click(object sender, RoutedEventArgs e) => NavEcho.IsChecked = true;
+    private void GoScan_Click(object sender, RoutedEventArgs e) => NavScan.IsChecked = true;
 
     private void NavigateTo(int target)
     {
