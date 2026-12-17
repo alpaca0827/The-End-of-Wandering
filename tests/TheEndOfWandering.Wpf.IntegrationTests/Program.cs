@@ -286,6 +286,13 @@ try
     Assert(archivedEcho.NameRaw == "Updated Library Echo" && archivedEcho.Level == 24 &&
         archivedEcho.MainStat.NumericValue == 45 && archivedEcho.SubStats.Single().StatKey == "CRIT_RATE",
         "보관함 에코 수정은 메타데이터와 주옵션/부옵션을 함께 갱신해야 합니다.");
+    await ExpectThrows<ArgumentException>(() => echoLibrary.UpdateAsync(archivedEchoId, "", 4, "Moonlit Clouds", 24,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 45, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 7, Unit = "%" } }),
+        "잘못된 보관함 에코 수정은 거부되어야 합니다.");
+    var afterInvalidUpdate = (await echoLibrary.GetAllAsync()).Single(x => x.Id == archivedEchoId);
+    Assert(afterInvalidUpdate.NameRaw == "Updated Library Echo" && afterInvalidUpdate.MainStat.NumericValue == 45,
+        "잘못된 보관함 에코 수정은 기존 데이터를 변경하면 안 됩니다.");
     equippedEchoes = await echoes.GetSlotsAsync(buildId);
     Assert(equippedEchoes.Single(x => x.SlotIndex == 2).NameRaw == "Library Echo",
         "보관함의 에코를 수정해도 이미 빌드에 복사된 스냅샷은 변경되면 안 됩니다.");
@@ -294,10 +301,13 @@ try
     Assert(equippedEchoes.Any(x => x.SlotIndex == 2 && x.NameRaw == "Updated Library Echo" &&
         x.SubStats.Any(s => s.StatKey == "CRIT_RATE")),
         "수정된 보관함 에코를 다시 적용하면 최신 옵션이 빌드 슬롯에 복사되어야 합니다.");
-    await echoes.RemoveSlotAsync(buildId, 2);
     await echoLibrary.DeleteAsync(archivedEchoId);
     Assert((await echoLibrary.GetAllAsync()).All(x => x.Id != archivedEchoId),
         "보관함 에코 삭제는 보관함에서만 해당 항목을 제거해야 합니다.");
+    equippedEchoes = await echoes.GetSlotsAsync(buildId);
+    Assert(equippedEchoes.Single(x => x.SlotIndex == 2).NameRaw == "Updated Library Echo",
+        "보관함 에코를 삭제해도 빌드에 저장된 에코 스냅샷은 유지되어야 합니다.");
+    await echoes.RemoveSlotAsync(buildId, 2);
     await echoes.SaveSlotAsync(buildId, 1, "Feilian Beringal", 4, "Sierra Gale", 25,
         new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
         new[]

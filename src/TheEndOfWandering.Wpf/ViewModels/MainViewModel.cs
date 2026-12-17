@@ -169,7 +169,16 @@ public sealed class MainViewModel : INotifyPropertyChanged
             !string.IsNullOrWhiteSpace(x.EntityKey) &&
             x.ParsedValue is not null &&
             x.ReviewStatus is "Accepted" or "Corrected");
-    public EchoLibraryRecord? SelectedLibraryEcho { get => _selectedLibraryEcho; set { if (SetField(ref _selectedLibraryEcho, value) && value is not null) LoadLibraryEchoIntoEditor(value); } }
+    public EchoLibraryRecord? SelectedLibraryEcho
+    {
+        get => _selectedLibraryEcho;
+        set
+        {
+            if (!SetField(ref _selectedLibraryEcho, value)) return;
+            if (value is null) ClearEchoEditor();
+            else LoadLibraryEchoIntoEditor(value);
+        }
+    }
     public ObservableCollection<BuildStatComparison> BuildStatComparisons { get; } = new();
     public ObservableCollection<BuildMetadataComparison> BuildMetadataComparisons { get; } = new();
     public ObservableCollection<TheEndOfWandering.Domain.Models.BuildEchoComparison> BuildEchoComparisons { get; } = new();
@@ -702,6 +711,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedEchoLibrarySet = "전체";
         SelectedEchoLibrarySort = "최근 저장순";
         SelectedLibraryEcho = null;
+        ClearEchoEditor();
     }
 
     private bool FilterEchoLibrary(object item)
