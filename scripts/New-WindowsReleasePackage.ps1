@@ -17,6 +17,7 @@ param(
     [string] $RefName,
 
     [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[0-9]+$')]
     [string] $RunNumber
 )
 
@@ -26,8 +27,8 @@ $ErrorActionPreference = "Stop"
 $publishPath = (Resolve-Path -LiteralPath $PublishDirectory).Path
 $readmePath = (Resolve-Path -LiteralPath $DistributionReadmePath).Path
 
-$executable = Join-Path $publishPath "TheEndOfWandering.Wpf.exe"
-if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
+$executablePath = Join-Path $publishPath "TheEndOfWandering.Wpf.exe"
+if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
     throw "The WPF executable is missing from the publish directory."
 }
 
@@ -35,8 +36,9 @@ $tessdataPath = Join-Path $publishPath "tessdata"
 if (-not (Test-Path -LiteralPath $tessdataPath -PathType Container)) {
     throw "The OCR tessdata directory is missing from the publish directory."
 }
-$trainedData = @(Get-ChildItem -LiteralPath $tessdataPath -Filter "*.traineddata" -File)
-if ($trainedData.Count -eq 0) {
+
+$trainedDataFiles = @(Get-ChildItem -LiteralPath $tessdataPath -Filter "*.traineddata" -File)
+if ($trainedDataFiles.Count -eq 0) {
     throw "No OCR traineddata files were found in the publish directory."
 }
 
@@ -61,11 +63,10 @@ $archiveName = "The-End-of-Wandering-$version-win-x64.zip"
 $archivePath = Join-Path $outputPath $archiveName
 $checksumPath = "$archivePath.sha256"
 
-if (Test-Path -LiteralPath $archivePath) {
-    Remove-Item -LiteralPath $archivePath -Force
-}
-if (Test-Path -LiteralPath $checksumPath) {
-    Remove-Item -LiteralPath $checksumPath -Force
+foreach ($existingPath in @($archivePath, $checksumPath)) {
+    if (Test-Path -LiteralPath $existingPath) {
+        Remove-Item -LiteralPath $existingPath -Force
+    }
 }
 
 Compress-Archive -Path (Join-Path $publishPath "*") -DestinationPath $archivePath -CompressionLevel Optimal
@@ -74,36 +75,20 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::OpenRead($archivePath)
 try {
     $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+
     foreach ($requiredEntry in @("TheEndOfWandering.Wpf.exe", "README.txt")) {
         if ($entries -notcontains $requiredEntry) {
             throw "The release ZIP is missing required entry: $requiredEntry"
         }
     }
-    if (-not ($entries | Where-Object { $_ -match '^tessdata/.+\.traineddata = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
-"$($actualHash.ToLowerInvariant())  $archiveName" | Set-Content -LiteralPath $checksumPath -Encoding ascii
 
-$checksumText = (Get-Content -LiteralPath $checksumPath -Raw).Trim()
-if ($checksumText.Length -lt 64) {
-    throw "The generated SHA-256 sidecar is too short."
-}
-$expectedHash = $checksumText.Substring(0, 64)
-try {
-    [void][Convert]::FromHexString($expectedHash)
-}
-catch {
-    throw "The generated SHA-256 sidecar has an invalid hash."
-}
+    $hasTrainedData = @(
+        $entries | Where-Object {
+            $_ -match '^tessdata/.+\.traineddata$'
+        }
+    ).Count -gt 0
 
-if (-not [string]::Equals($actualHash, $expectedHash, [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "Package SHA-256 verification failed."
-}
-
-[pscustomobject]@{
-    PackagePath = $archivePath
-    ChecksumPath = $checksumPath
-    Version = $version
-}
- })) {
+    if (-not $hasTrainedData) {
         throw "The release ZIP does not contain OCR traineddata files."
     }
 }
@@ -111,15 +96,16 @@ finally {
     $zip.Dispose()
 }
 
-$actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
-"$($actualHash.ToLowerInvariant())  $archiveName" | Set-Content -LiteralPath $checksumPath -Encoding ascii
+$actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+"$actualHash  $archiveName" | Set-Content -LiteralPath $checksumPath -Encoding ascii
 
-$expectedHash = (Get-Content -LiteralPath $checksumPath -Raw).Trim().Split(
-    [char[]]@(' ', "`t", "`r", "`n"),
-    [System.StringSplitOptions]::RemoveEmptyEntries
-)[0]
+$checksumParts = (Get-Content -LiteralPath $checksumPath -Raw).Trim() -split '\s+', 2
+if ($checksumParts.Count -ne 2 -or $checksumParts[0] -notmatch '^[A-Fa-f0-9]{64}$') {
+    throw "The generated SHA-256 sidecar has an invalid format."
+}
 
-if (-not [string]::Equals($actualHash, $expectedHash, [System.StringComparison]::OrdinalIgnoreCase)) {
+$verifiedHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
+if (-not [string]::Equals($verifiedHash, $checksumParts[0], [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "Package SHA-256 verification failed."
 }
 
