@@ -13,6 +13,7 @@ on:
       - "tests/TheEndOfWandering.Wpf.IntegrationTests/**"
       - "src/WuwaScanner/**"
       - "tests/WuwaScanner.SelfTest/**"
+      - "scripts/**"
       - ".github/workflows/wpf-build.yml"
       - ".github/workflows/release-windows.yml"
   pull_request:
@@ -24,6 +25,7 @@ on:
       - "tests/TheEndOfWandering.Wpf.IntegrationTests/**"
       - "src/WuwaScanner/**"
       - "tests/WuwaScanner.SelfTest/**"
+      - "scripts/**"
       - ".github/workflows/wpf-build.yml"
       - ".github/workflows/release-windows.yml"
   workflow_dispatch:
@@ -66,6 +68,38 @@ jobs:
           $trainedData = Get-ChildItem artifacts/publish/tessdata -Filter *.traineddata -File
           if ($trainedData.Count -eq 0) {
             throw "No OCR traineddata files were included in the publish output."
+          }
+
+      - name: Test release ZIP and checksum generation
+        shell: pwsh
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $package = & ./scripts/New-WindowsReleasePackage.ps1 -PublishDirectory artifacts/publish -OutputDirectory artifacts/package -DistributionReadmePath docs/DISTRIBUTION.md -RefType branch -RefName $env:REF_NAME -RunNumber $env:RUN_NUMBER
+
+          if (!(Test-Path -LiteralPath $package.PackagePath -PathType Leaf)) {
+            throw "The release ZIP was not created."
+          }
+          if (!(Test-Path -LiteralPath $package.ChecksumPath -PathType Leaf)) {
+            throw "The SHA-256 sidecar was not created."
+          }
+
+          $expectedHash = (Get-Content -LiteralPath $package.ChecksumPath -Raw).Trim().Split([char[]]@(' ', "`t", "`r", "`n"), [System.StringSplitOptions]::RemoveEmptyEntries)[0]
+          $actualHash = (Get-FileHash -LiteralPath $package.PackagePath -Algorithm SHA256).Hash
+          if (-not [string]::Equals($actualHash, $expectedHash, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "The generated ZIP checksum does not match the archive."
+          }
+
+          $invalidTagRejected = $false
+          try {
+            & ./scripts/New-WindowsReleasePackage.ps1 -PublishDirectory artifacts/publish -OutputDirectory artifacts/package-invalid -DistributionReadmePath docs/DISTRIBUTION.md -RefType tag -RefName "not-a-version" -RunNumber $env:RUN_NUMBER | Out-Null
+          }
+          catch {
+            $invalidTagRejected = $true
+          }
+          if (-not $invalidTagRejected) {
+            throw "The release packaging script accepted an invalid version tag."
           }
 
       - name: Run SQLite integration tests
