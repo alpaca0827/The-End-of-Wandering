@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -12,6 +13,7 @@ using TheEndOfWandering.Domain.Rules;
 using TheEndOfWandering.Infrastructure.Diagnostics;
 
 RunApplicationDataPathTests();
+await RunEchoWeightProfileStoreTestsAsync();
 RunLoggerTests();
 await RunDiagnosticsLogExportTestsAsync();
 RunEchoStatNormalizationTests();
@@ -1135,6 +1137,22 @@ static void RunEchoStatWeightProfileTests()
         parsed["CRIT_DMG"] == 1.25 && parsed["atk_pct"] == -0.5,
         "가중치 프로필은 줄바꿈/세미콜론 구분, 공백 제거, 소수 및 음수 값을 지원해야 합니다.");
 
+    var originalCulture = CultureInfo.CurrentCulture;
+    try
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+        var invariantParsed = EchoStatWeightProfileRules.Parse("ATK=1.25");
+        Assert(invariantParsed["ATK"] == 1.25,
+            "가중치 소수점은 운영체제의 현재 문화권과 관계없이 점(.)으로 해석해야 합니다.");
+        ExpectThrowsSync<FormatException>(
+            () => EchoStatWeightProfileRules.Parse("ATK=1,25"),
+            "문화권에 따라 달라지는 쉼표 소수점은 프로필에서 허용하면 안 됩니다.");
+    }
+    finally
+    {
+        CultureInfo.CurrentCulture = originalCulture;
+    }
+
     ExpectThrowsSync<FormatException>(
         () => EchoStatWeightProfileRules.Parse("ATK=1\natk=2"),
         "대소문자 무시 중복 가중치 키를 거부해야 합니다.");
@@ -1806,6 +1824,71 @@ static void RunApplicationDataPathTests()
         "중복 DB 경로 옵션은 거부해야 합니다.");
 
     Console.WriteLine("PASS: WPF application data path resolution and startup options.");
+}
+
+static async Task RunEchoWeightProfileStoreTestsAsync()
+{
+    var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.WeightProfileTests", Guid.NewGuid().ToString("N"));
+    var profile = "CRIT_RATE=2\nCRIT_DMG=1.25;ATK_PCT=-0.5";
+    try
+    {
+        var store = new EchoWeightProfileStore(root);
+        Assert(await store.LoadAsync() is null,
+            "저장된 가중치 프로필이 없으면 null을 반환해야 합니다.");
+
+        await store.SaveAsync(profile);
+        Assert(await store.LoadAsync() == profile,
+            "가중치 프로필은 저장 후 원문 형식 그대로 복원되어야 합니다.");
+        Assert(File.Exists(Path.Combine(root, "echo-weight-profile.txt")),
+            "가중치 프로필은 애플리케이션 데이터 폴더에 저장해야 합니다.");
+
+        await ExpectThrows<FormatException>(
+            () => store.SaveAsync("ATK=NaN"),
+            "유효하지 않은 가중치 프로필은 저장하면 안 됩니다.");
+        Assert(await store.LoadAsync() == profile,
+            "잘못된 프로필 저장 시 기존의 유효한 프로필을 보존해야 합니다.");
+
+        await ExpectThrows<ArgumentOutOfRangeException>(
+            () => store.SaveAsync(new string('x', EchoWeightProfileStore.MaximumProfileLength + 1)),
+            "최대 크기를 초과하는 가중치 프로필은 저장하면 안 됩니다.");
+
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => store.SaveAsync("ATK=1", cancellation.Token),
+            "취소된 저장 요청은 파일을 변경하면 안 됩니다.");
+        Assert(await store.LoadAsync() == profile,
+            "취소된 저장 요청은 기존 프로필을 보존해야 합니다.");
+
+        await File.WriteAllTextAsync(Path.Combine(root, "echo-weight-profile.txt"), "ATK=NaN");
+        await ExpectThrows<FormatException>(
+            () => store.LoadAsync(),
+            "손상되거나 잘못된 저장 프로필은 불러오지 않아야 합니다.");
+
+        await File.WriteAllBytesAsync(
+            Path.Combine(root, "echo-weight-profile.txt"),
+            new byte[] { 0x41, 0xC3, 0x28 });
+        await ExpectThrows<System.Text.DecoderFallbackException>(
+            () => store.LoadAsync(),
+            "잘못된 UTF-8 바이트가 포함된 저장 파일은 거부해야 합니다.");
+
+        await ExpectThrows<System.Text.EncoderFallbackException>(
+            () => store.SaveAsync("ATK=\uD800"),
+            "잘못된 UTF-16 문자가 포함된 프로필은 저장하면 안 됩니다.");
+
+        await File.WriteAllTextAsync(
+            Path.Combine(root, "echo-weight-profile.txt"),
+            new string('x', EchoWeightProfileStore.MaximumProfileLength + 1));
+        await ExpectThrows<InvalidDataException>(
+            () => store.LoadAsync(),
+            "크기 제한을 초과한 저장 파일은 읽지 않아야 합니다.");
+
+        Console.WriteLine("PASS: Echo weight profile persistence and validation.");
+    }
+    finally
+    {
+        try { Directory.Delete(root, true); } catch { }
+    }
 }
 
 static async Task RunDiagnosticsLogExportTestsAsync()
