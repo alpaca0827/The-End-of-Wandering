@@ -325,6 +325,20 @@ try
     Assert(savedEchoes.Count == 1 && savedEchoes[0].SlotIndex == 1, "에코 슬롯이 저장되어야 합니다.");
     Assert(savedEchoes[0].MainStat?.StatKey == "CRIT_DMG" && savedEchoes[0].SubStats.Count == 2,
         "에코 주옵션과 부옵션이 저장되어야 합니다.");
+    await ExpectThrows<ArgumentException>(() => echoUseCases.SaveSlotAsync(buildId, 1, "Duplicate Stat Echo", 4,
+        "Sierra Gale", 25,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = " crit_dmg ", NumericValue = 10, Unit = "%" } }),
+        "Application 유스케이스는 대소문자와 공백만 다른 주옵션/부옵션 중복 키를 거부해야 합니다.");
+    await ExpectThrows<ArgumentException>(() => echoes.SaveSlotAsync(buildId, 1, "Duplicate Stat Echo", 4,
+        "Sierra Gale", 25,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = " crit_dmg ", NumericValue = 10, Unit = "%" } }),
+        "SQLite 저장소도 주옵션/부옵션 중복 키를 독립적으로 거부해야 합니다.");
+    savedEchoes = await echoes.GetSlotsAsync(buildId);
+    Assert(savedEchoes.Count == 1 && savedEchoes[0].NameRaw == "Feilian Beringal" &&
+        savedEchoes[0].MainStat?.StatKey == "CRIT_DMG" && savedEchoes[0].SubStats.Count == 2,
+        "중복 키로 에코 저장이 거부되면 기존 슬롯 데이터가 보존되어야 합니다.");
     await echoes.SaveSlotAsync(buildId, 1, "Another Echo", 3, "Moonlit Clouds", 20,
         new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" },
         new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 5, Unit = "%" } });
@@ -1364,6 +1378,11 @@ static void RunDomainRuleTests()
             SubStats = new List<EchoStatInput> { new() { StatKey = "atk", NumericValue = 5 } }
         } },
         Array.Empty<EchoSlotRecord>()), "에코 비교는 주옵션과 부옵션의 중복 키를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(() => EchoRules.ValidateSlot(
+        1, 1, "Echo", 4, 25,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+        new[] { new EchoStatInput { StatKey = " atk ", NumericValue = 5 } }),
+        "에코 도메인 규칙은 대소문자와 공백만 다른 주옵션/부옵션 중복 키를 거부해야 합니다.");
     Console.WriteLine("PASS: Domain BuildRules and EchoRules validation.");
 }
 

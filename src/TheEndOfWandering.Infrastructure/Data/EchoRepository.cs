@@ -45,6 +45,9 @@ public sealed class EchoRepository : IEchoRepository
 
         if (suppliedSubStats.GroupBy(x => x.StatKey.Trim(), StringComparer.OrdinalIgnoreCase).Any(x => x.Count() > 1))
             throw new ArgumentException("같은 부옵션 키를 중복 입력할 수 없습니다.", nameof(subStats));
+        if (suppliedSubStats.Any(x => string.Equals(
+            x.StatKey.Trim(), mainStat.StatKey.Trim(), StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("주옵션과 부옵션의 스탯 키는 중복될 수 없습니다.", nameof(subStats));
 
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
