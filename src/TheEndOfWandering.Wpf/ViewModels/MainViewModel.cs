@@ -961,6 +961,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return;
         }
 
+        var echoName = EchoName;
+        var echoSetKey = EchoSetKey;
+        var selectedLibraryEchoId = SelectedLibraryEcho?.Id;
         try
         {
             var main = new EchoStatInput
@@ -973,10 +976,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 StatKey = x.StatKey, NumericValue = x.NumericValue,
                 RawValue = x.RawValue, Unit = x.Unit, DisplayOrder = i
             }).ToList();
-            var id = await _echoLibraryUseCases.AddAsync(EchoName, cost, EchoSetKey, level, main, sub);
+            var id = await _echoLibraryUseCases.AddAsync(echoName, cost, echoSetKey, level, main, sub);
             await LoadEchoLibraryAsync();
-            SelectedLibraryEcho = EchoLibrary.FirstOrDefault(x => x.Id == id);
-            StatusMessage = $"'{EchoName}' 에코를 보관함에 저장했습니다.";
+            if (SelectedLibraryEcho?.Id == selectedLibraryEchoId)
+                SelectedLibraryEcho = EchoLibrary.FirstOrDefault(x => x.Id == id);
+            StatusMessage = $"'{echoName}' 에코를 보관함에 저장했습니다.";
         }
         catch (Exception ex) { ShowError("에코를 보관함에 저장하지 못했습니다.", ex); }
     }
@@ -997,9 +1001,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return;
         }
 
+        var echo = SelectedLibraryEcho;
+        var echoName = EchoName;
+        var echoSetKey = EchoSetKey;
         try
         {
-            var echo = SelectedLibraryEcho;
             var main = new EchoStatInput
             {
                 StatKey = EchoMainStatKey, NumericValue = mainValue,
@@ -1010,10 +1016,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 StatKey = x.StatKey, NumericValue = x.NumericValue,
                 RawValue = x.RawValue, Unit = x.Unit, DisplayOrder = i
             }).ToList();
-            await _echoLibraryUseCases.UpdateAsync(echo.Id, EchoName, cost, EchoSetKey, level, main, sub);
+            await _echoLibraryUseCases.UpdateAsync(echo.Id, echoName, cost, echoSetKey, level, main, sub);
             await LoadEchoLibraryAsync();
-            SelectedLibraryEcho = EchoLibrary.FirstOrDefault(x => x.Id == echo.Id);
-            StatusMessage = $"보관함의 '{EchoName}' 에코 정보를 수정했습니다.";
+            if (SelectedLibraryEcho?.Id == echo.Id)
+                SelectedLibraryEcho = EchoLibrary.FirstOrDefault(x => x.Id == echo.Id);
+            StatusMessage = $"보관함의 '{echoName}' 에코 정보를 수정했습니다.";
         }
         catch (Exception ex) { ShowError("보관함 에코를 수정하지 못했습니다.", ex); }
     }
@@ -1031,9 +1038,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             var echo = SelectedLibraryEcho;
             var build = SelectedBuild;
-            await _echoLibraryUseCases.EquipAsync(echo.Id, build.Id, SelectedEchoSlotIndex);
+            var slot = SelectedEchoSlotIndex;
+            await _echoLibraryUseCases.EquipAsync(echo.Id, build.Id, slot);
             await LoadSelectedBuildEchoesAsync(build);
-            StatusMessage = $"보관함의 '{echo.NameRaw}' 에코를 {SelectedEchoSlotIndex}번 슬롯에 적용했습니다.";
+            StatusMessage = $"보관함의 '{echo.NameRaw}' 에코를 {slot}번 슬롯에 적용했습니다.";
         }
         catch (Exception ex) { ShowError("보관함 에코를 적용하지 못했습니다.", ex); }
     }
@@ -1047,7 +1055,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             await _echoLibraryUseCases.DeleteAsync(echo.Id);
-            SelectedLibraryEcho = null;
+            if (SelectedLibraryEcho?.Id == echo.Id)
+                SelectedLibraryEcho = null;
             await LoadEchoLibraryAsync();
             StatusMessage = $"'{echo.NameRaw}' 에코를 보관함에서 삭제했습니다.";
         }
