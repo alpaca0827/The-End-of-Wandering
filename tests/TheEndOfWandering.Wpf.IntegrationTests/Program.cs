@@ -14,6 +14,7 @@ using TheEndOfWandering.Infrastructure.Diagnostics;
 RunApplicationDataPathTests();
 RunLoggerTests();
 await RunDiagnosticsLogExportTestsAsync();
+RunEchoStatNormalizationTests();
 RunDomainRuleTests();
 await RunScanUseCaseTestsAsync();
 
@@ -907,6 +908,47 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
     }
 
     Console.WriteLine("PASS: Reviewed Echo scan import into the un-equipped library, duplicate-stat validation, and transaction rollback.");
+}
+
+static void RunEchoStatNormalizationTests()
+{
+    var flatAttack = EchoStatNormalizationRules.Normalize("공격력", "150", 2);
+    Assert(flatAttack.Success && flatAttack.NumericValueParsed &&
+        flatAttack.Stat!.StatKey == "ATK" && flatAttack.Stat.NumericValue == 150 &&
+        flatAttack.Stat.Unit == "" && flatAttack.Stat.DisplayOrder == 2,
+        "에코 공격력 고정값은 ATK 키와 숫자 값으로 정규화해야 합니다.");
+
+    var percentAttack = EchoStatNormalizationRules.Normalize("공격력", "10.1%");
+    Assert(percentAttack.Success && percentAttack.NumericValueParsed &&
+        percentAttack.Stat!.StatKey == "ATK_PCT" && percentAttack.Stat.NumericValue == 10.1 &&
+        percentAttack.Stat.Unit == "%",
+        "에코 공격력 백분율은 ATK_PCT 키로 정규화해야 합니다.");
+
+    var critRate = EchoStatNormalizationRules.Normalize("치명타확률", "8.6％");
+    Assert(critRate.Success && critRate.NumericValueParsed &&
+        critRate.Stat!.StatKey == "CRIT_RATE" && critRate.Stat.NumericValue == 8.6 &&
+        critRate.Stat.RawValue == "8.6％",
+        "백분율 전용 스탯은 전각 퍼센트 기호를 파싱하면서 원본 문자열을 보존해야 합니다.");
+
+    var malformed = EchoStatNormalizationRules.Normalize("치명타확률", "8.6%%");
+    Assert(malformed.Success && !malformed.NumericValueParsed &&
+        malformed.Stat!.StatKey == "CRIT_RATE" && malformed.Stat.NumericValue is null &&
+        malformed.Stat.RawValue == "8.6%%" && !string.IsNullOrWhiteSpace(malformed.Error),
+        "숫자를 해석할 수 없으면 원본과 스탯 키를 보존하고 숫자를 추측하지 않아야 합니다.");
+
+    var unknown = EchoStatNormalizationRules.Normalize("미확인 옵션", "12%");
+    Assert(!unknown.Success && unknown.Stat is null,
+        "알 수 없는 스탯 라벨은 추측해서 정규화하면 안 됩니다.");
+
+    var missingValue = EchoStatNormalizationRules.Normalize("공격력", " ");
+    Assert(!missingValue.Success && missingValue.Stat is null,
+        "원본 값이 비어 있으면 정규화 결과를 만들면 안 됩니다.");
+
+    var invalidOrder = EchoStatNormalizationRules.Normalize("공격력", "150", -1);
+    Assert(!invalidOrder.Success && invalidOrder.Stat is null,
+        "음수 표시 순서는 거부해야 합니다.");
+
+    Console.WriteLine("PASS: Echo stat label and value normalization.");
 }
 
 static void RunDomainRuleTests()
