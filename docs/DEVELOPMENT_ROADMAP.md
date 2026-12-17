@@ -299,3 +299,14 @@ Issue #43: https://github.com/alpaca0827/The-End-of-Wandering/issues/43
 - [ ] Windows CI 결과 확인
 
 Issue #45: https://github.com/alpaca0827/The-End-of-Wandering/issues/45
+
+
+### 2026-12-15 — 스캔 검토 이력 비동기 로딩 안정화
+
+- [x] 이력 새로고침 시 선택 변경 이벤트와 명시적 호출로 중복 조회하던 검토 필드 로딩을 단일화
+- [x] 사용자가 세션을 직접 선택할 때는 기존 자동 로딩 동작 유지
+- [x] 백그라운드 로딩 실패를 기존 UI 오류 알림 경로로 전달
+- [x] 이전 세션의 늦은 응답이 현재 선택 데이터를 덮어쓰지 않도록 세션 ID 검사 유지
+- [ ] Windows CI 결과 확인
+
+Issue #47: https://github.com/alpaca0827/The-End-of-Wandering/issues/47

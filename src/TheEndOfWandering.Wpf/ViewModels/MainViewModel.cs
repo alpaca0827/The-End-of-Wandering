@@ -74,6 +74,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private ScanScreenType _selectedScanScreenType = ScanScreenType.ResonatorDetails;
     private string _scanResultMessage = "게임을 실행하고 공명자 속성 상세 화면을 연 뒤 캡처를 시작하세요.";
     private bool _isScanning;
+    private bool _isLoadingScanHistory;
 
     public ObservableCollection<ResonatorItem> Resonators { get; } = new();
     public ObservableCollection<ScanFieldResult> ScanFields { get; } = new();
@@ -104,7 +105,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (!SetField(ref _selectedScanSession, value)) return;
             OnPropertyChanged(nameof(CanApplyScanResults));
-            if (value is not null) _ = LoadScanReviewFieldsAsync(value.Id);
+            if (value is not null && !_isLoadingScanHistory) _ = LoadScanReviewFieldsSafelyAsync(value.Id);
             else
             {
                 ScanReviewFields.Clear();
@@ -358,11 +359,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var sessions = await _scanReviewUseCases.GetRecentAsync();
         ScanSessions.Clear();
         foreach (var session in sessions) ScanSessions.Add(session);
-        SelectedScanSession = selectSessionId.HasValue
-            ? ScanSessions.FirstOrDefault(x => x.Id == selectSessionId.Value)
-            : ScanSessions.FirstOrDefault();
+
+        _isLoadingScanHistory = true;
+        try
+        {
+            SelectedScanSession = selectSessionId.HasValue
+                ? ScanSessions.FirstOrDefault(x => x.Id == selectSessionId.Value)
+                : ScanSessions.FirstOrDefault();
+        }
+        finally
+        {
+            _isLoadingScanHistory = false;
+        }
+
         if (SelectedScanSession is not null)
             await LoadScanReviewFieldsAsync(SelectedScanSession.Id);
+    }
+
+    private async Task LoadScanReviewFieldsSafelyAsync(long sessionId)
+    {
+        try
+        {
+            await LoadScanReviewFieldsAsync(sessionId);
+        }
+        catch (Exception ex)
+        {
+            if (SelectedScanSession?.Id == sessionId)
+                ShowError("스캔 검토 필드를 불러오지 못했습니다.", ex);
+        }
     }
 
     private async Task LoadScanReviewFieldsAsync(long sessionId)
