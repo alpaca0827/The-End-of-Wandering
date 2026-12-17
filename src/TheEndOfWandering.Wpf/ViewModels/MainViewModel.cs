@@ -236,8 +236,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
             if (value is not null)
             {
-                _ = LoadSelectedBuildStatsAsync(value);
-                _ = LoadSelectedBuildEchoesAsync(value);
                 _ = LoadBuildComparisonAsync(value, ComparisonBuild);
             }
             else ClearEchoEditor();
@@ -680,6 +678,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
 
+    private async Task LoadSelectedBuildStatsAsync(BuildRecord selected)
+    {
+        try
+        {
+            var stats = await _buildUseCases.GetStatsAsync(selected.Id);
+            if (SelectedBuild?.Id != selected.Id) return;
+
+            SelectedBuildStats.Clear();
+            foreach (var stat in stats)
+                SelectedBuildStats.Add(new BuildStatInput
+                {
+                    StatKey = stat.StatKey,
+                    NumericValue = stat.NumericValue,
+                    RawValue = stat.RawValue,
+                    Unit = stat.Unit
+                });
+            BuildStatComparisons.Clear();
+        }
+        catch (Exception ex) { ShowError("빌드 스탯을 불러오지 못했습니다.", ex); }
+    }
+
     private async Task LoadSelectedBuildEchoesAsync(BuildRecord selected)
     {
         try
@@ -991,17 +1010,33 @@ public sealed class MainViewModel : INotifyPropertyChanged
         BuildMetadataComparisons.Clear();
         BuildEchoComparisons.Clear();
 
-        if (comparison is null)
-        {
-            ReviewComparisonMessage = "비교할 다른 빌드 기록이 없습니다.";
-            return;
-        }
-
         try
         {
             var selectedStats = await _buildUseCases.GetStatsAsync(selected.Id);
-            var comparisonStats = await _buildUseCases.GetStatsAsync(comparison.Id);
             var selectedEchoes = await _echoUseCases.GetSlotsAsync(selected.Id);
+
+            if (SelectedBuild?.Id != selected.Id || ComparisonBuild?.Id != comparison?.Id)
+                return;
+
+            SelectedBuildStats.Clear();
+            foreach (var stat in selectedStats)
+                SelectedBuildStats.Add(new BuildStatInput
+                {
+                    StatKey = stat.StatKey,
+                    NumericValue = stat.NumericValue,
+                    RawValue = stat.RawValue,
+                    Unit = stat.Unit
+                });
+            SelectedBuildEchoes = selectedEchoes;
+            LoadEchoEditor();
+
+            if (comparison is null)
+            {
+                ReviewComparisonMessage = "비교할 다른 빌드 기록이 없습니다.";
+                return;
+            }
+
+            var comparisonStats = await _buildUseCases.GetStatsAsync(comparison.Id);
             var comparisonEchoes = await _echoUseCases.GetSlotsAsync(comparison.Id);
 
             if (SelectedBuild?.Id != selected.Id || ComparisonBuild?.Id != comparison.Id)
@@ -1028,20 +1063,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             ShowError("빌드 비교 정보를 불러오지 못했습니다.", ex);
         }
-    }
-
-        private async Task LoadSelectedBuildStatsAsync(BuildRecord selected)
-    {
-        try
-        {
-            var stats = await _buildUseCases.GetStatsAsync(selected.Id);
-            if (SelectedBuild?.Id != selected.Id) return;
-
-            SelectedBuildStats.Clear();
-            foreach (var stat in stats) SelectedBuildStats.Add(new BuildStatInput { StatKey = stat.StatKey, NumericValue = stat.NumericValue, RawValue = stat.RawValue, Unit = stat.Unit });
-            BuildStatComparisons.Clear();
-        }
-        catch (Exception ex) { ShowError("빌드 스탯을 불러오지 못했습니다.", ex); }
     }
 
     public async Task SaveSelectedBuildMetadataAsync()
