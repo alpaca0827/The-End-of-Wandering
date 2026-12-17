@@ -508,6 +508,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
             return;
         }
 
+        var sessionId = SelectedScanSession.Id;
+        var selectedLibraryEchoId = SelectedLibraryEcho?.Id;
+        var echoName = EchoScanName;
+        var echoSetKey = EchoScanSetKey;
         try
         {
             var mainId = SelectedEchoMainScanField.Id;
@@ -516,8 +520,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 .Select(x => x.Id)
                 .ToArray();
             var id = await _echoScanImportUseCases.ImportReviewedAsync(
-                SelectedScanSession.Id, EchoScanName, cost, EchoScanSetKey, level, mainId, subIds);
+                sessionId, echoName, cost, echoSetKey, level, mainId, subIds);
             await LoadEchoLibraryAsync();
+            if (SelectedScanSession?.Id != sessionId || SelectedLibraryEcho?.Id != selectedLibraryEchoId)
+                return;
             SelectedLibraryEcho = EchoLibrary.FirstOrDefault(x => x.Id == id);
             StatusMessage = $"검토한 에코 OCR 결과를 보관함에 저장했습니다. (#{id})";
             ScanResultMessage = StatusMessage;
@@ -532,10 +538,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         if (!CanReviewScanField || SelectedScanReviewField is null || SelectedScanSession is null) return;
         var fieldId = SelectedScanReviewField.Id;
+        var sessionId = SelectedScanSession.Id;
         try
         {
             await _scanReviewUseCases.AcceptAsync(fieldId);
-            await LoadScanHistoryAsync(SelectedScanSession?.Id);
+            if (SelectedScanSession?.Id != sessionId) return;
+            await LoadScanHistoryAsync(sessionId);
         }
         catch (Exception ex) { ShowError("OCR 필드를 승인하지 못했습니다.", ex); }
     }
@@ -549,7 +557,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             await _scanReviewUseCases.CorrectAsync(fieldId, correctionValue);
-            await LoadScanHistoryAsync(SelectedScanSession?.Id ?? sessionId);
+            if (SelectedScanSession?.Id != sessionId) return;
+            await LoadScanHistoryAsync(sessionId);
         }
         catch (Exception ex) { ShowError("OCR 필드를 수정하지 못했습니다.", ex); }
     }
@@ -562,7 +571,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         try
         {
             await _scanReviewUseCases.RejectAsync(fieldId);
-            await LoadScanHistoryAsync(SelectedScanSession?.Id ?? sessionId);
+            if (SelectedScanSession?.Id != sessionId) return;
+            await LoadScanHistoryAsync(sessionId);
         }
         catch (Exception ex) { ShowError("OCR 필드를 거부하지 못했습니다.", ex); }
     }

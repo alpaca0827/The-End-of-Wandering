@@ -460,3 +460,13 @@ Issue #74: https://github.com/alpaca0827/The-End-of-Wandering/issues/74
 - [ ] Windows CI 결과 확인
 
 Issue #76: https://github.com/alpaca0827/The-End-of-Wandering/issues/76
+
+
+### 2026-12-15 — 스캔 검토 작업의 세션 선택 범위 보호
+
+- [x] 승인/수정/거부 작업 시작 시 대상 세션 ID를 고정
+- [x] 작업 완료 후 처음 선택한 세션이 계속 선택된 경우에만 해당 세션 기록 새로고침
+- [x] 에코 OCR 가져오기는 전역 보관함을 갱신하되, 세션/기존 보관함 선택이 바뀌었다면 새 항목 자동 선택을 건너뜀
+- [ ] Windows CI 결과 확인
+
+Issue #78: https://github.com/alpaca0827/The-End-of-Wandering/issues/78
