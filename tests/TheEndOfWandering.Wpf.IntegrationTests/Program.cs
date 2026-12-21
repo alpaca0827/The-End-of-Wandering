@@ -29,6 +29,7 @@ RunEchoStatWeightProfileTests();
 RunDomainRuleTests();
 RunWindowPlacementTests();
 RunEchoLibraryBackupTests();
+RunResonatorPickerTests();
 await RunScanUseCaseTestsAsync();
 
 var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.IntegrationTests", Guid.NewGuid().ToString("N"));
@@ -2841,6 +2842,109 @@ static void RunEchoLibraryBackupTests()
         "최대 개수를 넘는 백업은 만들 수 없습니다.");
 
     Console.WriteLine("PASS: Echo library exchange format, preview and legacy import.");
+}
+
+static void RunResonatorPickerTests()
+{
+    var resonators = new[]
+    {
+        new ResonatorItem { Id = 3, Name = "다음", ElementKey = "Glacio", Rarity = 5, ReleaseDate = "2025-06-12" },
+        new ResonatorItem { Id = 1, Name = "가나", ElementKey = "Fusion", Rarity = 4, ReleaseDate = null },
+        new ResonatorItem
+        {
+            Id = 2, Name = "나다", ElementKey = "Glacio", Rarity = 5,
+            ReleaseDate = "2024-05-23", WeaponTypeKey = "Sword"
+        }
+    };
+
+    Assert(ResonatorPickerRules.Apply(resonators, null).Select(item => item.Id)
+            .SequenceEqual(new long[] { 1, 2, 3 }),
+        "저장된 설정이 없으면 이름순으로 정렬해야 합니다.");
+    Assert(ResonatorPickerRules.Apply(resonators,
+                new ResonatorPickerPreferences(ResonatorPickerRules.SortByReleaseDate, ResonatorPickerRules.FilterAll, ResonatorPickerRules.FilterAll))
+            .Select(item => item.Id).SequenceEqual(new long[] { 2, 3, 1 }),
+        "출시순은 출시일 오름차순이고 출시일 미정은 마지막이어야 합니다.");
+    Assert(ResonatorPickerRules.Apply(resonators,
+                new ResonatorPickerPreferences(ResonatorPickerRules.SortByRarity, ResonatorPickerRules.FilterAll, ResonatorPickerRules.FilterAll))
+            .Select(item => item.Id).SequenceEqual(new long[] { 2, 3, 1 }),
+        "희귀도순은 희귀도 내림차순이고 같으면 이름순이어야 합니다.");
+    Assert(ResonatorPickerRules.Apply(resonators,
+                new ResonatorPickerPreferences("unknown", "", " "))
+            .Select(item => item.Id).SequenceEqual(new long[] { 1, 2, 3 }),
+        "알 수 없는 정렬 키와 빈 필터는 기본값으로 처리해야 합니다.");
+
+    Assert(ResonatorPickerRules.Apply(resonators,
+                new ResonatorPickerPreferences(ResonatorPickerRules.SortByName, "응결", ResonatorPickerRules.FilterAll))
+            .Select(item => item.Id).SequenceEqual(new long[] { 2, 3 }),
+        "속성 필터는 표시 이름으로 일치해야 합니다.");
+    Assert(ResonatorPickerRules.Apply(resonators,
+                new ResonatorPickerPreferences(ResonatorPickerRules.SortByName, ResonatorPickerRules.FilterAll, "sword"))
+            .Select(item => item.Id).SequenceEqual(new long[] { 2 }),
+        "무기 필터는 대소문자를 무시해야 합니다.");
+    Assert(ResonatorPickerRules.Apply(resonators,
+                new ResonatorPickerPreferences(ResonatorPickerRules.SortByName, ResonatorPickerRules.FilterAll, "Bow"))
+            .Count == 0,
+        "무기가 없는 항목은 무기 필터에서 제외해야 합니다.");
+    Assert(ResonatorPickerRules.Apply(resonators,
+                new ResonatorPickerPreferences(ResonatorPickerRules.SortByName, "없는 속성", ResonatorPickerRules.FilterAll))
+            .Count == 0,
+        "일치하는 속성이 없으면 빈 목록이어야 합니다.");
+
+    var elementOptions = ResonatorPickerRules.GetElementOptions(resonators);
+    Assert(elementOptions[0] == ResonatorPickerRules.FilterAll &&
+        elementOptions.Contains("응결") && elementOptions.Contains("용융"),
+        "속성 옵션은 전체와 데이터에 있는 표시 이름을 포함해야 합니다.");
+    Assert(ResonatorPickerRules.GetWeaponOptions(resonators)
+            .SequenceEqual(new[] { ResonatorPickerRules.FilterAll, "Sword" }),
+        "무기 옵션은 전체와 데이터에 있는 무기 종류를 포함해야 합니다.");
+
+    Assert(ResonatorPickerRules.Normalize(null) == ResonatorPickerRules.Default &&
+        ResonatorPickerRules.Normalize(new ResonatorPickerPreferences("unknown", "", "  ")) ==
+            ResonatorPickerRules.Default,
+        "null이거나 알 수 없는 값은 기본 설정으로 정규화해야 합니다.");
+    Assert(ResonatorPickerRules.GetSortLabel(ResonatorPickerRules.SortByReleaseDate) == "출시순" &&
+        ResonatorPickerRules.GetSortLabel("unknown") == "이름순",
+        "정렬 키의 표시 이름을 반환하고 알 수 없는 키는 기본값이어야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(
+        () => ResonatorPickerRules.Apply(new ResonatorItem[] { null! }, null),
+        "공명자 목록에 null 항목이 있으면 거부해야 합니다.");
+
+    var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.PartyPickerTests", Guid.NewGuid().ToString("N"));
+    try
+    {
+        var store = new PartyPickerPreferenceStore(root);
+        Assert(store.Load() is null,
+            "저장된 정렬/필터 설정이 없으면 null을 반환해야 합니다.");
+
+        var preferences = new ResonatorPickerPreferences(
+            ResonatorPickerRules.SortByReleaseDate, "응결", "Sword");
+        store.Save(preferences);
+        Assert(store.Load() == preferences,
+            "정렬/필터 설정은 저장 후 그대로 복원되어야 합니다.");
+        Assert(store.PreferencePath == Path.Combine(root, PartyPickerPreferenceStore.FileName),
+            "정렬/필터 설정은 애플리케이션 데이터 폴더의 JSON 파일에 저장해야 합니다.");
+
+        store.Save(new ResonatorPickerPreferences("unknown", "", ""));
+        Assert(store.Load() == ResonatorPickerRules.Default,
+            "알 수 없는 값은 저장 시 기본 설정으로 정규화해야 합니다.");
+
+        File.WriteAllText(store.PreferencePath, "{ broken");
+        ExpectThrowsSync<InvalidDataException>(
+            () => store.Load(),
+            "손상된 설정 JSON은 거부해야 합니다.");
+
+        File.WriteAllText(store.PreferencePath, new string('x', PartyPickerPreferenceStore.MaximumFileLength + 1));
+        ExpectThrowsSync<InvalidDataException>(
+            () => store.Load(),
+            "크기 제한을 초과한 설정 파일은 읽지 않아야 합니다.");
+
+        Console.WriteLine("PASS: Resonator picker sort/filter and preference persistence.");
+    }
+    finally
+    {
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
 }
 
 static void RunDomainRuleTests()

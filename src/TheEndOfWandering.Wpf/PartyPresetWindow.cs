@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using TheEndOfWandering.Application.UseCases;
 using TheEndOfWandering.Domain.Models;
+using TheEndOfWandering.Domain.Rules;
 using TheEndOfWandering.Infrastructure.Data;
 
 namespace TheEndOfWandering.Wpf;
@@ -18,6 +19,11 @@ public sealed class PartyPresetWindow : Window
     private readonly TextBox _nameBox = new();
     private readonly TextBox _descriptionBox = new();
     private readonly TextBlock _status = new();
+    private readonly ComboBox _sortBox = new();
+    private readonly ComboBox _elementBox = new();
+    private readonly ComboBox _weaponBox = new();
+    private readonly PartyPickerPreferenceStore _preferenceStore;
+    private ResonatorPickerPreferences _preferences;
     private readonly List<SlotEditor> _slots = new();
     private IReadOnlyList<ResonatorItem> _resonators = Array.Empty<ResonatorItem>();
     private long? _selectedPresetId;
@@ -31,6 +37,9 @@ public sealed class PartyPresetWindow : Window
         _partyUseCases = partyUseCases;
         _resonatorUseCases = resonatorUseCases;
         _buildUseCases = buildUseCases;
+        var app = (App)System.Windows.Application.Current;
+        _preferenceStore = new PartyPickerPreferenceStore(app.DataPaths.DataDirectory);
+        _preferences = LoadPreferences();
 
         Title = "파티 프리셋";
         Width = 1060;
@@ -101,6 +110,12 @@ public sealed class PartyPresetWindow : Window
         _descriptionBox.ToolTip = "간단한 파티 설명 (선택)";
         editor.Children.Add(_descriptionBox);
 
+        var pickerOptions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+        pickerOptions.Children.Add(LabeledCombo("공명자 정렬", _sortBox));
+        pickerOptions.Children.Add(LabeledCombo("속성 필터", _elementBox));
+        pickerOptions.Children.Add(LabeledCombo("무기 필터", _weaponBox));
+        editor.Children.Add(pickerOptions);
+
         for (var i = 1; i <= PartyPresetUseCases.PartySize; i++)
         {
             var slot = new SlotEditor(i);
@@ -159,9 +174,10 @@ public sealed class PartyPresetWindow : Window
         {
             _loading = true;
             _resonators = await _resonatorUseCases.GetAllAsync();
+            ConfigurePickerOptions();
             foreach (var slot in _slots)
             {
-                slot.ResonatorBox.ItemsSource = _resonators;
+                slot.ResonatorBox.ItemsSource = GetPickerItems(null);
                 slot.ResonatorBox.SelectedItem = null;
                 slot.BuildBox.ItemsSource = new[] { BuildChoice.None };
                 slot.BuildBox.SelectedItem = BuildChoice.None;
@@ -174,6 +190,104 @@ public sealed class PartyPresetWindow : Window
             _status.Text = $"데이터를 불러오지 못했습니다: {ex.Message}";
         }
         finally { _loading = false; }
+    }
+
+    private StackPanel LabeledCombo(string label, ComboBox combo)
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 12, 0), MinWidth = 150 };
+        var text = Text(label, 11, new SolidColorBrush(Color.FromRgb(174, 184, 210)));
+        text.Margin = new Thickness(0, 0, 0, 4);
+        panel.Children.Add(text);
+        StyleCombo(combo);
+        combo.ToolTip = label;
+        panel.Children.Add(combo);
+        return panel;
+    }
+
+    private ResonatorPickerPreferences LoadPreferences()
+    {
+        try
+        {
+            return ResonatorPickerRules.Normalize(_preferenceStore.Load());
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"저장된 정렬/필터 설정을 불러오지 못했습니다: {ex.Message}";
+            return ResonatorPickerRules.Default;
+        }
+    }
+
+    private void ConfigurePickerOptions()
+    {
+        _sortBox.DisplayMemberPath = "Label";
+        _sortBox.SelectedValuePath = "Key";
+        _sortBox.ItemsSource = ResonatorPickerRules.SortOptions;
+        _sortBox.SelectedValue = _preferences.SortKey;
+        _sortBox.SelectionChanged += async (_, _) => await PickerPreferenceChangedAsync();
+
+        var elementOptions = ResonatorPickerRules.GetElementOptions(_resonators);
+        _elementBox.ItemsSource = elementOptions;
+        _elementBox.SelectedItem = elementOptions.FirstOrDefault(option =>
+            string.Equals(option, _preferences.ElementFilter, StringComparison.OrdinalIgnoreCase)) ?? ResonatorPickerRules.FilterAll;
+        _elementBox.SelectionChanged += async (_, _) => await PickerPreferenceChangedAsync();
+
+        var weaponOptions = ResonatorPickerRules.GetWeaponOptions(_resonators);
+        _weaponBox.ItemsSource = weaponOptions;
+        _weaponBox.SelectedItem = weaponOptions.FirstOrDefault(option =>
+            string.Equals(option, _preferences.WeaponFilter, StringComparison.OrdinalIgnoreCase)) ?? ResonatorPickerRules.FilterAll;
+        _weaponBox.SelectionChanged += async (_, _) => await PickerPreferenceChangedAsync();
+    }
+
+    private async Task PickerPreferenceChangedAsync()
+    {
+        if (_loading) return;
+
+        _preferences = new ResonatorPickerPreferences(
+            _sortBox.SelectedValue as string ?? ResonatorPickerRules.SortByName,
+            _elementBox.SelectedItem as string ?? ResonatorPickerRules.FilterAll,
+            _weaponBox.SelectedItem as string ?? ResonatorPickerRules.FilterAll);
+        try
+        {
+            _preferenceStore.Save(_preferences);
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"정렬/필터 설정을 저장하지 못했습니다: {ex.Message}";
+        }
+
+        await ApplyPickerPreferencesAsync();
+    }
+
+    private async Task ApplyPickerPreferencesAsync()
+    {
+        _loading = true;
+        try
+        {
+            foreach (var slot in _slots)
+            {
+                var resonatorId = (slot.ResonatorBox.SelectedItem as ResonatorItem)?.Id;
+                var buildId = (slot.BuildBox.SelectedItem as BuildChoice)?.Id;
+                var items = GetPickerItems(resonatorId);
+                slot.ResonatorBox.ItemsSource = items;
+                slot.ResonatorBox.SelectedItem = items.FirstOrDefault(x => x.Id == resonatorId);
+                slot.BuildBox.ItemsSource = new[] { BuildChoice.None };
+                slot.BuildBox.SelectedItem = BuildChoice.None;
+                if (slot.ResonatorBox.SelectedItem is ResonatorItem)
+                    await LoadBuildChoicesAsync(slot, buildId);
+            }
+        }
+        finally { _loading = false; }
+    }
+
+    private IReadOnlyList<ResonatorItem> GetPickerItems(long? selectedResonatorId)
+    {
+        var items = ResonatorPickerRules.Apply(_resonators, _preferences).ToList();
+        if (selectedResonatorId is long id && items.All(item => item.Id != id))
+        {
+            var selected = _resonators.FirstOrDefault(item => item.Id == id);
+            if (selected is not null) items.Insert(0, selected);
+        }
+        return items;
     }
 
     private async Task StartNewAsync()
@@ -205,7 +319,9 @@ public sealed class PartyPresetWindow : Window
             foreach (var slot in _slots)
             {
                 var member = preset.Members.FirstOrDefault(x => x.SlotIndex == slot.Index);
-                slot.ResonatorBox.SelectedItem = _resonators.FirstOrDefault(x => x.Id == member?.ResonatorId);
+                var items = GetPickerItems(member?.ResonatorId);
+                slot.ResonatorBox.ItemsSource = items;
+                slot.ResonatorBox.SelectedItem = items.FirstOrDefault(x => x.Id == member?.ResonatorId);
                 await LoadBuildChoicesAsync(slot, member?.BuildId);
             }
             _status.Text = $"마지막 수정: {preset.UpdatedAt.LocalDateTime:yyyy-MM-dd HH:mm}";

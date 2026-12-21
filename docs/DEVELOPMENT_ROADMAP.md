@@ -867,3 +867,21 @@ Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
 - [ ] Windows CI 결과 확인
 
 최근 스캔 카드는 화면에 불러온 최근 50건 이력을 기준으로 표시하며 전체 누적 개수가 아니다. 에코 보관함 검증은 임시 SQLite DB와 실제 Release 앱 창을 사용한 로컬 자동화 확인이다.
+
+
+### 2026-12-21 — 파티 공명자 선택 정렬·필터와 설정 저장
+
+- [x] Domain에 `ResonatorPickerPreferences`/`ResonatorSortOption` 모델과 `ResonatorPickerRules` 추가
+- [x] 이름순(기본)·출시순(출시일 미정 마지막)·희귀도순(내림차순, 동률은 이름순) 정렬
+- [x] 속성 표시 이름 필터와 무기 종류 필터(대소문자 무시), 조합 적용
+- [x] 알 수 없는 정렬 키와 빈 필터는 기본값으로 정규화하고, 데이터에서 속성/무기 옵션 목록 생성
+- [x] Infrastructure의 `PartyPickerPreferenceStore`로 `party-picker-preferences.json`에 원자적 저장, 손상 JSON·크기 초과 거부
+- [x] 파티 프리셋 창에 정렬/속성/무기 ComboBox 추가: 변경 시 즉시 목록에 적용하고 저장
+- [x] 이미 선택된 공명자가 필터에 걸리면 슬롯 목록 맨 위에 유지해 선택이 사라지지 않도록 처리
+- [x] 통합 테스트에서 정렬 3종, 미정 출시일, 동률, 속성/무기 필터, 옵션 목록, 정규화, null 거부, 저장/복원/손상 파일/크기 제한 검증
+- [x] 실제 Release WPF 파티 창을 UI Automation으로 실행해 정렬·속성 필터 변경 후 창을 다시 열어도 유지되는 것을 확인
+- [ ] Windows 데스크톱에서 ComboBox 배치·가독성과 세 슬롯 선택 유지 수동 검증
+- [ ] Windows CI 결과 확인
+- [x] 데이터베이스 스키마 변경 없음
+
+정렬/필터는 공명자 선택 목록의 표시 순서만 바꾸며 파티 프리셋이나 공명자 데이터를 수정하지 않는다. 무기 종류는 기본 카탈로그에 아직 채워져 있지 않아 수동 등록/이관 데이터가 있을 때만 `전체` 외 옵션이 나타난다.
