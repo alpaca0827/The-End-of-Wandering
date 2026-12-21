@@ -44,6 +44,17 @@ public static class OcrStatLabelRules
         };
 
     /// <summary>
+    /// Stat keys produced by the exact OCR label mappings above. This is a
+    /// label-mapping catalog, not a claim about the complete in-game substat
+    /// pool or its probability table.
+    /// </summary>
+    public static IReadOnlyCollection<string> KnownStatKeys { get; } = UnitDependent.Values
+        .SelectMany(pair => new[] { pair.Flat, pair.Percent })
+        .Concat(PercentOnly.Values)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    /// <summary>
     /// 매핑할 수 없으면 null. 백분율 전용 스탯에 % 단위가 없으면 OCR 누락 가능성이 있어 null을 반환한다.
     /// 실제 화면에서는 스탯 아이콘이 "© HP", "※ 공격력", "9 HP", "슈 크리티컬"처럼 라벨 앞 잡음으로 읽히므로,
     /// 앞쪽의 기호와 2글자 이하 토큰(최대 2개)을 제거한 뒤에도 정확히 일치해야 매핑한다.

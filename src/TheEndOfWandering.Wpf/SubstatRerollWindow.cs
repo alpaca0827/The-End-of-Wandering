@@ -25,6 +25,9 @@ public sealed class SubstatRerollWindow : Window
     private readonly TextBlock _expectedText = new();
     private readonly TextBlock _modelText = new();
     private readonly StackPanel _distributionPanel = new();
+    private readonly SubstatTargetSelector _targetSelector =
+        new(EchoStatCatalogRules.SubstatCandidates);
+    private bool _isSyncingTargetCount;
 
     public SubstatRerollWindow()
     {
@@ -72,7 +75,10 @@ public sealed class SubstatRerollWindow : Window
         inputs.Children.Add(warning);
 
         inputs.Children.Add(FieldRow("후보 부옵션 종류 수", _candidateBox, "1~100 (중복 없는 후보 종류 수)"));
-        inputs.Children.Add(FieldRow("목표 부옵션 종류 수", _targetBox, "후보 중 원하는 부옵션 종류 수"));
+        _targetSelector.SelectionChanged += (_, _) => ApplyTargetSelectionCount();
+        _targetBox.TextChanged += (_, _) => OnTargetCountTextChanged();
+        inputs.Children.Add(_targetSelector);
+        inputs.Children.Add(FieldRow("목표 부옵션 종류 수", _targetBox, "후보 중 원하는 부옵션 종류 수. 이름을 선택하면 선택 수로 자동 반영됩니다."));
         inputs.Children.Add(FieldRow("현재 확보한 부옵션 수", _existingBox, "현재 에코에 붙어 있는 부옵션 수"));
         inputs.Children.Add(FieldRow("현재 확보한 목표 수", _existingTargetBox, "현재 부옵션 중 목표에 해당하는 수"));
         inputs.Children.Add(FieldRow("유지할 목표 부옵션 수", _keptTargetBox, "이번 가상 조정에서 그대로 두는 목표 부옵션 수"));
@@ -188,18 +194,49 @@ public sealed class SubstatRerollWindow : Window
         Calculate();
     }
 
+    private void ApplyTargetSelectionCount()
+    {
+        _isSyncingTargetCount = true;
+        try
+        {
+            _targetBox.Text = _targetSelector.SelectedKeys.Count.ToString(CultureInfo.InvariantCulture);
+        }
+        finally
+        {
+            _isSyncingTargetCount = false;
+        }
+    }
+
+    private void OnTargetCountTextChanged()
+    {
+        if (_isSyncingTargetCount)
+            return;
+
+        _targetSelector.ClearSelection();
+    }
+
     private void SetDefaultInputs()
     {
-        _candidateBox.Text = "10";
-        _targetBox.Text = "2";
-        _existingBox.Text = "5";
-        _existingTargetBox.Text = "2";
-        _keptTargetBox.Text = "1";
-        _keptOtherBox.Text = "2";
-        _requiredBox.Text = "2";
-        _targetWeightBox.Text = "1";
-        _otherWeightBox.Text = "1";
-        _modeBox.SelectedIndex = 0;
+        _isSyncingTargetCount = true;
+        try
+        {
+            _candidateBox.Text = "10";
+            _targetBox.Text = "2";
+            _existingBox.Text = "5";
+            _existingTargetBox.Text = "2";
+            _keptTargetBox.Text = "1";
+            _keptOtherBox.Text = "2";
+            _requiredBox.Text = "2";
+            _targetWeightBox.Text = "1";
+            _otherWeightBox.Text = "1";
+            _modeBox.SelectedIndex = 0;
+        }
+        finally
+        {
+            _isSyncingTargetCount = false;
+        }
+
+        _targetSelector.ClearSelection();
     }
 
     private void Calculate()
@@ -242,11 +279,14 @@ public sealed class SubstatRerollWindow : Window
                 $"(현재 {existingTargetCount}개 대비 {netSign}{result.ExpectedNetTargetChange.ToString("0.####", culture)}개)";
             _modelText.Foreground = new SolidColorBrush(Color.FromRgb(174, 187, 214));
             var mode = allowDuplicates ? "중복 허용(매 추첨 독립)" : "중복 없음(비복원)";
+            var selectedTargetNames = EchoStatCatalogRules.FormatSelection(_targetSelector.SelectedKeys);
             _modelText.Text =
                 $"입력 가정: 후보 {candidateCount}종 · 목표 {targetCount}종 · 현재 확보 {existingCount}개(목표 {existingTargetCount}개) · " +
                 $"유지 목표 {keptTargetCount}개/비목표 {keptOtherCount}개(교체 {result.RerollCount}개) · {mode} · " +
                 $"목표/비목표 가중치 {targetWeight.ToString("0.####", culture)}/{otherWeight.ToString("0.####", culture)} · " +
-                $"최소 도달 목표 {requiredCount}개. · 모델 {result.ModelVersion}";
+                $"최소 도달 목표 {requiredCount}개" +
+                (selectedTargetNames.Length > 0 ? $" · 선택한 목표 이름: {selectedTargetNames}" : "") +
+                $". · 모델 {result.ModelVersion}";
 
             BuildDistribution(result);
         }

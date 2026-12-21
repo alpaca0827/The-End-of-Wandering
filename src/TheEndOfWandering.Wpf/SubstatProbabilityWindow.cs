@@ -24,6 +24,9 @@ public sealed class SubstatProbabilityWindow : Window
     private readonly TextBlock _expectedText = new();
     private readonly TextBlock _modelText = new();
     private readonly StackPanel _distributionPanel = new();
+    private readonly SubstatTargetSelector _targetSelector =
+        new(EchoStatCatalogRules.SubstatCandidates);
+    private bool _isSyncingTargetCount;
 
     public SubstatProbabilityWindow()
     {
@@ -71,7 +74,10 @@ public sealed class SubstatProbabilityWindow : Window
         inputs.Children.Add(warning);
 
         inputs.Children.Add(FieldRow("후보 부옵션 종류 수", _candidateBox, "1~100 (중복 없는 후보 종류 수)"));
-        inputs.Children.Add(FieldRow("목표 부옵션 종류 수", _targetBox, "후보 중 원하는 부옵션 종류 수"));
+        _targetSelector.SelectionChanged += (_, _) => ApplyTargetSelectionCount();
+        _targetBox.TextChanged += (_, _) => OnTargetCountTextChanged();
+        inputs.Children.Add(_targetSelector);
+        inputs.Children.Add(FieldRow("목표 부옵션 종류 수", _targetBox, "후보 중 원하는 부옵션 종류 수. 이름을 선택하면 선택 수로 자동 반영됩니다."));
         inputs.Children.Add(FieldRow("이미 확보한 부옵션 수", _existingBox, "현재 에코에 이미 붙은 부옵션 수"));
         inputs.Children.Add(FieldRow("확보한 것 중 목표 수", _existingTargetBox, "이미 확보한 부옵션 중 목표에 해당하는 수"));
         inputs.Children.Add(FieldRow("추가로 뽑을 부옵션 수", _drawBox, "앞으로 추가로 확인할 부옵션 칸 수"));
@@ -186,17 +192,48 @@ public sealed class SubstatProbabilityWindow : Window
         Calculate();
     }
 
+    private void ApplyTargetSelectionCount()
+    {
+        _isSyncingTargetCount = true;
+        try
+        {
+            _targetBox.Text = _targetSelector.SelectedKeys.Count.ToString(CultureInfo.InvariantCulture);
+        }
+        finally
+        {
+            _isSyncingTargetCount = false;
+        }
+    }
+
+    private void OnTargetCountTextChanged()
+    {
+        if (_isSyncingTargetCount)
+            return;
+
+        _targetSelector.ClearSelection();
+    }
+
     private void SetDefaultInputs()
     {
-        _candidateBox.Text = "10";
-        _targetBox.Text = "2";
-        _existingBox.Text = "0";
-        _existingTargetBox.Text = "0";
-        _drawBox.Text = "5";
-        _requiredBox.Text = "1";
-        _targetWeightBox.Text = "1";
-        _otherWeightBox.Text = "1";
-        _modeBox.SelectedIndex = 0;
+        _isSyncingTargetCount = true;
+        try
+        {
+            _candidateBox.Text = "10";
+            _targetBox.Text = "2";
+            _existingBox.Text = "0";
+            _existingTargetBox.Text = "0";
+            _drawBox.Text = "5";
+            _requiredBox.Text = "1";
+            _targetWeightBox.Text = "1";
+            _otherWeightBox.Text = "1";
+            _modeBox.SelectedIndex = 0;
+        }
+        finally
+        {
+            _isSyncingTargetCount = false;
+        }
+
+        _targetSelector.ClearSelection();
     }
 
     private void Calculate()
@@ -234,10 +271,13 @@ public sealed class SubstatProbabilityWindow : Window
             _expectedText.Text = $"추가 목표 적중 기대값: {result.ExpectedAdditionalTargetHits.ToString("0.####", culture)}개";
             _modelText.Foreground = new SolidColorBrush(Color.FromRgb(174, 187, 214));
             var mode = allowDuplicates ? "중복 허용(매 추첨 독립)" : "중복 없음(비복원)";
+            var selectedTargetNames = EchoStatCatalogRules.FormatSelection(_targetSelector.SelectedKeys);
             _modelText.Text =
                 $"입력 가정: 후보 {candidateCount}종 · 목표 {targetCount}종 · 기존 확보 {existingCount}종(목표 {existingTargetCount}종) · " +
                 $"추가 추첨 {drawCount}회 · {mode} · 목표/비목표 가중치 {targetWeight.ToString("0.####", culture)}/" +
-                $"{otherWeight.ToString("0.####", culture)} · 필요한 추가 목표 적중 {requiredCount}개 이상. · 모델 {result.ModelVersion}" +
+                $"{otherWeight.ToString("0.####", culture)} · 필요한 추가 목표 적중 {requiredCount}개 이상" +
+                (selectedTargetNames.Length > 0 ? $" · 선택한 목표 이름: {selectedTargetNames}" : "") +
+                $". · 모델 {result.ModelVersion}" +
                 (allowDuplicates
                     ? " 복원 추첨에서는 기존 확보 상태가 추가 추첨 확률에 영향을 주지 않습니다."
                     : " 남은 후보는 기존 확보 상태를 제외하고 계산합니다.");

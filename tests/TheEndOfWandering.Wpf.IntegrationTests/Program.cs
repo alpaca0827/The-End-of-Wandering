@@ -21,6 +21,7 @@ await RunDiagnosticsLogExportTestsAsync();
 RunEchoStatNormalizationTests();
 RunEchoStatScoringTests();
 RunEchoLibraryScoringTests();
+RunEchoStatCatalogTests();
 RunEchoBuildOptimizationTests();
 RunEchoSubstatProbabilityTests();
 RunEchoSubstatRerollTests();
@@ -1653,6 +1654,41 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
     }
 
     Console.WriteLine("PASS: Reviewed Echo scan import into the un-equipped library, duplicate-stat validation, and transaction rollback.");
+}
+
+static void RunEchoStatCatalogTests()
+{
+    var candidates = EchoStatCatalogRules.SubstatCandidates;
+    Assert(candidates.Count == 20, "OCR 라벨 카탈로그는 확인된 20개 스탯 정의를 포함해야 합니다.");
+    Assert(candidates.Select(item => item.Key).Distinct(StringComparer.OrdinalIgnoreCase).Count() == candidates.Count,
+        "카탈로그 스탯 키는 중복되면 안 됩니다.");
+    Assert(candidates.All(item => !string.IsNullOrWhiteSpace(item.DisplayName)),
+        "카탈로그 표시 이름은 비어 있으면 안 됩니다.");
+    Assert(EchoStatCatalogRules.CatalogVersion == "ocr-label-catalog-v1",
+        "스탯 카탈로그 버전이 고정되어야 합니다.");
+
+    var knownKeys = OcrStatLabelRules.KnownStatKeys;
+    Assert(knownKeys.Count == candidates.Count &&
+           candidates.Select(item => item.Key).OrderBy(key => key, StringComparer.Ordinal)
+               .SequenceEqual(knownKeys.OrderBy(key => key, StringComparer.Ordinal)),
+        "카탈로그 스탯 키 집합은 OCR 라벨 매핑으로 생성되는 키 집합과 일치해야 합니다.");
+
+    Assert(EchoStatCatalogRules.Format("ATK_PCT") == "공격력 백분율", "ATK_PCT 표시 이름");
+    Assert(EchoStatCatalogRules.Format("HEALING_BONUS") == "치유 효과 보너스", "치유 보너스 표시 이름");
+    Assert(EchoStatCatalogRules.Format("HEAL_BONUS") == "치유 효과 보너스", "기존 치유 보너스 별칭 표시 이름");
+    Assert(EchoStatCatalogRules.Format("BASIC_ATK_DMG_BONUS") == "일반 공격 피해 보너스", "일반 공격 피해 보너스 표시 이름");
+    Assert(EchoStatCatalogRules.Format("BASIC_ATTACK_DMG") == "일반 공격 피해 보너스", "기존 일반 공격 별칭 표시 이름");
+    Assert(EchoStatCatalogRules.Format("CUSTOM_STAT") == "CUSTOM STAT", "카탈로그에 없는 키는 밑줄을 공백으로 바꿔 표시해야 합니다.");
+    Assert(EchoStatCatalogRules.Format("  ") == "" && EchoStatCatalogRules.Format(null) == "",
+        "빈 스탯 키는 빈 문자열로 표시해야 합니다.");
+    Assert(EchoStatCatalogRules.FormatSelection(new[] { "ATK_PCT", "CRIT_RATE", "ATK_PCT", "", " " }) ==
+           "공격력 백분율, 크리티컬",
+        "선택한 목표 이름은 중복과 빈 값을 제거해 표시해야 합니다.");
+    Assert(EchoStatCatalogRules.FormatSelection(new[] { "HEAL_BONUS", "HEALING_BONUS" }) == "치유 효과 보너스",
+        "같은 표시 이름으로 정규화되는 별칭은 한 번만 표시해야 합니다.");
+    Assert(EchoStatCatalogRules.FormatSelection(null) == "", "빈 선택은 빈 문자열로 표시해야 합니다.");
+
+    Console.WriteLine("PASS: OCR label echo stat catalog and named target formatting.");
 }
 
 static void RunEchoSubstatProbabilityTests()
