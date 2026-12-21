@@ -308,3 +308,14 @@
 - 부옵션 확률 계산기(`user-assumption-v1`), 가상 조정 시뮬레이터(`user-assumption-reroll-v1`), 에코 최적화 결과(`user-assumption-weights-v1`)에 계산 모델 버전을 표시합니다.
 - 통합 테스트에서 표준 비복원, 조건 이미 충족, 가중치, 복원 추첨, 전체 교체, 단일 후보, 최대 규모 100칸 시나리오와 잘못된 입력 거부를 검증합니다.
 - 실제 Windows 화면의 입력·모드 전환·오류 표시는 로컬 수동 검증이 필요합니다.
+
+
+## 2026-12-21 마이그레이션 전 자동 SQLite 백업 및 복구 검증
+
+- `DatabaseInitializer.CurrentSchemaVersion`(현재 11)을 스키마 버전 단일 기준으로 추가하고 복원 서비스의 지원 버전 검사도 같은 상수를 참조하도록 정리했습니다.
+- 신규 DB(버전 0)와 이미 최신 스키마인 DB는 백업을 만들지 않으며, 구버전 DB를 업그레이드할 때만(`0 < version < CurrentSchemaVersion`) 마이그레이션 전에 SQLite Online Backup API로 자동 백업합니다.
+- 자동 백업 파일은 DB와 같은 폴더에 `<dbname>-pre-migration-v{이전버전}-yyyyMMdd-HHmmss-{8자리난수}.db` 이름으로 생성되며, 기존 `DatabaseBackupService`의 무결성·외래 키 검증을 통과한 뒤 최종 파일로 이동합니다.
+- 백업 생성·검증이 실패하면 업그레이드를 중단하고 스키마 버전과 데이터를 변경하지 않습니다.
+- 성공한 백업 경로는 `DatabaseInitializer.LastPreMigrationBackupPath`에 기록되고, 앱 시작 시 `Database upgraded with pre-migration backup: {경로}` 형식으로 진단 로그에 남습니다.
+- 통합 테스트에서 신규/최신 DB의 백업 미생성, v4→v11 업그레이드 전 백업의 이전 스키마 버전·기존 데이터·이후 테이블 부재·무결성, 업그레이드 후 데이터 보존과 신규 테이블 생성, 최신 DB 재실행 시 추가 백업 없음, 백업 복원 후 최신 스키마 재업그레이드 및 데이터 보존, 백업 검증 실패 시 업그레이드 중단을 검증했습니다.
+- 실제 Windows 화면에서 구버전 DB 파일을 이용한 시작 로그 및 백업 파일 생성 확인은 로컬 수동 검증이 필요합니다.

@@ -12,6 +12,8 @@ using TheEndOfWandering.Application.Abstractions;
 using TheEndOfWandering.Domain.Rules;
 using TheEndOfWandering.Infrastructure.Diagnostics;
 
+const string ResetToVersion4Sql = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7, 8, 9, 10, 11); DROP INDEX IF EXISTS IX_SimulationSteps_Resonator; DROP TABLE IF EXISTS SimulationSteps; DROP INDEX IF EXISTS IX_SimulationPlans_PartyPreset; DROP INDEX IF EXISTS IX_SimulationPlans_UpdatedAt; DROP TABLE IF EXISTS SimulationPlans; DROP TRIGGER IF EXISTS TR_PartyPresetMembers_ValidateBuildInsert; DROP TRIGGER IF EXISTS TR_PartyPresetMembers_ValidateBuildUpdate; DROP INDEX IF EXISTS IX_PartyPresetMembers_UniqueResonator; DROP INDEX IF EXISTS IX_PartyPresetMembers_Resonator; DROP INDEX IF EXISTS IX_PartyPresets_UpdatedAt; DROP TABLE IF EXISTS PartyPresetMembers; DROP TABLE IF EXISTS PartyPresets; DROP INDEX IF EXISTS IX_GameResonators_ReleaseDate_Name; ALTER TABLE GameResonators DROP COLUMN ReleaseDate; DROP INDEX IF EXISTS IX_GameResonators_Rarity_Name; ALTER TABLE GameResonators DROP COLUMN Rarity; ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+
 RunApplicationDataPathTests();
 await RunEchoWeightProfileStoreTestsAsync();
 RunLoggerTests();
@@ -40,7 +42,7 @@ try
     {
         await upgradeConnection.OpenAsync();
         await using var resetVersion = upgradeConnection.CreateCommand();
-        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7, 8, 9, 10, 11); DROP INDEX IF EXISTS IX_SimulationSteps_Resonator; DROP TABLE IF EXISTS SimulationSteps; DROP INDEX IF EXISTS IX_SimulationPlans_PartyPreset; DROP INDEX IF EXISTS IX_SimulationPlans_UpdatedAt; DROP TABLE IF EXISTS SimulationPlans; DROP TRIGGER IF EXISTS TR_PartyPresetMembers_ValidateBuildInsert; DROP TRIGGER IF EXISTS TR_PartyPresetMembers_ValidateBuildUpdate; DROP INDEX IF EXISTS IX_PartyPresetMembers_UniqueResonator; DROP INDEX IF EXISTS IX_PartyPresetMembers_Resonator; DROP INDEX IF EXISTS IX_PartyPresets_UpdatedAt; DROP TABLE IF EXISTS PartyPresetMembers; DROP TABLE IF EXISTS PartyPresets; DROP INDEX IF EXISTS IX_GameResonators_ReleaseDate_Name; ALTER TABLE GameResonators DROP COLUMN ReleaseDate; DROP INDEX IF EXISTS IX_GameResonators_Rarity_Name; ALTER TABLE GameResonators DROP COLUMN Rarity; ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+        resetVersion.CommandText = ResetToVersion4Sql;
         await resetVersion.ExecuteNonQueryAsync();
     }
     await upgradeDatabase.InitializeAsync();
@@ -741,6 +743,8 @@ try
         !afterRollback.Any(x => x.Name == "Temporary Target Only"),
         "마이그레이션 실패 후 원래 DB가 롤백되어야 합니다.");
 
+    await RunPreMigrationBackupTestsAsync(root);
+
     Console.WriteLine("PASS: SQLite initialization, resonator/build/echo application use cases, persistence, confirmation, verification, validation, and foreign keys.");
 }
 finally
@@ -749,6 +753,137 @@ finally
 }
 
 
+
+static async Task RunPreMigrationBackupTestsAsync(string root)
+{
+    var directory = Path.Combine(root, "pre-migration-backup");
+    Directory.CreateDirectory(directory);
+    var databasePath = Path.Combine(directory, "wandering.db");
+    var database = new DatabaseInitializer(databasePath);
+
+    await database.InitializeAsync();
+    Assert(database.LastPreMigrationBackupPath is null,
+        "새 데이터베이스 생성 시 마이그레이션 전 백업을 만들지 않아야 합니다.");
+    Assert(Directory.GetFiles(directory, "*-pre-migration-*.db").Length == 0,
+        "새 데이터베이스 생성 시 마이그레이션 전 백업 파일이 없어야 합니다.");
+
+    await ResetDatabaseToVersion4Async(database);
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var marker = connection.CreateCommand();
+        marker.CommandText =
+            "INSERT INTO GameResonators (GameKey, Name, ElementKey, WeaponTypeKey, PortraitAssetKey, IsAvailable, UpdatedAt) " +
+            "VALUES ('marker:pre-migration', 'Pre-Migration Marker', 'Glacio', 'Sword', NULL, 1, '2026-12-21T00:00:00Z');";
+        await marker.ExecuteNonQueryAsync();
+    }
+
+    await database.InitializeAsync();
+    var backupPath = database.LastPreMigrationBackupPath;
+    Assert(!string.IsNullOrWhiteSpace(backupPath) && File.Exists(backupPath),
+        "기존 스키마를 업그레이드하기 전에 자동 백업 파일을 생성해야 합니다.");
+    Assert(Path.GetFileName(backupPath!).Contains("-pre-migration-v4-", StringComparison.Ordinal),
+        "마이그레이션 전 백업 파일 이름에는 이전 스키마 버전이 포함되어야 합니다.");
+    Assert(string.Equals(Path.GetDirectoryName(Path.GetFullPath(backupPath!)), Path.GetFullPath(directory), StringComparison.OrdinalIgnoreCase),
+        "마이그레이션 전 백업은 데이터베이스와 같은 폴더에 생성되어야 합니다.");
+
+    await using (var backupConnection = new SqliteConnection(new SqliteConnectionStringBuilder
+    {
+        DataSource = backupPath,
+        Mode = SqliteOpenMode.ReadOnly,
+        Pooling = false
+    }.ToString()))
+    {
+        await backupConnection.OpenAsync();
+        await using (var version = backupConnection.CreateCommand())
+        {
+            version.CommandText = "PRAGMA user_version;";
+            Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 4,
+                "마이그레이션 전 백업은 업그레이드 이전 스키마 버전을 보존해야 합니다.");
+        }
+        await using (var marker = backupConnection.CreateCommand())
+        {
+            marker.CommandText = "SELECT COUNT(*) FROM GameResonators WHERE GameKey = 'marker:pre-migration';";
+            Assert(Convert.ToInt32(await marker.ExecuteScalarAsync()) == 1,
+                "마이그레이션 전 백업에 기존 사용자 데이터가 포함되어야 합니다.");
+        }
+        await using (var laterTables = backupConnection.CreateCommand())
+        {
+            laterTables.CommandText =
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('LegacyImportMappings', 'EchoLibrary', 'SimulationPlans');";
+            Assert(Convert.ToInt32(await laterTables.ExecuteScalarAsync()) == 0,
+                "마이그레이션 전 백업에는 이후 버전에서 추가되는 테이블이 없어야 합니다.");
+        }
+        await using (var integrity = backupConnection.CreateCommand())
+        {
+            integrity.CommandText = "PRAGMA integrity_check;";
+            Assert(string.Equals(Convert.ToString(await integrity.ExecuteScalarAsync()), "ok", StringComparison.OrdinalIgnoreCase),
+                "마이그레이션 전 백업은 SQLite 무결성 검사를 통과해야 합니다.");
+        }
+    }
+
+    Assert(await ScalarIntAsync(database, "PRAGMA user_version;") == DatabaseInitializer.CurrentSchemaVersion,
+        "마이그레이션 전 백업 후 대상 데이터베이스는 최신 스키마로 업그레이드되어야 합니다.");
+    Assert(await ScalarIntAsync(database, "SELECT COUNT(*) FROM GameResonators WHERE GameKey = 'marker:pre-migration';") == 1,
+        "업그레이드 후 기존 사용자 데이터가 보존되어야 합니다.");
+    Assert(await ScalarIntAsync(database, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('LegacyImportMappings', 'EchoLibrary', 'SimulationPlans');") == 3,
+        "업그레이드 후 이후 버전 테이블이 생성되어야 합니다.");
+
+    var backupCountAfterUpgrade = Directory.GetFiles(directory, "*-pre-migration-*.db").Length;
+    await database.InitializeAsync();
+    Assert(database.LastPreMigrationBackupPath is null,
+        "이미 최신 스키마인 데이터베이스를 다시 열면 마이그레이션 전 백업을 만들지 않아야 합니다.");
+    Assert(Directory.GetFiles(directory, "*-pre-migration-*.db").Length == backupCountAfterUpgrade,
+        "이미 최신 스키마인 데이터베이스를 다시 열면 백업 파일 수가 늘어나지 않아야 합니다.");
+
+    var restoreService = new DatabaseRestoreService(database);
+    await restoreService.RestoreAsync(backupPath!);
+    Assert(await ScalarIntAsync(database, "PRAGMA user_version;") == DatabaseInitializer.CurrentSchemaVersion,
+        "마이그레이션 전 백업을 복원하면 최신 스키마까지 다시 업그레이드되어야 합니다.");
+    Assert(await ScalarIntAsync(database, "SELECT COUNT(*) FROM GameResonators WHERE GameKey = 'marker:pre-migration';") == 1,
+        "마이그레이션 전 백업 복원 시 기존 사용자 데이터가 보존되어야 합니다.");
+    Assert(await ScalarIntAsync(database, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'EchoLibrary';") == 1,
+        "마이그레이션 전 백업 복원 후 최신 테이블이 생성되어야 합니다.");
+
+    var failingDirectory = Path.Combine(root, "pre-migration-backup-failure");
+    Directory.CreateDirectory(failingDirectory);
+    var failingPath = Path.Combine(failingDirectory, "wandering.db");
+    var failingDatabase = new DatabaseInitializer(failingPath);
+    await failingDatabase.InitializeAsync();
+    await ResetDatabaseToVersion4Async(failingDatabase);
+    await using (var connection = failingDatabase.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var orphan = connection.CreateCommand();
+        orphan.CommandText =
+            "PRAGMA foreign_keys = OFF; " +
+            "INSERT INTO ResonatorBuilds (ResonatorId, CapturedAt, CollectionMethod, Status, CreatedAt) " +
+            "VALUES (999999, '2026-12-21T00:00:00Z', 'Manual', 'Draft', '2026-12-21T00:00:00Z');";
+        await orphan.ExecuteNonQueryAsync();
+    }
+    await ExpectThrows<InvalidDataException>(
+        () => failingDatabase.InitializeAsync(),
+        "마이그레이션 전 백업이 무결성 검사를 통과하지 못하면 업그레이드를 중단해야 합니다.");
+    Assert(failingDatabase.LastPreMigrationBackupPath is null,
+        "백업 생성이 실패하면 마이그레이션 전 백업 경로를 성공으로 기록하지 않아야 합니다.");
+    Assert(await ScalarIntAsync(failingDatabase, "PRAGMA user_version;") == 4,
+        "백업 생성이 실패하면 데이터베이스 스키마 버전이 변경되지 않아야 합니다.");
+    Assert(await ScalarIntAsync(failingDatabase, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('LegacyImportMappings', 'EchoLibrary', 'SimulationPlans');") == 0,
+        "백업 생성이 실패하면 이후 마이그레이션이 적용되지 않아야 합니다.");
+    Assert(Directory.GetFiles(failingDirectory, "*-pre-migration-*.db").Length == 0,
+        "백업 검증 실패 시 불완전한 마이그레이션 전 백업 파일을 남기지 않아야 합니다.");
+
+    Console.WriteLine("PASS: Automatic pre-migration SQLite backup and recovery.");
+}
+
+static async Task ResetDatabaseToVersion4Async(DatabaseInitializer database)
+{
+    await using var connection = database.CreateConnection();
+    await connection.OpenAsync();
+    await using var resetVersion = connection.CreateCommand();
+    resetVersion.CommandText = ResetToVersion4Sql;
+    await resetVersion.ExecuteNonQueryAsync();
+}
 
 static async Task CreateInvalidLegacyDatabaseAsync(string path)
 {

@@ -5,6 +5,8 @@ namespace TheEndOfWandering.Infrastructure.Data;
 
 public sealed class DatabaseInitializer
 {
+    public const int CurrentSchemaVersion = 11;
+
     private static readonly (string Key, string Name, string? ElementKey, int Rarity, string ReleaseDate)[] ResonatorCatalog =
     {
         ("sanhua", "산화", "Glacio", 4, "2024-05-23"),
@@ -72,6 +74,13 @@ public sealed class DatabaseInitializer
 
     public string DatabasePath { get; }
 
+    /// <summary>
+    /// Path of the automatic backup created immediately before an existing
+    /// database is upgraded, or null when no migration backup was needed
+    /// during the most recent <see cref="InitializeAsync"/> call.
+    /// </summary>
+    public string? LastPreMigrationBackupPath { get; private set; }
+
     public DatabaseInitializer(string? databasePath = null)
     {
         DatabasePath = string.IsNullOrWhiteSpace(databasePath)
@@ -92,6 +101,8 @@ public sealed class DatabaseInitializer
 
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
+        LastPreMigrationBackupPath = null;
+
         await using var connection = CreateConnection();
         await connection.OpenAsync(cancellationToken);
 
@@ -108,8 +119,21 @@ public sealed class DatabaseInitializer
 
         var version = await GetVersionAsync(connection, cancellationToken);
 
-        if (version > 11)
+        if (version > CurrentSchemaVersion)
             throw new InvalidOperationException($"지원하지 않는 데이터베이스 버전입니다. 현재 버전: {version}");
+
+        if (version is > 0 and < CurrentSchemaVersion)
+        {
+            // Snapshot the existing schema/data before applying any migration.
+            // If the backup cannot be created or validated, abort the upgrade
+            // instead of risking an unrecoverable migration.
+            var backupPath = Path.Combine(
+                Path.GetDirectoryName(DatabasePath)!,
+                $"{Path.GetFileNameWithoutExtension(DatabasePath)}-pre-migration-v{version}-" +
+                $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}.db");
+            await new DatabaseBackupService(this).CreateBackupAsync(backupPath, cancellationToken);
+            LastPreMigrationBackupPath = backupPath;
+        }
 
         if (version == 0)
         {

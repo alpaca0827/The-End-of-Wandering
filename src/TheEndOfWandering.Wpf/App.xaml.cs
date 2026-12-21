@@ -37,6 +37,8 @@ public partial class App : System.Windows.Application
             Directory.CreateDirectory(Path.Combine(DataPaths.DataDirectory, "EchoImages"));
             Database = new DatabaseInitializer(DataPaths.DatabasePath);
             await Database.InitializeAsync();
+            if (!string.IsNullOrWhiteSpace(Database.LastPreMigrationBackupPath))
+                _logger?.Info($"Database upgraded with pre-migration backup: {Database.LastPreMigrationBackupPath}");
             var resonatorUseCases = new ResonatorUseCases(new ResonatorRepository(Database));
             var buildUseCases = new BuildUseCases(new BuildRepository(Database));
             var echoUseCases = new EchoUseCases(new EchoRepository(Database));
