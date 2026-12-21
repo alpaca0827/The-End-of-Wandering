@@ -254,6 +254,20 @@ try
     var batchSaved = (await echoLibrary.GetAllAsync()).Where(x => x.NameRaw.StartsWith("Batch Echo")).ToList();
     Assert(batchSaved.Count == 2 && batchSaved.All(x => x.MainStat.StatKey.Length > 0),
         "에코 보관함 일괄 복원은 여러 에코와 옵션을 함께 저장해야 합니다.");
+
+    var optimizerFixtureId = await echoLibrary.AddAsync(
+        "Optimizer use case fixture", 1, "optimizer-usecase-test", 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 17 });
+    var optimizedBuild = await echoLibrary.OptimizeBuildAsync(
+        new EchoBuildOptimizationRequest(
+            1, 1,
+            new Dictionary<string, double> { ["ATK"] = 1 },
+            "optimizer-usecase-test", 1));
+    Assert(optimizedBuild is not null &&
+        optimizedBuild.SelectedEchoes.Count == 1 &&
+        optimizedBuild.SelectedEchoes[0].Echo.Id == optimizerFixtureId,
+        "에코 보관함 유스케이스는 저장소 데이터를 읽어 최적화 결과를 반환해야 합니다.");
+    await echoLibrary.DeleteAsync(optimizerFixtureId);
     var beforeInvalidBatch = (await echoLibrary.GetAllAsync()).Count;
     await ExpectThrows<ArgumentException>(() => echoLibrary.AddManyAsync(new[]
     {
