@@ -1122,8 +1122,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
             foreach (var item in result.SelectedEchoes)
                 EchoBuildOptimizationResults.Add(item);
 
+            var setSummary = result.RequiredSetKey is null
+                ? "세트 조건 없음"
+                : $"{result.RequiredSetKey} {result.RequiredSetPieceCount}개";
             EchoBuildOptimizationMessage =
-                $"추천 점수 {result.TotalScore:0.##} · 총 코스트 {result.TotalCost} · 세트 {result.RequiredSetPieceCount}개" +
+                $"추천 점수 {result.TotalScore:0.##} · 총 코스트 {result.TotalCost} · {setSummary}" +
                 (result.ExcludedUnknownCostCount > 0
                     ? $" · 코스트 미확인 {result.ExcludedUnknownCostCount}개 제외"
                     : "");
