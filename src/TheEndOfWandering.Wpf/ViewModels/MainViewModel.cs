@@ -63,6 +63,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _echoLibraryWeightsText = "";
     private string _echoLibraryScoreMessage = "사용자 지정 가중치를 입력하면 에코를 점수순으로 정렬합니다.";
     private IReadOnlyDictionary<long, double> _echoLibraryScores = new Dictionary<long, double>();
+    private string _echoOptimizationEchoCount = "5";
+    private string _echoOptimizationMaximumCost = "12";
+    private string _echoOptimizationRequiredSetKey = "";
+    private string _echoOptimizationMinimumSetPieces = "2";
+    private string _echoBuildOptimizationMessage = "현재 보관함과 사용자 지정 가중치로 에코 조합을 계산합니다.";
+    private long _echoBuildOptimizationVersion;
     private readonly ScanUseCases _scanUseCases;
     private readonly ScanReviewUseCases _scanReviewUseCases;
     private readonly EchoScanImportUseCases _echoScanImportUseCases;
@@ -161,6 +167,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<int> EchoSlotOptions { get; } = new() { 1, 2, 3, 4, 5 };
     public ObservableCollection<EchoStatInput> EchoSubStats { get; } = new();
     public ObservableCollection<EchoLibraryRecord> EchoLibrary { get; } = new();
+    public ObservableCollection<EchoLibraryScore> EchoBuildOptimizationResults { get; } = new();
     public ICollectionView EchoLibraryView { get; }
     public ObservableCollection<string> EchoLibraryCostOptions { get; } = new() { "전체", "0", "1", "2", "3", "4" };
     public ObservableCollection<string> EchoLibrarySetOptions { get; } = new() { "전체" };
@@ -179,8 +186,37 @@ public sealed class MainViewModel : INotifyPropertyChanged
             ApplyEchoLibrarySort();
         }
     }
-    public string EchoLibraryWeightsText { get => _echoLibraryWeightsText; set => SetField(ref _echoLibraryWeightsText, value); }
+    public string EchoLibraryWeightsText
+    {
+        get => _echoLibraryWeightsText;
+        set { if (SetField(ref _echoLibraryWeightsText, value)) InvalidateEchoBuildOptimization(); }
+    }
     public string EchoLibraryScoreMessage { get => _echoLibraryScoreMessage; private set => SetField(ref _echoLibraryScoreMessage, value); }
+    public string EchoOptimizationEchoCount
+    {
+        get => _echoOptimizationEchoCount;
+        set { if (SetField(ref _echoOptimizationEchoCount, value)) InvalidateEchoBuildOptimization(); }
+    }
+    public string EchoOptimizationMaximumCost
+    {
+        get => _echoOptimizationMaximumCost;
+        set { if (SetField(ref _echoOptimizationMaximumCost, value)) InvalidateEchoBuildOptimization(); }
+    }
+    public string EchoOptimizationRequiredSetKey
+    {
+        get => _echoOptimizationRequiredSetKey;
+        set { if (SetField(ref _echoOptimizationRequiredSetKey, value)) InvalidateEchoBuildOptimization(); }
+    }
+    public string EchoOptimizationMinimumSetPieces
+    {
+        get => _echoOptimizationMinimumSetPieces;
+        set { if (SetField(ref _echoOptimizationMinimumSetPieces, value)) InvalidateEchoBuildOptimization(); }
+    }
+    public string EchoBuildOptimizationMessage
+    {
+        get => _echoBuildOptimizationMessage;
+        private set => SetField(ref _echoBuildOptimizationMessage, value);
+    }
     public ScanScreenType SelectedScanScreenType
     {
         get => _selectedScanScreenType;
@@ -1047,6 +1083,69 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public async Task OptimizeEchoBuildAsync()
+    {
+        var optimizationVersion = ++_echoBuildOptimizationVersion;
+        var libraryVersion = _echoLibraryLoadVersion;
+        try
+        {
+            if (!int.TryParse(EchoOptimizationEchoCount, out var echoCount) || echoCount is < 1 or > 5)
+                throw new ArgumentException("에코 개수는 1~5 범위로 입력해 주세요.");
+            if (!int.TryParse(EchoOptimizationMaximumCost, out var maximumCost) || maximumCost is < 0 or > 20)
+                throw new ArgumentException("총 코스트 제한은 0~20 범위로 입력해 주세요.");
+
+            var weights = EchoStatWeightProfileRules.Parse(EchoLibraryWeightsText);
+            var requiredSetKey = string.IsNullOrWhiteSpace(EchoOptimizationRequiredSetKey)
+                ? null
+                : EchoOptimizationRequiredSetKey.Trim();
+            var minimumSetPieces = 0;
+            if (requiredSetKey is not null &&
+                (!int.TryParse(EchoOptimizationMinimumSetPieces, out minimumSetPieces) ||
+                 minimumSetPieces < 1 || minimumSetPieces > echoCount))
+                throw new ArgumentException("최소 세트 개수는 1부터 선택 에코 개수까지 입력해 주세요.");
+
+            var result = await _echoLibraryUseCases.OptimizeBuildAsync(
+                new EchoBuildOptimizationRequest(
+                    echoCount, maximumCost, weights, requiredSetKey, minimumSetPieces));
+
+            if (optimizationVersion != _echoBuildOptimizationVersion ||
+                libraryVersion != _echoLibraryLoadVersion)
+                return;
+
+            EchoBuildOptimizationResults.Clear();
+            if (result is null)
+            {
+                EchoBuildOptimizationMessage = "조건을 만족하는 조합을 찾지 못했습니다. 에코 수, 코스트, 세트 조건을 확인해 주세요.";
+                return;
+            }
+
+            foreach (var item in result.SelectedEchoes)
+                EchoBuildOptimizationResults.Add(item);
+
+            EchoBuildOptimizationMessage =
+                $"추천 점수 {result.TotalScore:0.##} · 총 코스트 {result.TotalCost} · 세트 {result.RequiredSetPieceCount}개" +
+                (result.ExcludedUnknownCostCount > 0
+                    ? $" · 코스트 미확인 {result.ExcludedUnknownCostCount}개 제외"
+                    : "");
+        }
+        catch (Exception ex)
+        {
+            if (optimizationVersion != _echoBuildOptimizationVersion ||
+                libraryVersion != _echoLibraryLoadVersion)
+                return;
+
+            EchoBuildOptimizationResults.Clear();
+            EchoBuildOptimizationMessage = $"최적화할 수 없습니다: {ex.Message}";
+        }
+    }
+
+    private void InvalidateEchoBuildOptimization()
+    {
+        _echoBuildOptimizationVersion++;
+        EchoBuildOptimizationResults.Clear();
+        EchoBuildOptimizationMessage = "입력값이 변경되었습니다. 다시 계산해 주세요.";
+    }
+
     private async Task RefreshEchoLibraryScoresAsync(long libraryVersion)
     {
         var scoreVersion = ++_echoLibraryScoreLoadVersion;
@@ -1114,6 +1213,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         var loadVersion = ++_echoLibraryLoadVersion;
         _echoLibraryScoreLoadVersion++;
+        _echoBuildOptimizationVersion++;
+        EchoBuildOptimizationResults.Clear();
+        EchoBuildOptimizationMessage = "보관함이 갱신되었습니다. 최적화를 다시 실행해 주세요.";
         IReadOnlyList<EchoLibraryRecord> items;
         try
         {
