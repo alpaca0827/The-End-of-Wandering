@@ -1016,12 +1016,12 @@
                                         <TextBlock Text="LIBRARY" Style="{StaticResource Eyebrow}" />
                                         <TextBlock Text="에코 보관함" Style="{StaticResource Heading}" Margin="0,5,0,4" />
                                         <TextBlock Text="보관한 에코를 다시 선택한 빌드의 슬롯에 적용할 수 있습니다." Style="{StaticResource Caption}" Margin="0,0,0,12" />
-                                        <TextBox Text="{Binding EchoLibrarySearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="에코 이름, 세트, 주옵션 또는 부옵션의 스탯 이름·값 검색" />
+                                        <TextBox Text="{Binding EchoLibrarySearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="에코 이름, 세트, 주옵션·부옵션의 스탯 키·한국어 표시 이름·값 검색 (예: 공격력 백분율, 크리티컬 피해)" />
                                         <TextBlock Text="사용자 지정 스탯 가중치" Style="{StaticResource Eyebrow}" Margin="0,12,0,5" />
                                         <TextBox Text="{Binding EchoLibraryWeightsText, UpdateSourceTrigger=PropertyChanged}"
                                                  AcceptsReturn="True" Height="58" TextWrapping="Wrap"
                                                  VerticalScrollBarVisibility="Auto"
-                                                 ToolTip="한 줄에 스탯 키=가중치 형식으로 입력하세요. 예: CRIT_RATE=2" />
+                                                 ToolTip="한 줄에 스탯 키 또는 한국어 표시 이름=가중치 형식으로 입력하세요. 예: CRIT_RATE=2 또는 크리티컬=2 (공백은 무시하며 같은 스탯의 중복 입력은 거부합니다)" />
                                         <DockPanel Margin="0,6,0,0">
                                             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                                 <Button Content="가중치 저장" Click="SaveEchoLibraryWeights_Click"

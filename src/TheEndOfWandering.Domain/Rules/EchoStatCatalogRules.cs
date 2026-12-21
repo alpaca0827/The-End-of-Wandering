@@ -12,6 +12,57 @@ public static class EchoStatCatalogRules
 {
     public const string CatalogVersion = "ocr-label-catalog-v1";
 
+    public static bool IsKnownKey(string? statKey) => TryNormalizeKey(statKey, out _);
+
+    public static string NormalizeKey(string? statKey)
+    {
+        if (string.IsNullOrWhiteSpace(statKey))
+            return "";
+
+        return TryNormalizeKey(statKey, out var normalizedKey)
+            ? normalizedKey
+            : statKey.Trim();
+    }
+
+    /// <summary>
+    /// Maps a canonical key, legacy key alias, or Korean display name (ignoring
+    /// whitespace and case) to its canonical key. Unknown inputs return false
+    /// with the trimmed input preserved so callers can keep legacy keys as-is.
+    /// </summary>
+    public static bool TryNormalizeKey(string? statKey, out string normalizedKey)
+    {
+        normalizedKey = "";
+        if (string.IsNullOrWhiteSpace(statKey))
+            return false;
+
+        var trimmed = statKey.Trim();
+        if (CanonicalKeys.TryGetValue(trimmed, out var canonicalKey))
+        {
+            normalizedKey = canonicalKey;
+            return true;
+        }
+
+        var compact = RemoveWhitespace(trimmed);
+        if (compact.Length > 0 && CanonicalKeys.TryGetValue(compact, out canonicalKey))
+        {
+            normalizedKey = canonicalKey;
+            return true;
+        }
+
+        normalizedKey = trimmed;
+        return false;
+    }
+
+    public static IReadOnlyList<string> GetKnownAliases(string? statKey)
+    {
+        if (!TryNormalizeKey(statKey, out var canonicalKey))
+            return Array.Empty<string>();
+
+        return AliasesByCanonicalKey.TryGetValue(canonicalKey, out var aliases)
+            ? aliases
+            : Array.Empty<string>();
+    }
+
     private static readonly (string Key, string DisplayName)[] Definitions =
     {
         ("HP", "HP"),
@@ -36,10 +87,30 @@ public static class EchoStatCatalogRules
         ("HAVOC_DMG_BONUS", "인멸 피해 보너스")
     };
 
+    private static readonly (string Alias, string CanonicalKey)[] KeyAliases =
+    {
+        ("HEAL_BONUS", "HEALING_BONUS"),
+        ("BASIC_ATTACK_DMG", "BASIC_ATK_DMG_BONUS"),
+        ("HEAVY_ATTACK_DMG", "HEAVY_ATK_DMG_BONUS"),
+        ("SKILL_DMG", "SKILL_DMG_BONUS"),
+        ("LIBERATION_DMG", "LIBERATION_DMG_BONUS"),
+        ("GLACIO_DMG", "GLACIO_DMG_BONUS"),
+        ("FUSION_DMG", "FUSION_DMG_BONUS"),
+        ("ELECTRO_DMG", "ELECTRO_DMG_BONUS"),
+        ("AERO_DMG", "AERO_DMG_BONUS"),
+        ("SPECTRO_DMG", "SPECTRO_DMG_BONUS"),
+        ("HAVOC_DMG", "HAVOC_DMG_BONUS")
+    };
+
     private static readonly IReadOnlyList<EchoStatDefinition> CandidateList =
         Definitions.Select(item => new EchoStatDefinition(item.Key, item.DisplayName)).ToArray();
 
     private static readonly IReadOnlyDictionary<string, string> DisplayNames = BuildDisplayNames();
+
+    private static readonly IReadOnlyDictionary<string, string> CanonicalKeys = BuildCanonicalKeys();
+
+    private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> AliasesByCanonicalKey =
+        BuildAliasesByCanonicalKey();
 
     /// <summary>
     /// Known stat keys in a stable UI order. All keys must come from
@@ -83,19 +154,35 @@ public static class EchoStatCatalogRules
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, displayName) in Definitions)
             names[key] = displayName;
-
-        // Legacy/alias keys used by older stored rows or converters.
-        names["HEAL_BONUS"] = names["HEALING_BONUS"];
-        names["BASIC_ATTACK_DMG"] = names["BASIC_ATK_DMG_BONUS"];
-        names["HEAVY_ATTACK_DMG"] = names["HEAVY_ATK_DMG_BONUS"];
-        names["SKILL_DMG"] = names["SKILL_DMG_BONUS"];
-        names["LIBERATION_DMG"] = names["LIBERATION_DMG_BONUS"];
-        names["GLACIO_DMG"] = names["GLACIO_DMG_BONUS"];
-        names["FUSION_DMG"] = names["FUSION_DMG_BONUS"];
-        names["ELECTRO_DMG"] = names["ELECTRO_DMG_BONUS"];
-        names["AERO_DMG"] = names["AERO_DMG_BONUS"];
-        names["SPECTRO_DMG"] = names["SPECTRO_DMG_BONUS"];
-        names["HAVOC_DMG"] = names["HAVOC_DMG_BONUS"];
+        foreach (var (alias, canonicalKey) in KeyAliases)
+            names[alias] = names[canonicalKey];
         return names;
     }
+
+    private static IReadOnlyDictionary<string, string> BuildCanonicalKeys()
+    {
+        var keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, displayName) in Definitions)
+        {
+            keys[key] = key;
+            var compactDisplayName = RemoveWhitespace(displayName);
+            if (compactDisplayName.Length > 0)
+                keys[compactDisplayName] = key;
+        }
+
+        foreach (var (alias, canonicalKey) in KeyAliases)
+            keys[alias] = canonicalKey;
+        return keys;
+    }
+
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>> BuildAliasesByCanonicalKey()
+    {
+        var aliases = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in KeyAliases.GroupBy(item => item.CanonicalKey, StringComparer.OrdinalIgnoreCase))
+            aliases[group.Key] = group.Select(item => item.Alias).ToArray();
+        return aliases;
+    }
+
+    private static string RemoveWhitespace(string value) =>
+        string.Concat(value.Where(c => !char.IsWhiteSpace(c)));
 }

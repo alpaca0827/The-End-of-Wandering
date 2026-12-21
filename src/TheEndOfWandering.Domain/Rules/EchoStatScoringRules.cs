@@ -23,7 +23,7 @@ public static class EchoStatScoringRules
             {
                 if (string.IsNullOrWhiteSpace(stat.StatKey))
                     throw new ArgumentException("스탯 키는 비어 있을 수 없습니다.", nameof(stats));
-                return (Key: stat.StatKey.Trim(), Stat: stat);
+                return (Key: EchoStatCatalogRules.NormalizeKey(stat.StatKey), Stat: stat);
             })
             .ToArray();
 
@@ -38,7 +38,9 @@ public static class EchoStatScoringRules
             if (!double.IsFinite(pair.Value))
                 throw new ArgumentException("가중치는 유한한 숫자여야 합니다.", nameof(weights));
 
-            var key = pair.Key.Trim();
+            var key = EchoStatCatalogRules.NormalizeKey(pair.Key);
+            if (key.Length == 0)
+                throw new ArgumentException("가중치 스탯 키는 비어 있을 수 없습니다.", nameof(weights));
             if (!normalizedWeights.TryAdd(key, pair.Value))
                 throw new ArgumentException("정규화 후 중복되는 가중치 스탯 키가 있습니다.", nameof(weights));
         }

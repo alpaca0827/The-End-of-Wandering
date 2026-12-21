@@ -18,7 +18,7 @@ public static class EchoStatWeightProfileRules
             if (separator <= 0 || separator != entry.LastIndexOf('='))
                 throw new FormatException($"가중치 형식이 올바르지 않습니다: {entry.Trim()}");
 
-            var key = entry[..separator].Trim();
+            var key = EchoStatCatalogRules.NormalizeKey(entry[..separator]);
             var rawWeight = entry[(separator + 1)..].Trim();
             if (key.Length == 0 ||
                 !double.TryParse(rawWeight, NumberStyles.Float, CultureInfo.InvariantCulture, out var weight) ||

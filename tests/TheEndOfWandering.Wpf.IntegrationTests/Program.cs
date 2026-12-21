@@ -1688,6 +1688,44 @@ static void RunEchoStatCatalogTests()
         "같은 표시 이름으로 정규화되는 별칭은 한 번만 표시해야 합니다.");
     Assert(EchoStatCatalogRules.FormatSelection(null) == "", "빈 선택은 빈 문자열로 표시해야 합니다.");
 
+    Assert(EchoStatCatalogRules.TryNormalizeKey(" atk_pct ", out var normalizedKey) &&
+        normalizedKey == "ATK_PCT",
+        "카탈로그 키는 앞뒤 공백과 대소문자를 정규화해야 합니다.");
+    Assert(EchoStatCatalogRules.TryNormalizeKey("HEAL_BONUS", out normalizedKey) &&
+        normalizedKey == "HEALING_BONUS" &&
+        EchoStatCatalogRules.TryNormalizeKey("BASIC_ATTACK_DMG", out normalizedKey) &&
+        normalizedKey == "BASIC_ATK_DMG_BONUS",
+        "기존 별칭 키는 카탈로그의 정규 키로 정규화해야 합니다.");
+    Assert(EchoStatCatalogRules.TryNormalizeKey("공격력 백분율", out normalizedKey) &&
+        normalizedKey == "ATK_PCT" &&
+        EchoStatCatalogRules.TryNormalizeKey("  공격력   백분율  ", out normalizedKey) &&
+        normalizedKey == "ATK_PCT" &&
+        EchoStatCatalogRules.TryNormalizeKey("치유효과보너스", out normalizedKey) &&
+        normalizedKey == "HEALING_BONUS",
+        "한국어 표시 이름은 공백 유무와 관계없이 정규 키로 정규화해야 합니다.");
+    Assert(EchoStatCatalogRules.NormalizeKey("크리티컬") == "CRIT_RATE" &&
+        EchoStatCatalogRules.NormalizeKey(" BASIC_ATTACK_DMG ") == "BASIC_ATK_DMG_BONUS",
+        "NormalizeKey는 표시 이름과 별칭을 정규 키로 변환해야 합니다.");
+    Assert(!EchoStatCatalogRules.TryNormalizeKey(" CUSTOM_STAT ", out var unknownKey) &&
+        unknownKey == "CUSTOM_STAT" &&
+        EchoStatCatalogRules.NormalizeKey(" CUSTOM_STAT ") == "CUSTOM_STAT",
+        "카탈로그에 없는 키는 추측하지 않고 앞뒤 공백만 제거해 보존해야 합니다.");
+    Assert(!EchoStatCatalogRules.TryNormalizeKey("  ", out var blankKey) && blankKey == "" &&
+        !EchoStatCatalogRules.TryNormalizeKey(null, out var nullKey) && nullKey == "" &&
+        EchoStatCatalogRules.NormalizeKey(null) == "" && EchoStatCatalogRules.NormalizeKey("  ") == "",
+        "빈 키는 정규화할 수 없어야 합니다.");
+    Assert(EchoStatCatalogRules.IsKnownKey("공격력") &&
+        EchoStatCatalogRules.IsKnownKey("ATK_PCT") &&
+        EchoStatCatalogRules.IsKnownKey("HEAL_BONUS") &&
+        !EchoStatCatalogRules.IsKnownKey("CUSTOM_STAT") &&
+        !EchoStatCatalogRules.IsKnownKey(""),
+        "IsKnownKey는 카탈로그 키·별칭·표시 이름만 알려진 키로 판단해야 합니다.");
+    Assert(EchoStatCatalogRules.GetKnownAliases("HEALING_BONUS").SequenceEqual(new[] { "HEAL_BONUS" }) &&
+        EchoStatCatalogRules.GetKnownAliases("치유 효과 보너스").SequenceEqual(new[] { "HEAL_BONUS" }) &&
+        EchoStatCatalogRules.GetKnownAliases("ATK").Count == 0 &&
+        EchoStatCatalogRules.GetKnownAliases("CUSTOM_STAT").Count == 0,
+        "정규 키에 연결된 기존 별칭만 조회해야 합니다.");
+
     Console.WriteLine("PASS: OCR label echo stat catalog and named target formatting.");
 }
 
@@ -2179,6 +2217,30 @@ static void RunEchoStatWeightProfileTests()
         () => EchoStatWeightProfileRules.Parse("ATK=1\natk=2"),
         "대소문자 무시 중복 가중치 키를 거부해야 합니다.");
     ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("공격력=1\nATK=2"),
+        "한국어 표시 이름과 정규 키가 같은 스탯이면 중복 가중치로 거부해야 합니다.");
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("HEAL_BONUS=1\nHEALING_BONUS=2"),
+        "기존 별칭 키와 정규 키가 같은 스탯이면 중복 가중치로 거부해야 합니다.");
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("치유 효과 보너스=1\nheal_bonus=2"),
+        "표시 이름과 별칭이 같은 스탯이면 중복 가중치로 거부해야 합니다.");
+    ExpectThrowsSync<FormatException>(
+        () => EchoStatWeightProfileRules.Parse("CUSTOM_STAT=1\ncustom_stat=2"),
+        "카탈로그에 없는 키도 대소문자 무시 중복 가중치를 거부해야 합니다.");
+
+    var named = EchoStatWeightProfileRules.Parse(
+        "크리티컬=2\n공격력 백분율 = 1.5; BASIC_ATTACK_DMG=0.5\nCUSTOM_STAT=3");
+    Assert(named.Count == 4 &&
+        named["CRIT_RATE"] == 2 &&
+        named["ATK_PCT"] == 1.5 &&
+        named["BASIC_ATK_DMG_BONUS"] == 0.5 &&
+        named["custom_stat"] == 3,
+        "가중치 프로필은 한국어 표시 이름과 기존 별칭을 정규 키로 변환하고 알 수 없는 키는 보존해야 합니다.");
+    var compactNamed = EchoStatWeightProfileRules.Parse("치유효과보너스=0.5");
+    Assert(compactNamed.Count == 1 && compactNamed["HEALING_BONUS"] == 0.5,
+        "공백을 제거한 한국어 표시 이름도 가중치 키로 사용할 수 있어야 합니다.");
+    ExpectThrowsSync<FormatException>(
         () => EchoStatWeightProfileRules.Parse("ATK=NaN"),
         "NaN 가중치를 프로필에서 거부해야 합니다.");
     ExpectThrowsSync<FormatException>(
@@ -2461,6 +2523,54 @@ static void RunEchoStatScoringTests()
         new Dictionary<string, double> { ["ATK"] = 2 }),
         "가중치 적용 결과가 숫자 범위를 넘으면 거부해야 합니다.");
 
+    var namedWeights = EchoStatScoringRules.Calculate(
+        new[]
+        {
+            new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 10 },
+            new EchoStatInput { StatKey = "HEAL_BONUS", NumericValue = 5 },
+            new EchoStatInput { StatKey = "BASIC_ATTACK_DMG", NumericValue = 4 },
+            new EchoStatInput { StatKey = "CUSTOM_STAT", NumericValue = 2 }
+        },
+        new Dictionary<string, double>
+        {
+            ["크리티컬"] = 2,
+            ["치유 효과 보너스"] = 1,
+            ["BASIC_ATK_DMG_BONUS"] = 3,
+            ["custom_stat"] = 0.5,
+            ["DEF_PCT"] = 1
+        });
+    Assert(Math.Abs(namedWeights.TotalScore - 38) < 0.000001 &&
+        namedWeights.Contributions.Select(item => item.StatKey)
+            .SequenceEqual(new[] { "CRIT_RATE", "HEALING_BONUS", "BASIC_ATK_DMG_BONUS", "CUSTOM_STAT" }) &&
+        namedWeights.UnusedWeightKeys.SequenceEqual(new[] { "DEF_PCT" }),
+        "한국어 표시 이름과 기존 별칭 키 가중치를 정규 키·별칭 스탯에 동일하게 적용하고 기여도 키도 정규화해야 합니다.");
+
+    var displayStatKey = EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = " 공격력 백분율 ", NumericValue = 10 } },
+        new Dictionary<string, double> { ["ATK_PCT"] = 2 });
+    Assert(displayStatKey.TotalScore == 20 &&
+        displayStatKey.Contributions.Count == 1 &&
+        displayStatKey.Contributions[0].StatKey == "ATK_PCT",
+        "스탯 키에 한국어 표시 이름이 들어와도 정규 키로 계산해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[] { new EchoStatInput { StatKey = "ATK", NumericValue = 10 } },
+        new Dictionary<string, double>
+        {
+            ["ATK"] = 1,
+            ["공격력"] = 2
+        }),
+        "정규 키와 표시 이름이 같은 스탯을 가리키면 중복 가중치로 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(() => EchoStatScoringRules.Calculate(
+        new[]
+        {
+            new EchoStatInput { StatKey = "HEAL_BONUS", NumericValue = 10 },
+            new EchoStatInput { StatKey = "HEALING_BONUS", NumericValue = 20 }
+        },
+        new Dictionary<string, double> { ["HEALING_BONUS"] = 1 }),
+        "정규화 후 같은 스탯이 되는 별칭 스탯 키가 중복되면 거부해야 합니다.");
+
     Console.WriteLine("PASS: Configurable echo stat scoring.");
 }
 
@@ -2515,7 +2625,9 @@ static void RunDomainRuleTests()
         SubStats = new List<EchoStatInput>
         {
             new() { StatKey = "ATK_PERCENT", RawValue = "7.9%", NumericValue = 7.9, Unit = "%" },
-            new() { StatKey = "ENERGY_REGEN", RawValue = "12.4%", NumericValue = 12.4, Unit = "%" }
+            new() { StatKey = "ENERGY_REGEN", RawValue = "12.4%", NumericValue = 12.4, Unit = "%" },
+            new() { StatKey = "HEAL_BONUS", RawValue = "10.0%", NumericValue = 10.0, Unit = "%" },
+            new() { StatKey = "BASIC_ATK_DMG_BONUS", RawValue = "6.0%", NumericValue = 6.0, Unit = "%" }
         }
     };
     Assert(EchoLibrarySearchRules.Matches(searchableEcho, "Tempest") &&
@@ -2532,6 +2644,20 @@ static void RunDomainRuleTests()
     Assert(EchoLibrarySearchRules.Matches(searchableEcho, "energy_regen") &&
         EchoLibrarySearchRules.Matches(searchableEcho, "%"),
         "부옵션 키와 단위를 대소문자 구분 없이 검색해야 합니다.");
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "크리티컬 피해") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "크리티컬피해") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "공명 효율") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "공명효율") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "치유 효과 보너스") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "치유효과보너스"),
+        "주옵션·부옵션의 카탈로그 한국어 표시 이름을 공백 유무와 관계없이 검색해야 합니다.");
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "HEALING_BONUS") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "heal_bonus") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "basic_attack_dmg"),
+        "정규 키와 기존 별칭 키를 검색해야 합니다.");
+    Assert(EchoLibrarySearchRules.Matches(searchableEcho, "tempestmephis") &&
+        EchoLibrarySearchRules.Matches(searchableEcho, "sierragale"),
+        "에코 이름과 세트 이름도 공백을 무시하고 검색해야 합니다.");
     Assert(EchoLibrarySearchRules.Matches(searchableEcho, "  Tempest  ") &&
         EchoLibrarySearchRules.Matches(searchableEcho, "") &&
         EchoLibrarySearchRules.Matches(searchableEcho, "   "),
