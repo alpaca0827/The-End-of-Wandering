@@ -1029,6 +1029,55 @@
                                             <TextBlock Text="{Binding EchoLibraryScoreMessage}" Style="{StaticResource Caption}"
                                                        TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
                                         </DockPanel>
+                                        <Expander Header="보관함 기반 에코 조합 최적화" IsExpanded="False" Margin="0,10,0,0">
+                                            <StackPanel Margin="4,8,4,0">
+                                                <UniformGrid Columns="3">
+                                                    <StackPanel Margin="0,0,4,0">
+                                                        <TextBlock Text="에코 개수 (1~5)" Style="{StaticResource FieldLabel}" />
+                                                        <TextBox Text="{Binding EchoOptimizationEchoCount, UpdateSourceTrigger=PropertyChanged}" />
+                                                    </StackPanel>
+                                                    <StackPanel Margin="2,0">
+                                                        <TextBlock Text="총 코스트 제한 (0~20)" Style="{StaticResource FieldLabel}" />
+                                                        <TextBox Text="{Binding EchoOptimizationMaximumCost, UpdateSourceTrigger=PropertyChanged}" />
+                                                    </StackPanel>
+                                                    <StackPanel Margin="4,0,0,0">
+                                                        <TextBlock Text="최소 세트 개수" Style="{StaticResource FieldLabel}" />
+                                                        <TextBox Text="{Binding EchoOptimizationMinimumSetPieces, UpdateSourceTrigger=PropertyChanged}" />
+                                                    </StackPanel>
+                                                </UniformGrid>
+                                                <TextBlock Text="목표 세트 키 (선택)" Style="{StaticResource FieldLabel}" Margin="2,8,0,5" />
+                                                <TextBox Text="{Binding EchoOptimizationRequiredSetKey, UpdateSourceTrigger=PropertyChanged}"
+                                                         ToolTip="비워 두면 세트 개수 조건 없이 점수와 코스트만으로 계산합니다." />
+                                                <Button Content="보관함에서 최적 조합 계산" Click="OptimizeEchoBuild_Click"
+                                                        Style="{StaticResource PrimaryButton}" Margin="0,8,0,0" />
+                                                <TextBlock Text="{Binding EchoBuildOptimizationMessage}" Style="{StaticResource Caption}"
+                                                           TextWrapping="Wrap" Margin="0,8,0,0" />
+                                                <ItemsControl ItemsSource="{Binding EchoBuildOptimizationResults}" Margin="0,8,0,0">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border Style="{StaticResource InsetCard}" Margin="0,0,0,5" Padding="10,7">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="{Binding Echo.NameRaw}" FontSize="11" FontWeight="SemiBold" />
+                                                                        <TextBlock Text="{Binding Echo.SetKey}" FontSize="9.5" Foreground="{StaticResource MutedTextBrush}" />
+                                                                    </StackPanel>
+                                                                    <StackPanel Grid.Column="1" HorizontalAlignment="Right">
+                                                                        <TextBlock Text="{Binding Score.TotalScore, StringFormat='점수 {0:0.##}'}"
+                                                                                   FontSize="10" Foreground="{StaticResource AccentBrush}" />
+                                                                        <TextBlock Text="{Binding Echo.Cost, StringFormat='코스트 {0}'}"
+                                                                                   FontSize="9.5" Foreground="{StaticResource MutedTextBrush}" />
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Expander>
                                         <UniformGrid Columns="3" Margin="0,8,0,0">
                                             <ComboBox ItemsSource="{Binding EchoLibraryCostOptions}" SelectedItem="{Binding SelectedEchoLibraryCost, Mode=TwoWay}"
                                                       ToolTip="코스트 필터" Margin="0,0,4,0" />
