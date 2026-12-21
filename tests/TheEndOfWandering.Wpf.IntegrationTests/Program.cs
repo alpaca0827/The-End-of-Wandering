@@ -21,6 +21,7 @@ RunEchoStatScoringTests();
 RunEchoLibraryScoringTests();
 RunEchoBuildOptimizationTests();
 RunEchoSubstatProbabilityTests();
+RunEchoSubstatRerollTests();
 RunEchoStatWeightProfileTests();
 RunDomainRuleTests();
 await RunScanUseCaseTestsAsync();
@@ -1528,6 +1529,8 @@ static void RunEchoSubstatProbabilityTests()
         AdditionalDrawCount = 3,
         RequiredAdditionalTargetHits = 1
     });
+    Assert(standard.ModelVersion == EchoSubstatProbabilityRules.ModelVersion,
+        "확률 결과는 적용된 계산 모델 버전을 포함해야 합니다.");
     AssertNear(standard.ProbabilityAtLeastRequired, 1 - 56d / 120d, 1e-9,
         "중복 없는 균등 추첨에서 목표 1개 이상 확률은 초기하분포와 일치해야 합니다.");
     AssertNear(standard.ExpectedAdditionalTargetHits, 0.6, 1e-9,
@@ -1709,6 +1712,273 @@ static void AssertNear(double actual, double expected, double tolerance, string 
 {
     Assert(double.IsFinite(actual) && Math.Abs(actual - expected) <= tolerance,
         $"{message} (actual={actual:G17}, expected={expected:G17})");
+}
+
+static void RunEchoSubstatRerollTests()
+{
+    var standard = EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+    {
+        CandidateTypeCount = 10,
+        TargetTypeCount = 2,
+        ExistingSubstatCount = 5,
+        ExistingTargetCount = 2,
+        KeptTargetCount = 1,
+        KeptOtherCount = 2,
+        RequiredFinalTargetCount = 2
+    });
+    Assert(standard.ModelVersion == EchoSubstatRerollRules.ModelVersion,
+        "가상 조정 결과는 적용된 계산 모델 버전을 포함해야 합니다.");
+    Assert(standard.RerollCount == 2 && standard.KeptTargetCount == 1,
+        "가상 조정 결과는 유지/교체 수를 요약해야 합니다.");
+    AssertNear(standard.ProbabilityAtLeastRequiredFinalTargets, 2d / 7d, 1e-9,
+        "유지 후 남은 후보 기준 비복원 확률을 계산해야 합니다.");
+    AssertNear(standard.ExpectedFinalTargetCount, 9d / 7d, 1e-9,
+        "가상 조정 후 기대 최종 목표 수");
+    AssertNear(standard.ExpectedNetTargetChange, -5d / 7d, 1e-9,
+        "현재 목표 수 대비 기대 변화량");
+    Assert(standard.FinalTargetDistribution.Count == 6,
+        "최종 목표 수 분포는 0~현재 부옵션 수 구간을 모두 포함해야 합니다.");
+    AssertNear(standard.FinalTargetDistribution[0].Probability, 0, 1e-12, "최종 목표 0개 확률");
+    AssertNear(standard.FinalTargetDistribution[1].Probability, 5d / 7d, 1e-9, "최종 목표 1개 확률");
+    AssertNear(standard.FinalTargetDistribution[2].Probability, 2d / 7d, 1e-9, "최종 목표 2개 확률");
+    AssertNear(standard.FinalTargetDistribution[3].Probability, 0, 1e-12, "최종 목표 3개 확률");
+    AssertNear(standard.FinalTargetDistribution.Sum(x => x.Probability), 1, 1e-9,
+        "가상 조정 분포의 합은 1이어야 합니다.");
+
+    var alreadyMet = EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+    {
+        CandidateTypeCount = 10,
+        TargetTypeCount = 2,
+        ExistingSubstatCount = 5,
+        ExistingTargetCount = 2,
+        KeptTargetCount = 1,
+        KeptOtherCount = 2,
+        RequiredFinalTargetCount = 1
+    });
+    AssertNear(alreadyMet.ProbabilityAtLeastRequiredFinalTargets, 1, 1e-12,
+        "유지한 목표만으로 도달 조건을 만족하면 확률은 1이어야 합니다.");
+    AssertNear(alreadyMet.ExpectedFinalTargetCount, 9d / 7d, 1e-9,
+        "도달 조건과 무관하게 기대 최종 목표 수는 같아야 합니다.");
+
+    var weighted = EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+    {
+        CandidateTypeCount = 3,
+        TargetTypeCount = 1,
+        ExistingSubstatCount = 2,
+        ExistingTargetCount = 1,
+        KeptTargetCount = 0,
+        KeptOtherCount = 1,
+        RequiredFinalTargetCount = 1,
+        TargetTypeWeight = 2,
+        OtherTypeWeight = 1
+    });
+    Assert(weighted.RerollCount == 1, "가중치 시나리오의 교체 수");
+    AssertNear(weighted.ProbabilityAtLeastRequiredFinalTargets, 2d / 3d, 1e-9,
+        "가상 조정의 가중 비복원 확률은 남은 후보 가중치를 반영해야 합니다.");
+    AssertNear(weighted.ExpectedFinalTargetCount, 2d / 3d, 1e-9, "가중치 기대 최종 목표 수");
+    AssertNear(weighted.ExpectedNetTargetChange, -1d / 3d, 1e-9, "가중치 기대 변화량");
+    AssertNear(weighted.FinalTargetDistribution[0].Probability, 1d / 3d, 1e-9, "가중치 최종 0개");
+    AssertNear(weighted.FinalTargetDistribution[1].Probability, 2d / 3d, 1e-9, "가중치 최종 1개");
+    AssertNear(weighted.FinalTargetDistribution[2].Probability, 0, 1e-12, "가중치 최종 2개");
+
+    var duplicate = EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+    {
+        CandidateTypeCount = 10,
+        TargetTypeCount = 2,
+        ExistingSubstatCount = 5,
+        ExistingTargetCount = 2,
+        KeptTargetCount = 1,
+        KeptOtherCount = 2,
+        RequiredFinalTargetCount = 2,
+        AllowDuplicateTypes = true
+    });
+    AssertNear(duplicate.ProbabilityAtLeastRequiredFinalTargets, 0.36, 1e-9,
+        "중복 허용 가상 조정은 독립 이항분포와 일치해야 합니다.");
+    AssertNear(duplicate.ExpectedFinalTargetCount, 1.4, 1e-9, "중복 허용 기대 최종 목표 수");
+    AssertNear(duplicate.ExpectedNetTargetChange, -0.6, 1e-9, "중복 허용 기대 변화량");
+    AssertNear(duplicate.FinalTargetDistribution[0].Probability, 0, 1e-12, "중복 허용 최종 0개");
+    AssertNear(duplicate.FinalTargetDistribution[1].Probability, 0.64, 1e-9, "중복 허용 최종 1개");
+    AssertNear(duplicate.FinalTargetDistribution[2].Probability, 0.32, 1e-9, "중복 허용 최종 2개");
+    AssertNear(duplicate.FinalTargetDistribution[3].Probability, 0.04, 1e-9, "중복 허용 최종 3개");
+    AssertNear(duplicate.FinalTargetDistribution.Sum(x => x.Probability), 1, 1e-9,
+        "중복 허용 분포의 합");
+
+    var duplicateNoKeptTarget = EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+    {
+        CandidateTypeCount = 10,
+        TargetTypeCount = 2,
+        ExistingSubstatCount = 5,
+        ExistingTargetCount = 2,
+        KeptTargetCount = 0,
+        KeptOtherCount = 3,
+        RequiredFinalTargetCount = 2,
+        AllowDuplicateTypes = true
+    });
+    AssertNear(duplicateNoKeptTarget.FinalTargetDistribution[0].Probability, 0.64, 1e-9,
+        "새 추첨의 적중 분포는 유지 목표 수와 무관하게 같아야 합니다.");
+    AssertNear(duplicateNoKeptTarget.FinalTargetDistribution[1].Probability, 0.32, 1e-9,
+        "새 추첨의 적중 분포(1개)는 유지 목표 수와 무관해야 합니다.");
+    AssertNear(duplicateNoKeptTarget.FinalTargetDistribution[2].Probability, 0.04, 1e-9,
+        "새 추첨의 적중 분포(2개)는 유지 목표 수와 무관해야 합니다.");
+    AssertNear(duplicateNoKeptTarget.ProbabilityAtLeastRequiredFinalTargets, 0.04, 1e-9,
+        "유지 목표가 없으면 최소 2개 적중 확률만 반영해야 합니다.");
+
+    var rerollAll = EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+    {
+        CandidateTypeCount = 10,
+        TargetTypeCount = 2,
+        ExistingSubstatCount = 5,
+        ExistingTargetCount = 2,
+        KeptTargetCount = 0,
+        KeptOtherCount = 0,
+        RequiredFinalTargetCount = 2
+    });
+    Assert(rerollAll.RerollCount == 5, "전체 교체 시 교체 수");
+    AssertNear(rerollAll.ProbabilityAtLeastRequiredFinalTargets, 2d / 9d, 1e-9,
+        "전체 교체 비복원 확률이 초기하분포와 일치해야 합니다.");
+    AssertNear(rerollAll.ExpectedFinalTargetCount, 1, 1e-9, "전체 교체 기대 최종 목표 수");
+    AssertNear(rerollAll.ExpectedNetTargetChange, -1, 1e-9, "전체 교체 기대 변화량");
+    AssertNear(rerollAll.FinalTargetDistribution.Sum(x => x.Probability), 1, 1e-9,
+        "전체 교체 분포의 합");
+
+    var allTargetSingleSlot = EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+    {
+        CandidateTypeCount = 1,
+        TargetTypeCount = 1,
+        ExistingSubstatCount = 1,
+        ExistingTargetCount = 1,
+        KeptTargetCount = 0,
+        KeptOtherCount = 0,
+        RequiredFinalTargetCount = 1
+    });
+    AssertNear(allTargetSingleSlot.ProbabilityAtLeastRequiredFinalTargets, 1, 1e-12,
+        "유일한 후보가 목표이면 항상 목표에 도달해야 합니다.");
+    AssertNear(allTargetSingleSlot.ExpectedFinalTargetCount, 1, 1e-12, "단일 후보 기대값");
+    AssertNear(allTargetSingleSlot.ExpectedNetTargetChange, 0, 1e-12, "단일 후보 변화량");
+
+    var large = EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+    {
+        CandidateTypeCount = 100,
+        TargetTypeCount = 10,
+        ExistingSubstatCount = 100,
+        ExistingTargetCount = 10,
+        KeptTargetCount = 0,
+        KeptOtherCount = 0,
+        RequiredFinalTargetCount = 10
+    });
+    Assert(large.FinalTargetDistribution.Count == 101,
+        "최대 규모 가상 조정 분포 크기");
+    AssertNear(large.ProbabilityAtLeastRequiredFinalTargets, 1, 1e-9,
+        "모든 후보를 비복원으로 뽑으면 목표 수가 확정되어야 합니다.");
+    AssertNear(large.ExpectedFinalTargetCount, 10, 1e-9,
+        "최대 규모 분포의 기대 최종 목표 수");
+    AssertNear(large.FinalTargetDistribution[10].Probability, 1, 1e-9,
+        "최대 규모 분포의 확정 목표 수");
+    AssertNear(large.FinalTargetDistribution.Sum(x => x.Probability), 1, 1e-9,
+        "최대 규모 분포의 합");
+
+    ExpectThrowsSync<ArgumentNullException>(
+        () => EchoSubstatRerollRules.Calculate(null!),
+        "가상 조정 요청이 null이면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 0, TargetTypeCount = 1, ExistingSubstatCount = 1, ExistingTargetCount = 0,
+            KeptTargetCount = 0, KeptOtherCount = 0, RequiredFinalTargetCount = 1
+        }), "후보 종류 수가 잘못되면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 6, ExistingSubstatCount = 5, ExistingTargetCount = 1,
+            KeptTargetCount = 0, KeptOtherCount = 0, RequiredFinalTargetCount = 1
+        }), "목표 종류 수가 후보 종류 수를 넘으면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 0, ExistingTargetCount = 0,
+            KeptTargetCount = 0, KeptOtherCount = 0, RequiredFinalTargetCount = 1
+        }), "현재 부옵션 수가 0이면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 6, ExistingTargetCount = 1,
+            KeptTargetCount = 0, KeptOtherCount = 0, RequiredFinalTargetCount = 1
+        }), "현재 부옵션 수가 후보 종류 수를 넘으면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 1, ExistingSubstatCount = 5, ExistingTargetCount = 2,
+            KeptTargetCount = 0, KeptOtherCount = 0, RequiredFinalTargetCount = 1
+        }), "현재 목표 수가 목표 종류 수를 넘으면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 5, ExistingTargetCount = 1,
+            KeptTargetCount = 0, KeptOtherCount = 0, RequiredFinalTargetCount = 1
+        }), "현재 비목표 수가 비목표 후보 수를 넘으면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 5, ExistingTargetCount = 2,
+            KeptTargetCount = -1, KeptOtherCount = 0, RequiredFinalTargetCount = 1
+        }), "유지할 목표 수가 음수면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 5, ExistingTargetCount = 2,
+            KeptTargetCount = 3, KeptOtherCount = 0, RequiredFinalTargetCount = 1
+        }), "유지할 목표 수가 현재 목표 수를 넘으면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 5, ExistingTargetCount = 2,
+            KeptTargetCount = 0, KeptOtherCount = -1, RequiredFinalTargetCount = 1
+        }), "유지할 비목표 수가 음수면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 5, ExistingTargetCount = 2,
+            KeptTargetCount = 0, KeptOtherCount = 4, RequiredFinalTargetCount = 1
+        }), "유지할 비목표 수가 현재 비목표 수를 넘으면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 5, ExistingTargetCount = 2,
+            KeptTargetCount = 2, KeptOtherCount = 3, RequiredFinalTargetCount = 1
+        }), "교체 대상이 하나도 없으면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 5, ExistingTargetCount = 2,
+            KeptTargetCount = 1, KeptOtherCount = 2, RequiredFinalTargetCount = 0
+        }), "최소 도달 목표 수가 0이면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 5, ExistingTargetCount = 2,
+            KeptTargetCount = 1, KeptOtherCount = 2, RequiredFinalTargetCount = 6
+        }), "최소 도달 목표 수가 현재 부옵션 수를 넘으면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 5, ExistingTargetCount = 2,
+            KeptTargetCount = 1, KeptOtherCount = 2, RequiredFinalTargetCount = 1, TargetTypeWeight = 0
+        }), "가상 조정 가중치는 0보다 커야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 5, ExistingTargetCount = 2,
+            KeptTargetCount = 1, KeptOtherCount = 2, RequiredFinalTargetCount = 1, OtherTypeWeight = double.NaN
+        }), "가상 조정 가중치는 유한한 숫자여야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatRerollRules.Calculate(new EchoSubstatRerollRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 5, ExistingTargetCount = 2,
+            KeptTargetCount = 1, KeptOtherCount = 2, RequiredFinalTargetCount = 1,
+            OtherTypeWeight = EchoSubstatProbabilityRules.MaximumTypeWeight + 1
+        }), "가상 조정 가중치 최대값을 넘으면 거부해야 합니다.");
+
+    Console.WriteLine("PASS: User-supplied echo substat reroll simulation and validation.");
 }
 
 static void RunEchoStatWeightProfileTests()

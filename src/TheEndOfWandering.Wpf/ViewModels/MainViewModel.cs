@@ -1134,7 +1134,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 $"추천 점수 {result.TotalScore:0.##} · 총 코스트 {result.TotalCost} · {setSummary}" +
                 (result.ExcludedUnknownCostCount > 0
                     ? $" · 코스트 미확인 {result.ExcludedUnknownCostCount}개 제외"
-                    : "");
+                    : "") +
+                $" · 모델 {EchoBuildOptimizationRules.ModelVersion}";
         }
         catch (Exception ex)
         {

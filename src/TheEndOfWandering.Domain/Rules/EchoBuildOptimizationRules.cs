@@ -8,6 +8,7 @@ namespace TheEndOfWandering.Domain.Rules;
 /// </summary>
 public static class EchoBuildOptimizationRules
 {
+    public const string ModelVersion = "user-assumption-weights-v1";
     private const int MaximumEchoCount = 5;
     private const int MaximumEchoCost = 4;
 

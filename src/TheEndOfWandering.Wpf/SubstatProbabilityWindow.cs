@@ -105,7 +105,7 @@ public sealed class SubstatProbabilityWindow : Window
         inputs.Children.Add(actions);
 
         var assumptions = Text(
-            "계산 모델: 같은 그룹 안의 후보 종류는 동일한 가중치를 가진다고 가정합니다. 실제 게임의 확률표, 강화 규칙, 가중치, 독립성 여부는 공식적으로 확인되지 않았으므로 이 결과는 실제 게임 확률을 보장하지 않습니다.",
+            $"계산 모델: {EchoSubstatProbabilityRules.ModelVersion}. 같은 그룹 안의 후보 종류는 동일한 가중치를 가진다고 가정합니다. 실제 게임의 확률표, 강화 규칙, 가중치, 독립성 여부는 공식적으로 확인되지 않았으므로 이 결과는 실제 게임 확률을 보장하지 않습니다.",
             10.5, new SolidColorBrush(Color.FromRgb(143, 158, 190)));
         assumptions.TextWrapping = TextWrapping.Wrap;
         assumptions.Margin = new Thickness(0, 14, 0, 0);
@@ -237,7 +237,7 @@ public sealed class SubstatProbabilityWindow : Window
             _modelText.Text =
                 $"입력 가정: 후보 {candidateCount}종 · 목표 {targetCount}종 · 기존 확보 {existingCount}종(목표 {existingTargetCount}종) · " +
                 $"추가 추첨 {drawCount}회 · {mode} · 목표/비목표 가중치 {targetWeight.ToString("0.####", culture)}/" +
-                $"{otherWeight.ToString("0.####", culture)} · 필요한 추가 목표 적중 {requiredCount}개 이상." +
+                $"{otherWeight.ToString("0.####", culture)} · 필요한 추가 목표 적중 {requiredCount}개 이상. · 모델 {result.ModelVersion}" +
                 (allowDuplicates
                     ? " 복원 추첨에서는 기존 확보 상태가 추가 추첨 확률에 영향을 주지 않습니다."
                     : " 남은 후보는 기존 확보 상태를 제외하고 계산합니다.");

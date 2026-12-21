@@ -95,6 +95,15 @@ public partial class MainWindow : Window
         window.ShowDialog();
     }
 
+    private void OpenSubstatReroll_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new SubstatRerollWindow
+        {
+            Owner = this
+        };
+        window.ShowDialog();
+    }
+
     private async void AcceptScanField_Click(object sender, RoutedEventArgs e) =>
         await _viewModel.AcceptSelectedScanFieldAsync();
 

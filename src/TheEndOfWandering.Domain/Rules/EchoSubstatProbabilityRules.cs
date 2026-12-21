@@ -10,6 +10,7 @@ namespace TheEndOfWandering.Domain.Rules;
 /// </summary>
 public static class EchoSubstatProbabilityRules
 {
+    public const string ModelVersion = "user-assumption-v1";
     public const int MaximumCandidateTypeCount = 100;
     public const int MaximumAdditionalDrawCount = 100;
     public const double MaximumTypeWeight = 1_000_000_000;
@@ -91,6 +92,7 @@ public static class EchoSubstatProbabilityRules
 
         return new EchoSubstatProbabilityResult
         {
+            ModelVersion = ModelVersion,
             ProbabilityAtLeastRequired = Math.Clamp(atLeastRequired, 0, 1),
             ExpectedAdditionalTargetHits = expected,
             Distribution = outcomes
