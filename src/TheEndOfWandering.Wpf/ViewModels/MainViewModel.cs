@@ -376,6 +376,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool CanEditSelectedBuild => CanConfirmSelectedBuild;
     public int ResonatorCount => Resonators.Count;
     public int BuildHistoryCount => BuildHistory.Count;
+    public int ScanSessionCount => ScanSessions.Count;
+    public string RecentScanCaption => ScanSessions.FirstOrDefault() is { } session
+        ? $"마지막 {session.StartedAt:MM-dd HH:mm} · 최근 50건 기준"
+        : "아직 스캔 기록이 없습니다";
 
     public MainViewModel(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases, EchoLibraryUseCases echoLibraryUseCases, ScanUseCases scanUseCases, ScanReviewUseCases scanReviewUseCases, EchoScanImportUseCases echoScanImportUseCases)
     {
@@ -388,6 +392,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _echoScanImportUseCases = echoScanImportUseCases;
         Resonators.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ResonatorCount));
         BuildHistory.CollectionChanged += (_, _) => OnPropertyChanged(nameof(BuildHistoryCount));
+        ScanSessions.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(ScanSessionCount));
+            OnPropertyChanged(nameof(RecentScanCaption));
+        };
         BuildHistoryView = CollectionViewSource.GetDefaultView(BuildHistory);
         BuildHistoryView.Filter = FilterBuildHistory;
         EchoLibraryView = CollectionViewSource.GetDefaultView(EchoLibrary);

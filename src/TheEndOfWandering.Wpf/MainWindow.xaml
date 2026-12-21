@@ -463,9 +463,9 @@
                                 <Grid>
                                     <StackPanel>
                                         <TextBlock Text="최근 스캔" Style="{StaticResource Caption}" />
-                                        <c:CountUpText x:Name="StatScans" Value="0" FontFamily="{StaticResource DisplayFont}"
+                                        <c:CountUpText x:Name="StatScans" Value="{Binding ScanSessionCount}" FontFamily="{StaticResource DisplayFont}"
                                                        FontSize="40" FontWeight="Light" Margin="0,8,0,0" />
-                                        <TextBlock Text="수집 기능 준비 중" FontSize="10" Foreground="{StaticResource FaintTextBrush}" Margin="0,2,0,0" />
+                                        <TextBlock Text="{Binding RecentScanCaption}" FontSize="10" Foreground="{StaticResource FaintTextBrush}" Margin="0,2,0,0" />
                                     </StackPanel>
                                     <TextBlock Text="◎" FontSize="22" Foreground="{StaticResource LilacBrush}" Opacity="0.5"
                                                HorizontalAlignment="Right" VerticalAlignment="Top" />
