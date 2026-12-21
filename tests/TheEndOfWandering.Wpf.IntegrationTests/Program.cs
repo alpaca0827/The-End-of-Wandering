@@ -19,6 +19,7 @@ await RunDiagnosticsLogExportTestsAsync();
 RunEchoStatNormalizationTests();
 RunEchoStatScoringTests();
 RunEchoLibraryScoringTests();
+RunEchoBuildOptimizationTests();
 RunEchoStatWeightProfileTests();
 RunDomainRuleTests();
 await RunScanUseCaseTestsAsync();
@@ -1287,6 +1288,77 @@ static void RunEchoLibraryScoringTests()
         "동점 에코는 이름순으로 안정적으로 정렬해야 합니다.");
 
     Console.WriteLine("PASS: Echo library weighted ranking.");
+}
+
+static void RunEchoBuildOptimizationTests()
+{
+    var echoes = new[]
+    {
+        new EchoLibraryRecord
+        {
+            Id = 1, NameRaw = "High cost", Cost = 4, SetKey = "set-a",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 10 }
+        },
+        new EchoLibraryRecord
+        {
+            Id = 2, NameRaw = "Mid A", Cost = 3, SetKey = "SET-A",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 9 }
+        },
+        new EchoLibraryRecord
+        {
+            Id = 3, NameRaw = "Mid B", Cost = 3, SetKey = "set-b",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 8 }
+        },
+        new EchoLibraryRecord
+        {
+            Id = 4, NameRaw = "Low cost", Cost = 2, SetKey = "set-a",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 6 }
+        },
+        new EchoLibraryRecord
+        {
+            Id = 5, NameRaw = "Unknown cost", Cost = null, SetKey = "set-a",
+            MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 100 }
+        }
+    };
+    var weights = new Dictionary<string, double> { ["ATK"] = 1 };
+
+    var best = EchoBuildOptimizationRules.Optimize(
+        echoes,
+        new EchoBuildOptimizationRequest(2, 6, weights));
+    Assert(best is not null &&
+        best.SelectedEchoes.Select(item => item.Echo.Id).SequenceEqual(new long[] { 2, 3 }) &&
+        best.TotalScore == 17 &&
+        best.TotalCost == 6 &&
+        best.ExcludedUnknownCostCount == 1,
+        "최적화는 코스트 제한 안에서 중복 없이 총 가중 점수가 가장 높은 조합을 선택하고 미확인 코스트 수를 알려야 합니다.");
+
+    var setConstrained = EchoBuildOptimizationRules.Optimize(
+        echoes,
+        new EchoBuildOptimizationRequest(2, 7, weights, " set-a ", 2));
+    Assert(setConstrained is not null &&
+        setConstrained.SelectedEchoes.Select(item => item.Echo.Id).SequenceEqual(new long[] { 1, 2 }) &&
+        setConstrained.TotalScore == 19 &&
+        setConstrained.TotalCost == 7 &&
+        setConstrained.RequiredSetPieceCount == 2 &&
+        setConstrained.RequiredSetKey == "set-a",
+        "세트 키 대소문자와 공백을 정규화하고 최소 세트 개수 조건을 만족해야 합니다.");
+
+    var impossible = EchoBuildOptimizationRules.Optimize(
+        echoes,
+        new EchoBuildOptimizationRequest(3, 2, weights, "set-a", 3));
+    Assert(impossible is null,
+        "요구 에코 수·코스트·세트 조건을 만족하는 조합이 없으면 결과를 만들면 안 됩니다.");
+
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoBuildOptimizationRules.Optimize(
+            echoes, new EchoBuildOptimizationRequest(6, 12, weights)),
+        "5개를 초과하는 에코 조합 요청을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => EchoBuildOptimizationRules.Optimize(
+            echoes, new EchoBuildOptimizationRequest(2, 6, weights, null, 1)),
+        "세트 키가 없으면 최소 세트 개수 조건을 거부해야 합니다.");
+
+    Console.WriteLine("PASS: Echo build optimization constraints and ranking.");
 }
 
 static void RunEchoStatScoringTests()
