@@ -70,6 +70,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _echoBuildOptimizationMessage = "현재 보관함과 사용자 지정 가중치로 에코 조합을 계산합니다.";
     private long _echoBuildOptimizationVersion;
     private readonly ScanUseCases _scanUseCases;
+    private readonly AutoAssistScanUseCases _autoAssistUseCases;
     private readonly ScanReviewUseCases _scanReviewUseCases;
     private readonly EchoScanImportUseCases _echoScanImportUseCases;
     private EchoScanFieldOption? _selectedEchoMainScanField;
@@ -83,6 +84,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private ScanScreenType _selectedScanScreenType = ScanScreenType.ResonatorDetails;
     private string _scanResultMessage = "게임을 실행하고 공명자 속성 상세 화면을 연 뒤 캡처를 시작하세요.";
     private bool _isScanning;
+    private CancellationTokenSource? _autoAssistCancellation;
+    private bool _isAutoAssistRunning;
+    private string _autoAssistMessage = "자동 보조는 화면 변화를 감지해 안정된 화면만 한 번 인식합니다.";
     private bool _isLoadingScanHistory;
     private long _scanHistoryLoadVersion;
     private long _scanReviewFieldsLoadVersion;
@@ -230,6 +234,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
     public string ScanResultMessage { get => _scanResultMessage; private set => SetField(ref _scanResultMessage, value); }
     public bool IsScanning { get => _isScanning; private set { if (SetField(ref _isScanning, value)) OnPropertyChanged(nameof(CanApplyScanResults)); } }
+    public bool IsAutoAssistRunning
+    {
+        get => _isAutoAssistRunning;
+        private set
+        {
+            if (SetField(ref _isAutoAssistRunning, value))
+                OnPropertyChanged(nameof(AutoAssistButtonText));
+        }
+    }
+    public string AutoAssistButtonText => IsAutoAssistRunning ? "자동 보조 감지 중지" : "자동 보조 감지 시작";
+    public string AutoAssistMessage { get => _autoAssistMessage; private set => SetField(ref _autoAssistMessage, value); }
     public bool CanApplyScanResults => !IsScanning &&
         SelectedResonator is not null &&
         SelectedScanSession?.TargetResonatorId == SelectedResonator.Id &&
@@ -381,13 +396,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         ? $"마지막 {session.StartedAt:MM-dd HH:mm} · 최근 50건 기준"
         : "아직 스캔 기록이 없습니다";
 
-    public MainViewModel(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases, EchoLibraryUseCases echoLibraryUseCases, ScanUseCases scanUseCases, ScanReviewUseCases scanReviewUseCases, EchoScanImportUseCases echoScanImportUseCases)
+    public MainViewModel(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases, EchoLibraryUseCases echoLibraryUseCases, ScanUseCases scanUseCases, AutoAssistScanUseCases autoAssistUseCases, ScanReviewUseCases scanReviewUseCases, EchoScanImportUseCases echoScanImportUseCases)
     {
         _resonatorUseCases = resonatorUseCases;
         _buildUseCases = buildUseCases;
         _echoUseCases = echoUseCases;
         _echoLibraryUseCases = echoLibraryUseCases;
         _scanUseCases = scanUseCases;
+        _autoAssistUseCases = autoAssistUseCases;
         _scanReviewUseCases = scanReviewUseCases;
         _echoScanImportUseCases = echoScanImportUseCases;
         Resonators.CollectionChanged += (_, _) => OnPropertyChanged(nameof(ResonatorCount));
@@ -412,7 +428,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public async Task ScanGameWindowAsync()
     {
-        if (IsScanning)
+        if (IsScanning || IsAutoAssistRunning)
             return;
 
         var scanScreenType = SelectedScanScreenType;
@@ -450,6 +466,73 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             IsScanning = false;
             OnPropertyChanged(nameof(CanApplyScanResults));
+        }
+    }
+
+
+    public async Task ToggleAutoAssistAsync()
+    {
+        if (IsAutoAssistRunning)
+        {
+            StopAutoAssist();
+            return;
+        }
+        if (IsScanning)
+            return;
+
+        var cancellation = new CancellationTokenSource();
+        _autoAssistCancellation = cancellation;
+        IsAutoAssistRunning = true;
+        AutoAssistMessage = "자동 보조 감지를 시작했습니다. 게임 창이 맨 앞에 있을 때 화면 변화와 안정화를 확인합니다.";
+        try
+        {
+            await RunAutoAssistAsync(cancellation.Token);
+        }
+        finally
+        {
+            IsAutoAssistRunning = false;
+            if (cancellation.IsCancellationRequested)
+                AutoAssistMessage = "자동 보조 감지를 중지했습니다.";
+            if (ReferenceEquals(_autoAssistCancellation, cancellation))
+                _autoAssistCancellation = null;
+            cancellation.Dispose();
+        }
+    }
+
+    public void StopAutoAssist() => _autoAssistCancellation?.Cancel();
+
+    private async Task RunAutoAssistAsync(CancellationToken cancellationToken)
+    {
+        var session = new AutoAssistScanSession();
+        try
+        {
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                var scanScreenType = SelectedScanScreenType;
+                var poll = await _autoAssistUseCases.PollAsync(session, scanScreenType, cancellationToken);
+                AutoAssistMessage = poll.Message;
+
+                if (poll.Scan is { } scan)
+                {
+                    var targetResonatorId = SelectedResonator?.Id;
+                    var sessionId = await _scanReviewUseCases.SaveAsync(targetResonatorId, scanScreenType, scan);
+                    await LoadScanHistoryAsync(sessionId);
+                    ScanFields.Clear();
+                    foreach (var field in scan.Fields)
+                        ScanFields.Add(field);
+                    ScanResultMessage = $"{poll.Message} · 세션 #{sessionId}";
+                    OnPropertyChanged(nameof(CanApplyScanResults));
+                }
+
+                await Task.Delay(900, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            AutoAssistMessage = $"자동 보조 감지가 중단되었습니다: {ex.Message}";
         }
     }
 

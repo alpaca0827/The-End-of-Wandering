@@ -49,15 +49,17 @@ public partial class App : System.Windows.Application
             var databaseBackupService = new DatabaseBackupService(Database);
             var databaseRestoreService = new DatabaseRestoreService(Database);
             _ocrProvider = new TesseractOcrProvider(Path.Combine(AppContext.BaseDirectory, "tessdata"));
+            var screenCapture = new GameWindowScreenCapture();
             var scanUseCases = new ScanUseCases(
-                new GameWindowScreenCapture(),
+                screenCapture,
                 _ocrProvider,
                 new LabelValueScanFieldParser());
+            var autoAssistScanUseCases = new AutoAssistScanUseCases(screenCapture, scanUseCases);
             var scanSessionRepository = new ScanSessionRepository(Database);
             var scanReviewUseCases = new ScanReviewUseCases(scanSessionRepository);
             var echoScanImportUseCases = new EchoScanImportUseCases(scanSessionRepository, echoLibraryUseCases);
             var window = new MainWindow(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, partyPresetUseCases,
-                simulationPlanUseCases, legacyImportUseCases, databaseBackupService, databaseRestoreService, scanUseCases, scanReviewUseCases, echoScanImportUseCases);
+                simulationPlanUseCases, legacyImportUseCases, databaseBackupService, databaseRestoreService, scanUseCases, autoAssistScanUseCases, scanReviewUseCases, echoScanImportUseCases);
             MainWindow = window;
             window.Show();
         }

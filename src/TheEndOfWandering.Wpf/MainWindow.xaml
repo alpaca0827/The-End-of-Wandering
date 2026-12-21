@@ -1143,10 +1143,14 @@
                                                       Margin="0,0,10,0" />
                                             <Button Content="게임 화면 캡처 및 인식" Click="ScanGameWindow_Click"
                                                     Style="{StaticResource PrimaryButton}" />
+                                            <Button Content="{Binding AutoAssistButtonText}" Click="ToggleAutoAssist_Click"
+                                                    Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
                                         </WrapPanel>
                                         <TextBlock Text="{Binding ScanResultMessage}" Foreground="{StaticResource MutedTextBrush}"
                                                    TextWrapping="Wrap" Margin="0,12,0,0" />
-                                        <TextBlock Text="게임 창이 화면 맨 앞에 있어야 합니다. 캡처는 화면 픽셀만 읽으며 게임 입력이나 프로세스 메모리는 변경하지 않습니다."
+                                        <TextBlock Text="{Binding AutoAssistMessage}" Foreground="{StaticResource MutedTextBrush}"
+                                                   TextWrapping="Wrap" Margin="0,6,0,0" />
+                                        <TextBlock Text="게임 창이 화면 맨 앞에 있어야 합니다. 캡처는 화면 픽셀만 읽으며 게임 입력이나 프로세스 메모리는 변경하지 않습니다. 자동 보조는 화면이 잠시 멈춘 뒤 이전에 처리한 화면과 다를 때만 한 번 OCR합니다."
                                                    Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0" />
                                     </StackPanel>
                                 </Border>

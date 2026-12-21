@@ -28,10 +28,10 @@ public partial class MainWindow : Window
     public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases,
         EchoLibraryUseCases echoLibraryUseCases, PartyPresetUseCases partyPresetUseCases, SimulationPlanUseCases simulationPlanUseCases,
         LegacyDatabaseImportUseCases legacyImportUseCases,
-        DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService, ScanUseCases scanUseCases, ScanReviewUseCases scanReviewUseCases, EchoScanImportUseCases echoScanImportUseCases)
+        DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService, ScanUseCases scanUseCases, AutoAssistScanUseCases autoAssistScanUseCases, ScanReviewUseCases scanReviewUseCases, EchoScanImportUseCases echoScanImportUseCases)
     {
         InitializeComponent();
-        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, scanUseCases, scanReviewUseCases, echoScanImportUseCases);
+        _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, scanUseCases, autoAssistScanUseCases, scanReviewUseCases, echoScanImportUseCases);
         _partyPresetUseCases = partyPresetUseCases;
         _simulationPlanUseCases = simulationPlanUseCases;
         _resonatorUseCases = resonatorUseCases;
@@ -64,7 +64,11 @@ public partial class MainWindow : Window
             await _viewModel.LoadAsync();
         };
         StateChanged += (_, _) => UpdateMaximizeState();
-        Closing += (_, _) => SaveWindowPlacement();
+        Closing += (_, _) =>
+        {
+            _viewModel.StopAutoAssist();
+            SaveWindowPlacement();
+        };
         // Keep the expensive procedural backdrop at a steady half-refresh rate while active.
         // Interactive WPF storyboards are not globally capped and follow the display compositor.
         Activated += (_, _) => Sky.FrameRate = 30;
@@ -129,6 +133,9 @@ public partial class MainWindow : Window
             Debug.WriteLine($"창 위치 정보를 저장하지 못했습니다: {ex.Message}");
         }
     }
+
+    private async void ToggleAutoAssist_Click(object sender, RoutedEventArgs e) =>
+        await _viewModel.ToggleAutoAssistAsync();
 
     private void OpenPartyPresets_Click(object sender, RoutedEventArgs e)
     {

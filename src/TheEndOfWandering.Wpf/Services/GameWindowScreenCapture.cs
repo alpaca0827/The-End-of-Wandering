@@ -3,8 +3,10 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using TheEndOfWandering.Application.Abstractions;
+using TheEndOfWandering.Domain.Models;
 
 namespace TheEndOfWandering.Wpf.Services;
 
@@ -37,8 +39,9 @@ public sealed class GameWindowScreenCapture : IScreenCapture
 
         try
         {
-            var png = CaptureScreenRegion(origin.X, origin.Y, client.Right, client.Bottom);
-            return new ScreenCaptureResult(new CapturedFrame(png, client.Right, client.Bottom, DateTimeOffset.Now), null);
+            var (png, signature) = CaptureScreenRegion(origin.X, origin.Y, client.Right, client.Bottom);
+            return new ScreenCaptureResult(
+                new CapturedFrame(png, client.Right, client.Bottom, DateTimeOffset.Now, signature), null);
         }
         catch (Exception ex)
         {
@@ -46,7 +49,7 @@ public sealed class GameWindowScreenCapture : IScreenCapture
         }
     }
 
-    private static byte[] CaptureScreenRegion(int x, int y, int width, int height)
+    private static (byte[] PngBytes, FrameSignature Signature) CaptureScreenRegion(int x, int y, int width, int height)
     {
         if (width <= 0 || height <= 0)
             throw new ArgumentOutOfRangeException(nameof(width), "캡처 영역의 크기는 양수여야 합니다.");
@@ -84,11 +87,12 @@ public sealed class GameWindowScreenCapture : IScreenCapture
 
             var source = Imaging.CreateBitmapSourceFromHBitmap(bitmap, IntPtr.Zero, Int32Rect.Empty,
                 BitmapSizeOptions.FromEmptyOptions());
+            var signature = CreateSignature(source);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(source));
             using var stream = new MemoryStream();
             encoder.Save(stream);
-            return stream.ToArray();
+            return (stream.ToArray(), signature);
         }
         finally
         {
@@ -100,6 +104,24 @@ public sealed class GameWindowScreenCapture : IScreenCapture
                 DeleteDC(memoryDc);
             ReleaseDC(IntPtr.Zero, screenDc);
         }
+    }
+
+    /// <summary>
+    /// 16x16 grayscale average used only to detect screen changes. The full
+    /// frame is still passed to OCR unchanged.
+    /// </summary>
+    private static FrameSignature CreateSignature(BitmapSource source)
+    {
+        const int target = 16;
+        var gray = new FormatConvertedBitmap(source, PixelFormats.Gray8, null, 0);
+        var scaled = new TransformedBitmap(gray, new ScaleTransform(
+            (double)target / source.PixelWidth,
+            (double)target / source.PixelHeight));
+        var columns = scaled.PixelWidth;
+        var rows = scaled.PixelHeight;
+        var pixels = new byte[columns * rows];
+        scaled.CopyPixels(pixels, columns, 0);
+        return new FrameSignature(columns, rows, pixels);
     }
 
     private IntPtr FindGameWindow()

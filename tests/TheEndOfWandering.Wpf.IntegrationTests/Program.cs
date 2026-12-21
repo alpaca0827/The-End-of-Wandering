@@ -30,7 +30,9 @@ RunDomainRuleTests();
 RunWindowPlacementTests();
 RunEchoLibraryBackupTests();
 RunResonatorPickerTests();
+RunFrameChangeTests();
 await RunScanUseCaseTestsAsync();
+await RunAutoAssistScanTestsAsync();
 
 var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.IntegrationTests", Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(root);
@@ -959,6 +961,77 @@ static async Task CreateLegacyDatabaseAsync(string path)
             (7, 'CRIT_RATE', '치명타 확률', 65.5, '65.5', '%');
         """;
     await command.ExecuteNonQueryAsync();
+}
+
+static async Task RunAutoAssistScanTestsAsync()
+{
+    var screenA = new FrameSignature(2, 2, new byte[] { 10, 20, 30, 40 });
+    var screenAStable = new FrameSignature(2, 2, new byte[] { 11, 19, 31, 39 });
+    var screenB = new FrameSignature(2, 2, new byte[] { 200, 210, 220, 230 });
+
+    CapturedFrame Frame(FrameSignature signature) =>
+        new(new byte[] { 1, 2, 3 }, 1920, 1080, DateTimeOffset.UtcNow, signature);
+
+    var capture = new SequenceScreenCapture(
+        new ScreenCaptureResult(Frame(screenA), null),
+        new ScreenCaptureResult(Frame(screenAStable), null),
+        new ScreenCaptureResult(Frame(screenAStable), null),
+        new ScreenCaptureResult(Frame(screenB), null),
+        new ScreenCaptureResult(Frame(screenB), null));
+    var ocr = new TestOcrProvider(new[] { new OcrTextBlock { Text = "공격력 100" } });
+    var scanUseCases = new ScanUseCases(capture, ocr,
+        new TheEndOfWandering.Infrastructure.Ocr.LabelValueScanFieldParser());
+    var autoAssist = new AutoAssistScanUseCases(capture, scanUseCases);
+    var session = new AutoAssistScanSession();
+
+    var first = await autoAssist.PollAsync(session, ScanScreenType.ResonatorDetails, CancellationToken.None);
+    var second = await autoAssist.PollAsync(session, ScanScreenType.ResonatorDetails, CancellationToken.None);
+    Assert(first.Decision == AutoAssistDecision.WaitingForStableScreen &&
+        second.Decision == AutoAssistDecision.Processed &&
+        second.Scan is { Success: true } &&
+        ocr.RecognitionCount == 1,
+        "화면이 한 번 안정되면 그 화면만 OCR하고 결과를 반환해야 합니다.");
+
+    var third = await autoAssist.PollAsync(session, ScanScreenType.ResonatorDetails, CancellationToken.None);
+    Assert(third.Decision == AutoAssistDecision.AlreadyProcessed && ocr.RecognitionCount == 1,
+        "이미 처리한 안정 화면은 다시 OCR하지 않아야 합니다.");
+
+    var fourth = await autoAssist.PollAsync(session, ScanScreenType.ResonatorDetails, CancellationToken.None);
+    var fifth = await autoAssist.PollAsync(session, ScanScreenType.ResonatorDetails, CancellationToken.None);
+    Assert(fourth.Decision == AutoAssistDecision.WaitingForStableScreen &&
+        fifth.Decision == AutoAssistDecision.Processed &&
+        ocr.RecognitionCount == 2,
+        "화면이 바뀐 뒤 다시 안정되면 새 화면으로 한 번 더 OCR해야 합니다.");
+
+    session.Reset();
+    Assert(!session.HasProcessedScreen && session.RecentSampleCount == 0,
+        "세션 초기화는 누적 상태를 비워야 합니다.");
+
+    var failingCapture = new AutoAssistScanUseCases(
+        new TestScreenCapture(new ScreenCaptureResult(null, "게임 창을 찾지 못했습니다.")),
+        scanUseCases);
+    var failed = await failingCapture.PollAsync(new AutoAssistScanSession(),
+        ScanScreenType.ResonatorDetails, CancellationToken.None);
+    Assert(failed.Decision == AutoAssistDecision.CaptureFailed &&
+        failed.Message.Contains("게임 창") && failed.Scan is null,
+        "캡처 실패는 OCR 없이 안내 메시지로 반환해야 합니다.");
+
+    var unsignedCapture = new AutoAssistScanUseCases(
+        new TestScreenCapture(new ScreenCaptureResult(
+            new CapturedFrame(new byte[] { 1 }, 10, 10, DateTimeOffset.UtcNow), null)),
+        scanUseCases);
+    var unsigned = await unsignedCapture.PollAsync(new AutoAssistScanSession(),
+        ScanScreenType.ResonatorDetails, CancellationToken.None);
+    Assert(unsigned.Decision == AutoAssistDecision.CaptureFailed && unsigned.Scan is null,
+        "프레임 서명이 없으면 변화 감지를 진행하지 않아야 합니다.");
+
+    using var cancellation = new CancellationTokenSource();
+    cancellation.Cancel();
+    await ExpectThrows<OperationCanceledException>(
+        () => autoAssist.PollAsync(new AutoAssistScanSession(), ScanScreenType.ResonatorDetails, cancellation.Token),
+        "취소된 자동 보조 요청은 캡처를 시작하지 않아야 합니다.");
+
+    Console.WriteLine("PASS: Auto-assist screen change detection and OCR gating.");
 }
 
 static async Task RunScanUseCaseTestsAsync()
@@ -2947,6 +3020,48 @@ static void RunResonatorPickerTests()
     }
 }
 
+static void RunFrameChangeTests()
+{
+    var stableA = new FrameSignature(2, 2, new byte[] { 10, 20, 30, 40 });
+    var stableB = new FrameSignature(2, 2, new byte[] { 11, 19, 31, 39 });
+    var changed = new FrameSignature(2, 2, new byte[] { 200, 200, 200, 200 });
+
+    Assert(Math.Abs(FrameChangeRules.Difference(stableA, stableB) - 1) < 1e-9,
+        "프레임 차이는 셀 절대 차이의 평균이어야 합니다.");
+    Assert(FrameChangeRules.IsStable(new[] { stableA, stableB }, 12) &&
+        !FrameChangeRules.IsStable(new[] { stableA, changed }, 12) &&
+        !FrameChangeRules.IsStable(new[] { stableA }, 12),
+        "안정 판정은 두 개 이상 프레임의 연속 차이가 임계값 이하일 때만 참이어야 합니다.");
+    Assert(FrameChangeRules.IsNewScreen(stableA, null, 12) &&
+        !FrameChangeRules.IsNewScreen(stableB, stableA, 12) &&
+        FrameChangeRules.IsNewScreen(changed, stableA, 12),
+        "마지막 처리 화면과 충분히 다를 때만 새 화면으로 판단해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(
+        () => FrameChangeRules.Difference(stableA, new FrameSignature(3, 1, new byte[] { 1, 2, 3 })),
+        "크기가 다른 프레임 서명은 비교할 수 없습니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => FrameChangeRules.Validate(new FrameSignature(2, 2, new byte[] { 1, 2, 3 })),
+        "셀 수가 크기와 다른 서명은 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => FrameChangeRules.Validate(new FrameSignature(0, 1, Array.Empty<byte>())),
+        "0 크기 서명은 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => FrameChangeRules.ValidateThreshold(-1),
+        "음수 임계값은 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => FrameChangeRules.ValidateThreshold(double.NaN),
+        "NaN 임계값은 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => FrameChangeRules.ValidateStableSamples(1),
+        "안정 샘플 수는 2 이상이어야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => new AutoAssistScanSession(new AutoAssistSettings(StableSamples: 1)),
+        "자동 보조 설정은 잘못된 안정 샘플 수를 거부해야 합니다.");
+
+    Console.WriteLine("PASS: Frame change detection rules.");
+}
+
 static void RunDomainRuleTests()
 {    var searchableEcho = new EchoLibraryRecord
     {
@@ -3993,6 +4108,23 @@ sealed class TestScreenCapture(ScreenCaptureResult result) : IScreenCapture
     public ScreenCaptureResult CaptureGameWindow()
     {
         CaptureCount++;
+        return result;
+    }
+}
+
+sealed class SequenceScreenCapture(params ScreenCaptureResult[] results) : IScreenCapture
+{
+    private int _index;
+
+    public int CaptureCount { get; private set; }
+
+    public ScreenCaptureResult CaptureGameWindow()
+    {
+        if (results.Length == 0)
+            throw new InvalidOperationException("준비된 캡처 결과가 없습니다.");
+        CaptureCount++;
+        var result = results[Math.Min(_index, results.Length - 1)];
+        _index++;
         return result;
     }
 }
