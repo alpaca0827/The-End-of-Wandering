@@ -20,6 +20,7 @@ RunEchoStatNormalizationTests();
 RunEchoStatScoringTests();
 RunEchoLibraryScoringTests();
 RunEchoBuildOptimizationTests();
+RunEchoSubstatProbabilityTests();
 RunEchoStatWeightProfileTests();
 RunDomainRuleTests();
 await RunScanUseCaseTestsAsync();
@@ -1516,6 +1517,198 @@ static async Task RunEchoScanImportTestsAsync(DatabaseInitializer database, Echo
     }
 
     Console.WriteLine("PASS: Reviewed Echo scan import into the un-equipped library, duplicate-stat validation, and transaction rollback.");
+}
+
+static void RunEchoSubstatProbabilityTests()
+{
+    var standard = EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+    {
+        CandidateTypeCount = 10,
+        TargetTypeCount = 2,
+        AdditionalDrawCount = 3,
+        RequiredAdditionalTargetHits = 1
+    });
+    AssertNear(standard.ProbabilityAtLeastRequired, 1 - 56d / 120d, 1e-9,
+        "중복 없는 균등 추첨에서 목표 1개 이상 확률은 초기하분포와 일치해야 합니다.");
+    AssertNear(standard.ExpectedAdditionalTargetHits, 0.6, 1e-9,
+        "중복 없는 균등 추첨의 기대 목표 적중 수는 추첨 수 × 목표 비율이어야 합니다.");
+    Assert(standard.Distribution.Count == 4, "분포는 0~추첨 횟수 구간을 모두 포함해야 합니다.");
+    AssertNear(standard.Distribution[0].Probability, 56d / 120d, 1e-9, "정확히 0개 확률");
+    AssertNear(standard.Distribution[1].Probability, 56d / 120d, 1e-9, "정확히 1개 확률");
+    AssertNear(standard.Distribution[2].Probability, 8d / 120d, 1e-9, "정확히 2개 확률");
+    AssertNear(standard.Distribution[3].Probability, 0, 1e-12, "목표 종류 수를 넘는 적중 확률은 0이어야 합니다.");
+    AssertNear(standard.Distribution.Sum(x => x.Probability), 1, 1e-9, "분포 확률 합은 1이어야 합니다.");
+
+    var withExisting = EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+    {
+        CandidateTypeCount = 10,
+        TargetTypeCount = 2,
+        ExistingSubstatCount = 2,
+        ExistingTargetCount = 1,
+        AdditionalDrawCount = 2,
+        RequiredAdditionalTargetHits = 1
+    });
+    AssertNear(withExisting.ProbabilityAtLeastRequired, 7d / 28d, 1e-9,
+        "기존 확보 부옵션을 제외한 남은 후보 기준으로 확률을 계산해야 합니다.");
+    var impossibleAdditional = EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+    {
+        CandidateTypeCount = 10,
+        TargetTypeCount = 2,
+        ExistingSubstatCount = 2,
+        ExistingTargetCount = 1,
+        AdditionalDrawCount = 2,
+        RequiredAdditionalTargetHits = 2
+    });
+    AssertNear(impossibleAdditional.ProbabilityAtLeastRequired, 0, 1e-12,
+        "남은 목표 종류보다 많은 적중을 요구하면 확률은 0이어야 합니다.");
+    AssertNear(impossibleAdditional.Distribution.Sum(x => x.Probability), 1, 1e-9,
+        "달성 불가능한 조건이어도 분포 합은 1이어야 합니다.");
+
+    var withReplacement = EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+    {
+        CandidateTypeCount = 10,
+        TargetTypeCount = 2,
+        AdditionalDrawCount = 3,
+        RequiredAdditionalTargetHits = 1,
+        AllowDuplicateTypes = true
+    });
+    AssertNear(withReplacement.ProbabilityAtLeastRequired, 1 - Math.Pow(0.8, 3), 1e-9,
+        "중복 허용 균등 추첨은 독립 이항분포와 일치해야 합니다.");
+    AssertNear(withReplacement.ExpectedAdditionalTargetHits, 0.6, 1e-9,
+        "중복 허용 추첨의 기대 적중 수");
+    var withIgnoredExisting = EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+    {
+        CandidateTypeCount = 10,
+        TargetTypeCount = 2,
+        ExistingSubstatCount = 3,
+        ExistingTargetCount = 2,
+        AdditionalDrawCount = 3,
+        RequiredAdditionalTargetHits = 1,
+        AllowDuplicateTypes = true
+    });
+    AssertNear(withIgnoredExisting.ProbabilityAtLeastRequired, withReplacement.ProbabilityAtLeastRequired, 1e-12,
+        "중복 허용 모드에서는 기존 확보 상태가 추가 추첨 확률에 영향을 주면 안 됩니다.");
+
+    var weightedReplacement = EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+    {
+        CandidateTypeCount = 4,
+        TargetTypeCount = 1,
+        AdditionalDrawCount = 2,
+        RequiredAdditionalTargetHits = 1,
+        AllowDuplicateTypes = true,
+        TargetTypeWeight = 3,
+        OtherTypeWeight = 1
+    });
+    AssertNear(weightedReplacement.ProbabilityAtLeastRequired, 0.75, 1e-9,
+        "중복 허용 가중치 추첨은 목표/비목표 가중치 비율을 반영해야 합니다.");
+    AssertNear(weightedReplacement.ExpectedAdditionalTargetHits, 1, 1e-9, "가중치 기대 적중 수");
+
+    var weightedWithoutReplacement = EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+    {
+        CandidateTypeCount = 3,
+        TargetTypeCount = 1,
+        AdditionalDrawCount = 2,
+        RequiredAdditionalTargetHits = 1,
+        TargetTypeWeight = 2,
+        OtherTypeWeight = 1
+    });
+    AssertNear(weightedWithoutReplacement.ProbabilityAtLeastRequired, 5d / 6d, 1e-9,
+        "중복 없는 가중치 추첨은 상태별 잔여 가중치로 정확히 계산해야 합니다.");
+    var allTargets = EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+    {
+        CandidateTypeCount = 3,
+        TargetTypeCount = 3,
+        AdditionalDrawCount = 3,
+        RequiredAdditionalTargetHits = 3
+    });
+    AssertNear(allTargets.ProbabilityAtLeastRequired, 1, 1e-12,
+        "모든 후보가 목표이면 조건을 항상 만족해야 합니다.");
+    var largeReplacement = EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+    {
+        CandidateTypeCount = 10,
+        TargetTypeCount = 1,
+        AdditionalDrawCount = 100,
+        RequiredAdditionalTargetHits = 1,
+        AllowDuplicateTypes = true
+    });
+    AssertNear(largeReplacement.ProbabilityAtLeastRequired, 1 - Math.Pow(0.9, 100), 1e-9,
+        "최대 추첨 횟수의 독립 추첨 확률이 유한하고 안정적으로 계산되어야 합니다.");
+    AssertNear(largeReplacement.Distribution.Sum(x => x.Probability), 1, 1e-9,
+        "대규모 분포 합도 1을 유지해야 합니다.");
+
+    ExpectThrowsSync<ArgumentNullException>(
+        () => EchoSubstatProbabilityRules.Calculate(null!),
+        "확률 요청이 null이면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+        {
+            CandidateTypeCount = 0, TargetTypeCount = 1, AdditionalDrawCount = 1, RequiredAdditionalTargetHits = 1
+        }), "후보 종류 수가 0이면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 6, AdditionalDrawCount = 1, RequiredAdditionalTargetHits = 1
+        }), "목표 종류 수가 후보 수를 넘으면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 5, ExistingTargetCount = 1,
+            AdditionalDrawCount = 1, RequiredAdditionalTargetHits = 1
+        }), "확보한 비목표 수가 비목표 후보 수를 넘으면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 0, ExistingTargetCount = 1,
+            AdditionalDrawCount = 1, RequiredAdditionalTargetHits = 1
+        }), "확보한 부옵션 수보다 많은 목표 수는 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, ExistingSubstatCount = 4, ExistingTargetCount = 1,
+            AdditionalDrawCount = 2, RequiredAdditionalTargetHits = 1
+        }), "중복 없는 추첨에서 남은 후보 수보다 많은 추첨은 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, AdditionalDrawCount = 101, RequiredAdditionalTargetHits = 1,
+            AllowDuplicateTypes = true
+        }), "최대 추첨 횟수를 넘으면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, AdditionalDrawCount = 2, RequiredAdditionalTargetHits = 3
+        }), "추첨 횟수보다 많은 목표 적중 요구는 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, AdditionalDrawCount = 2, RequiredAdditionalTargetHits = 0
+        }), "목표 적중 요구는 1개 이상이어야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, AdditionalDrawCount = 2, RequiredAdditionalTargetHits = 1,
+            TargetTypeWeight = 0
+        }), "가중치는 0보다 커야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, AdditionalDrawCount = 2, RequiredAdditionalTargetHits = 1,
+            OtherTypeWeight = double.NaN
+        }), "가중치는 유한한 숫자여야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoSubstatProbabilityRules.Calculate(new EchoSubstatProbabilityRequest
+        {
+            CandidateTypeCount = 5, TargetTypeCount = 2, AdditionalDrawCount = 2, RequiredAdditionalTargetHits = 1,
+            OtherTypeWeight = EchoSubstatProbabilityRules.MaximumTypeWeight + 1
+        }), "가중치 최대값을 넘으면 거부해야 합니다.");
+
+    Console.WriteLine("PASS: User-supplied echo substat probability model and validation.");
+}
+
+static void AssertNear(double actual, double expected, double tolerance, string message)
+{
+    Assert(double.IsFinite(actual) && Math.Abs(actual - expected) <= tolerance,
+        $"{message} (actual={actual:G17}, expected={expected:G17})");
 }
 
 static void RunEchoStatWeightProfileTests()
