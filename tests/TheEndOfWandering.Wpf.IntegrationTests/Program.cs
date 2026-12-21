@@ -28,6 +28,7 @@ RunEchoSubstatRerollTests();
 RunEchoStatWeightProfileTests();
 RunDomainRuleTests();
 RunWindowPlacementTests();
+RunEchoLibraryBackupTests();
 await RunScanUseCaseTestsAsync();
 
 var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.IntegrationTests", Guid.NewGuid().ToString("N"));
@@ -2713,6 +2714,133 @@ static void RunWindowPlacementTests()
     {
         if (Directory.Exists(root)) Directory.Delete(root, true);
     }
+}
+
+static void RunEchoLibraryBackupTests()
+{
+    var records = new[]
+    {
+        new EchoLibraryRecord
+        {
+            NameRaw = "Tempest Mephis", Cost = 4, SetKey = "Sierra Gale", Level = 25,
+            MainStat = new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, RawValue = "44%", Unit = "%" },
+            SubStats = new List<EchoStatInput>
+            {
+                new() { StatKey = "ATK_PCT", NumericValue = 10.1, Unit = "%" }
+            }
+        },
+        new EchoLibraryRecord
+        {
+            NameRaw = "Echo Two", Cost = 3, SetKey = "Molten Rift", Level = 10,
+            MainStat = new EchoStatInput { StatKey = "HEAL_BONUS", NumericValue = 26, Unit = "%" },
+            SubStats = new List<EchoStatInput>()
+        }
+    };
+
+    var exportedAt = new DateTimeOffset(2026, 12, 21, 10, 30, 0, TimeSpan.Zero);
+    var document = EchoLibraryBackupRules.CreateDocument(records, exportedAt);
+    Assert(document.SchemaVersion == EchoLibraryBackupRules.CurrentSchemaVersion &&
+        document.DataVersion == EchoLibraryBackupRules.DataVersion &&
+        document.Source == EchoLibraryBackupRules.Source &&
+        document.ExportedAt == exportedAt &&
+        document.Echoes.Count == 2,
+        "내보내기 문서는 현재 스키마/데이터 버전, 출처, 내보낸 시각을 포함해야 합니다.");
+
+    var preview = EchoLibraryBackupRules.CreatePreview(document);
+    Assert(preview.EchoCount == 2 &&
+        preview.SetKeys.SequenceEqual(new[] { "Molten Rift", "Sierra Gale" }) &&
+        preview.MainStats.SequenceEqual(new[]
+        {
+            new EchoLibraryBackupPreviewStat("CRIT_DMG", 1),
+            new EchoLibraryBackupPreviewStat("HEALING_BONUS", 1)
+        }),
+        "미리보기는 개수, 세트 목록, 정규화된 주옵션 집계를 제공해야 합니다.");
+
+    var json = EchoLibraryBackupSerializer.Serialize(document);
+    var roundTrip = EchoLibraryBackupSerializer.Deserialize(json);
+    Assert(roundTrip.SchemaVersion == document.SchemaVersion &&
+        roundTrip.DataVersion == document.DataVersion &&
+        roundTrip.Source == document.Source &&
+        roundTrip.ExportedAt == document.ExportedAt &&
+        roundTrip.Echoes.Count == 2 &&
+        roundTrip.Echoes[0].Name == "Tempest Mephis" &&
+        roundTrip.Echoes[0].Cost == 4 &&
+        roundTrip.Echoes[0].SetKey == "Sierra Gale" &&
+        roundTrip.Echoes[0].MainStat.StatKey == "CRIT_DMG" &&
+        roundTrip.Echoes[0].SubStats.Count == 1,
+        "백업 문서는 JSON 왕복 후에도 모든 필드를 보존해야 합니다.");
+
+    const string legacyJson = """
+        {
+          "Version": 1,
+          "ExportedAt": "2026-12-20T09:00:00+00:00",
+          "Echoes": [
+            {
+              "Name": "Legacy Echo",
+              "Cost": 1,
+              "SetKey": "Sierra Gale",
+              "Level": 5,
+              "MainStat": { "StatKey": "ATK", "NumericValue": 40, "RawValue": "40", "Unit": "", "DisplayOrder": 0 },
+              "SubStats": []
+            }
+          ]
+        }
+        """;
+    var legacy = EchoLibraryBackupSerializer.Deserialize(legacyJson);
+    Assert(legacy.SchemaVersion == EchoLibraryBackupRules.LegacySchemaVersion &&
+        legacy.DataVersion == EchoLibraryBackupRules.LegacyDataVersion &&
+        legacy.Source == EchoLibraryBackupRules.LegacySource &&
+        legacy.Echoes.Count == 1 &&
+        legacy.Echoes[0].Name == "Legacy Echo",
+        "이전 Version 1 백업은 스키마/데이터 버전과 출처를 채워 읽어야 합니다.");
+
+    var imported = EchoLibraryBackupRules.ToLibraryRecords(legacy);
+    Assert(imported.Count == 1 &&
+        imported[0].NameRaw == "Legacy Echo" &&
+        imported[0].Cost == 1 &&
+        imported[0].SetKey == "Sierra Gale" &&
+        imported[0].MainStat.StatKey == "ATK",
+        "백업 에코는 보관함 입력 레코드로 변환해야 합니다.");
+
+    ExpectThrowsSync<InvalidDataException>(
+        () => EchoLibraryBackupSerializer.Deserialize("{ broken"),
+        "손상된 백업 JSON은 거부해야 합니다.");
+    ExpectThrowsSync<InvalidDataException>(
+        () => EchoLibraryBackupSerializer.Deserialize("{}"),
+        "스키마 버전과 에코 목록이 없는 백업은 거부해야 합니다.");
+    ExpectThrowsSync<InvalidDataException>(
+        () => EchoLibraryBackupSerializer.Deserialize(
+            """{"SchemaVersion":99,"DataVersion":"echo-library-v1","Source":"x","ExportedAt":"2026-12-21T00:00:00+00:00","Echoes":[]}"""),
+        "지원하지 않는 스키마 버전은 거부해야 합니다.");
+    ExpectThrowsSync<InvalidDataException>(
+        () => EchoLibraryBackupSerializer.Deserialize(
+            """{"SchemaVersion":2,"DataVersion":"","Source":"x","ExportedAt":"2026-12-21T00:00:00+00:00","Echoes":[]}"""),
+        "데이터 버전이 비어 있는 백업은 거부해야 합니다.");
+    ExpectThrowsSync<InvalidDataException>(
+        () => EchoLibraryBackupSerializer.Deserialize(
+            """{"SchemaVersion":2,"DataVersion":"echo-library-v1","Source":"x","ExportedAt":"2026-12-21T00:00:00+00:00","Echoes":[{"Name":"","Cost":4,"MainStat":{"StatKey":"ATK"},"SubStats":[]}]}"""),
+        "이름이 없는 에코 항목은 거부해야 합니다.");
+    ExpectThrowsSync<InvalidDataException>(
+        () => EchoLibraryBackupSerializer.Deserialize(
+            """{"SchemaVersion":2,"DataVersion":"echo-library-v1","Source":"x","ExportedAt":"2026-12-21T00:00:00+00:00","Echoes":[{"Name":"No main","Cost":4,"SubStats":[]}]}"""),
+        "주옵션이 없는 에코 항목은 거부해야 합니다.");
+    ExpectThrowsSync<InvalidDataException>(
+        () => EchoLibraryBackupSerializer.Deserialize(new string('x', EchoLibraryBackupSerializer.MaximumJsonLength + 1)),
+        "허용 크기를 넘는 백업 내용은 거부해야 합니다.");
+
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoLibraryBackupRules.CreateDocument(
+            Enumerable.Range(0, EchoLibraryBackupRules.MaximumEchoCount + 1)
+                .Select(index => new EchoLibraryRecord
+                {
+                    NameRaw = $"Echo {index}",
+                    MainStat = new EchoStatInput { StatKey = "ATK" }
+                })
+                .ToArray(),
+            exportedAt),
+        "최대 개수를 넘는 백업은 만들 수 없습니다.");
+
+    Console.WriteLine("PASS: Echo library exchange format, preview and legacy import.");
 }
 
 static void RunDomainRuleTests()

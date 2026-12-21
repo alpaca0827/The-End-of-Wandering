@@ -403,24 +403,12 @@ public partial class MainWindow : Window
         try
         {
             var echoes = await _viewModel.GetEchoLibraryForBackupAsync();
-            var backup = new EchoLibraryBackup
-            {
-                Version = 1,
-                ExportedAt = DateTimeOffset.Now,
-                Echoes = echoes.Select(echo => new EchoLibraryBackupItem
-                {
-                    Name = echo.NameRaw,
-                    Cost = echo.Cost,
-                    SetKey = echo.SetKey,
-                    Level = echo.Level,
-                    MainStat = echo.MainStat,
-                    SubStats = echo.SubStats
-                }).ToList()
-            };
-            var json = JsonSerializer.Serialize(backup, new JsonSerializerOptions { WriteIndented = true });
+            var document = EchoLibraryBackupRules.CreateDocument(echoes, DateTimeOffset.Now);
+            var json = EchoLibraryBackupSerializer.Serialize(document);
             await File.WriteAllTextAsync(dialog.FileName, json);
-            MessageBox.Show($"에코 {backup.Echoes.Count}개를 백업했습니다.", "에코 보관함 백업",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(
+                $"에코 {document.Echoes.Count}개를 백업했습니다.\n스키마 {document.SchemaVersion} · {document.DataVersion} · 출처 {document.Source}",
+                "에코 보관함 백업", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
@@ -445,42 +433,37 @@ public partial class MainWindow : Window
         try
         {
             var json = await File.ReadAllTextAsync(dialog.FileName);
-            var backup = JsonSerializer.Deserialize<EchoLibraryBackup>(json,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            var document = EchoLibraryBackupSerializer.Deserialize(json);
+            var preview = EchoLibraryBackupRules.CreatePreview(document);
 
-            if (backup is null || backup.Version != 1 || backup.Echoes is null ||
-                backup.Echoes.Count > 5000)
-                throw new InvalidDataException("지원하지 않는 백업 형식이거나 에코 개수가 올바르지 않습니다.");
-
-            foreach (var echo in backup.Echoes)
-            {
-                if (echo.MainStat is null || echo.SubStats is null)
-                    throw new InvalidDataException("주옵션 또는 부옵션 데이터가 누락된 항목이 있습니다.");
-
-                EchoRules.ValidateSlot(1, 1, echo.Name, echo.Cost, echo.Level, echo.MainStat, echo.SubStats);
-            }
+            var setSummary = preview.SetKeys.Count == 0
+                ? "없음"
+                : string.Join(", ", preview.SetKeys.Take(6)) +
+                  (preview.SetKeys.Count > 6 ? $" 외 {preview.SetKeys.Count - 6}개" : "");
+            var mainStatSummary = preview.MainStats.Count == 0
+                ? "없음"
+                : string.Join(", ", preview.MainStats.Take(6).Select(stat =>
+                      $"{EchoStatCatalogRules.Format(stat.StatKey)} {stat.Count}개")) +
+                  (preview.MainStats.Count > 6 ? $" 외 {preview.MainStats.Count - 6}종" : "");
 
             var confirmation = MessageBox.Show(
-                $"백업에서 에코 {backup.Echoes.Count}개를 가져옵니다.\n" +
+                "백업 파일 미리보기\n\n" +
+                $"스키마 버전: {preview.SchemaVersion}\n" +
+                $"데이터 버전: {preview.DataVersion}\n" +
+                $"출처: {preview.Source}\n" +
+                $"내보낸 시각: {preview.ExportedAt:yyyy-MM-dd HH:mm}\n" +
+                $"에코: {preview.EchoCount}개\n" +
+                $"세트: {setSummary}\n" +
+                $"주옵션: {mainStatSummary}\n\n" +
                 "기존 보관함 항목은 삭제하거나 덮어쓰지 않으며, 동일한 에코도 새 항목으로 추가됩니다. 계속할까요?",
                 "에코 보관함 복원", MessageBoxButton.YesNo, MessageBoxImage.Question);
 
             if (confirmation != MessageBoxResult.Yes)
                 return;
 
-            var importItems = backup.Echoes.Select(echo => new EchoLibraryRecord
-            {
-                NameRaw = echo.Name,
-                Cost = echo.Cost,
-                SetKey = echo.SetKey,
-                Level = echo.Level,
-                MainStat = echo.MainStat!,
-                SubStats = echo.SubStats!
-            }).ToList();
-
-            await _viewModel.ImportEchoLibraryItemsAsync(importItems);
+            await _viewModel.ImportEchoLibraryItemsAsync(EchoLibraryBackupRules.ToLibraryRecords(document));
             await _viewModel.RefreshEchoLibraryAsync();
-            MessageBox.Show($"에코 {backup.Echoes.Count}개를 보관함에 복원했습니다.",
+            MessageBox.Show($"에코 {preview.EchoCount}개를 보관함에 복원했습니다.",
                 "에코 보관함 복원", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
@@ -488,27 +471,6 @@ public partial class MainWindow : Window
             MessageBox.Show($"백업을 복원하지 못했습니다.\n{ex.Message}", "복원 오류",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
-    }
-
-    private sealed class EchoLibraryBackup
-    {
-        public EchoLibraryBackup() { }
-
-        public int Version { get; set; }
-        public DateTimeOffset ExportedAt { get; set; }
-        public List<EchoLibraryBackupItem> Echoes { get; set; } = new();
-    }
-
-    private sealed class EchoLibraryBackupItem
-    {
-        public EchoLibraryBackupItem() { }
-
-        public string Name { get; set; } = "";
-        public int? Cost { get; set; }
-        public string? SetKey { get; set; }
-        public int? Level { get; set; }
-        public EchoStatInput? MainStat { get; set; }
-        public List<EchoStatInput>? SubStats { get; set; }
     }
 
     private void OpenResonatorImages_Click(object sender, RoutedEventArgs e)

@@ -839,3 +839,19 @@ Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
 - [ ] Windows CI 결과 확인
 
 창 위치 저장은 사용자 빌드 데이터가 아닌 로컬 UI 상태이며, 파일이 손상되거나 저장에 실패해도 앱 시작과 종료를 막지 않는다. 다중 모니터의 작업 표시줄 영역까지 세밀하게 고려하지는 않고 가상 화면 범위로만 보정한다.
+
+
+### 2026-12-21 — 에코 보관함 JSON 교환 형식 버전·출처·미리보기
+
+- [x] Domain에 `EchoLibraryBackupDocument`/`EchoLibraryBackupEcho`/`EchoLibraryBackupPreview` 모델과 `EchoLibraryBackupRules` 추가
+- [x] 교환 문서에 스키마 버전(현재 2), 데이터 버전(`echo-library-v1`), 출처, 내보낸 시각 포함
+- [x] 가져오기 전 검증된 미리보기(에코 개수, 세트 목록, 정규화된 주옵션 집계)를 만들고 확인 후에만 저장
+- [x] Infrastructure의 `EchoLibraryBackupSerializer`로 JSON 읽기/쓰기를 분리하고 WPF 코드 비하인드의 임시 DTO 제거
+- [x] 이전 `Version: 1` 백업 호환: 스키마/데이터 버전과 출처 미기록 문구를 채워 읽기
+- [x] 손상 JSON, 지원하지 않는 스키마, 누락된 데이터 버전/출처/주옵션/이름, 허용 크기·개수 초과 거부
+- [x] 통합 테스트에서 문서 생성, 미리보기 집계, JSON 왕복, 이전 형식 가져오기, 레코드 변환, 잘못된 입력 거부 검증
+- [ ] Windows 데스크톱에서 백업 저장·복원 미리보기·취소 흐름 수동 검증
+- [ ] Windows CI 결과 확인
+- [x] 데이터베이스 스키마 변경 없음
+
+가져오기는 기존 보관함 항목을 삭제하거나 덮어쓰지 않고 새 항목으로 추가한다. 교환 파일은 사용자가 직접 고른 파일에만 쓰고 읽으며, 검증에 실패한 파일은 저장 데이터를 변경하지 않는다.
