@@ -390,3 +390,10 @@
 - 통합 테스트에서 정렬 3종, 미정 출시일, 동률, 속성/무기 필터, 옵션 목록, 정규화, null 거부, 저장/복원/손상 파일/크기 제한을 검증했습니다.
 - 실제 Release WPF 파티 창을 UI Automation으로 실행해 정렬·속성 필터를 바꾼 뒤 창을 다시 열어도 유지되는 것을 확인했습니다.
 - Windows 데스크톱에서 ComboBox 배치·가독성과 슬롯 선택 유지 여부는 수동 확인이 필요합니다.
+
+## 2026-12-21 기존 WinForms Release SelfTest 결과
+
+- `WuwaScanner.SelfTest` Release x64를 실행해 피해 계산식, 숫자/문자 처리, OCR 파서, SQLite 저장소, 설정 저장, 이미지 저장 6개가 통과했습니다(실패 0).
+- `--with-ocr`로 실행해 합성 이미지 OCR을 포함한 7개가 통과했습니다(실패 0, tessdata kor+eng).
+- UI 스냅샷은 비교할 화면 폴더를 지정할 때만 별도로 실행합니다.
+- 이 결과는 로컬 Release 빌드에 대한 것이며 Windows CI나 실제 게임 화면 OCR 정확도를 대신하지 않습니다.

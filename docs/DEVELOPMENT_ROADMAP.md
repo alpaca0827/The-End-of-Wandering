@@ -885,3 +885,13 @@ Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
 - [x] 데이터베이스 스키마 변경 없음
 
 정렬/필터는 공명자 선택 목록의 표시 순서만 바꾸며 파티 프리셋이나 공명자 데이터를 수정하지 않는다. 무기 종류는 기본 카탈로그에 아직 채워져 있지 않아 수동 등록/이관 데이터가 있을 때만 `전체` 외 옵션이 나타난다.
+
+
+### 2026-12-21 — 기존 WinForms Release SelfTest 결과 기록
+
+- [x] `WuwaScanner.SelfTest` Release x64 실행: 피해 계산식, 숫자/문자 처리, OCR 파서, SQLite 저장소, 설정 저장, 이미지 저장 6개 통과, 실패 0
+- [x] `--with-ocr` 실행: 합성 이미지 OCR 포함 7개 통과, 실패 0 (tessdata kor+eng)
+- [ ] UI 스냅샷(`--snapshots <폴더>`)은 화면 비교가 필요할 때 지정 폴더로 별도 실행
+- [ ] Windows CI 결과 확인
+
+이 결과는 이번 로컬 Release 빌드에 대한 것이며 Windows CI나 실제 게임 화면 OCR 정확도를 대신하지 않는다.
