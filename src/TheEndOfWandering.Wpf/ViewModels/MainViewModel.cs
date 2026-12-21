@@ -1246,8 +1246,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool FilterEchoLibrary(object item)
     {
         if (item is not EchoLibraryRecord echo) return false;
-        if (SelectedEchoLibraryCost != "전체" && echo.Cost?.ToString() != SelectedEchoLibraryCost) return false;
-        if (SelectedEchoLibrarySet != "전체" && !string.Equals(echo.SetKey, SelectedEchoLibrarySet, StringComparison.OrdinalIgnoreCase)) return false;
+        if (!string.IsNullOrEmpty(SelectedEchoLibraryCost) && SelectedEchoLibraryCost != "전체" &&
+            echo.Cost?.ToString() != SelectedEchoLibraryCost) return false;
+        if (!string.IsNullOrEmpty(SelectedEchoLibrarySet) && SelectedEchoLibrarySet != "전체" &&
+            !string.Equals(echo.SetKey, SelectedEchoLibrarySet, StringComparison.OrdinalIgnoreCase)) return false;
         return EchoLibrarySearchRules.Matches(echo, EchoLibrarySearchText);
     }
 
@@ -1283,10 +1285,17 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         EchoLibrary.Clear();
         foreach (var item in items) EchoLibrary.Add(item);
+        // Rebuilding the option list makes the bound ComboBox push a null selection
+        // back into SelectedEchoLibrarySet, which would filter out every echo.
+        var previousSetKey = SelectedEchoLibrarySet;
         EchoLibrarySetOptions.Clear();
         EchoLibrarySetOptions.Add("전체");
         foreach (var setKey in items.Select(x => x.SetKey).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
             EchoLibrarySetOptions.Add(setKey!);
+        SelectedEchoLibrarySet = !string.IsNullOrWhiteSpace(previousSetKey) &&
+            EchoLibrarySetOptions.Any(option => string.Equals(option, previousSetKey, StringComparison.OrdinalIgnoreCase))
+                ? previousSetKey
+                : "전체";
         EchoLibraryView.Refresh();
 
         if (SelectedEchoLibrarySort == "가중 점수순")
