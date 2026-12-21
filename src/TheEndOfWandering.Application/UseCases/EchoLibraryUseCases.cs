@@ -77,6 +77,16 @@ public sealed class EchoLibraryUseCases
         return EchoLibraryScoringRules.Rank(echoes, weights);
     }
 
+    public async Task<EchoBuildOptimizationResult?> OptimizeBuildAsync(
+        EchoBuildOptimizationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var echoes = await _repository.GetAllAsync(cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return EchoBuildOptimizationRules.Optimize(echoes, request);
+    }
+
     public async Task EquipAsync(long echoId, long buildId, int slotIndex, CancellationToken cancellationToken = default)
     {
         if (echoId <= 0) throw new ArgumentOutOfRangeException(nameof(echoId));
