@@ -489,6 +489,11 @@ public partial class MainWindow : Window
         await _viewModel.ApplyEchoLibraryScoreSortAsync();
     }
 
+    private async void OptimizeEchoBuild_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.OptimizeEchoBuildAsync();
+    }
+
     private async void SaveEchoLibraryWeights_Click(object sender, RoutedEventArgs e)
     {
         try
