@@ -27,6 +27,7 @@ RunEchoSubstatProbabilityTests();
 RunEchoSubstatRerollTests();
 RunEchoStatWeightProfileTests();
 RunDomainRuleTests();
+RunWindowPlacementTests();
 await RunScanUseCaseTestsAsync();
 
 var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.IntegrationTests", Guid.NewGuid().ToString("N"));
@@ -2615,9 +2616,107 @@ static void RunEchoStatNormalizationTests()
     Console.WriteLine("PASS: Echo stat label and value normalization.");
 }
 
-static void RunDomainRuleTests()
+static void RunWindowPlacementTests()
 {
-    var searchableEcho = new EchoLibraryRecord
+    var virtualScreen = new WindowArea(0, 0, 3840, 1080);
+    var primaryWorkArea = new WindowArea(0, 0, 1920, 1040);
+
+    var centered = WindowPlacementRules.Resolve(null, virtualScreen, primaryWorkArea);
+    Assert(centered == new WindowPlacement(240, 70, 1440, 900, false),
+        "저장된 위치가 없으면 기본 크기로 기본 작업 영역 중앙에 배치해야 합니다.");
+
+    var keptOnSecondMonitor = WindowPlacementRules.Resolve(
+        new WindowPlacement(2000, 50, 1200, 800, false), virtualScreen, primaryWorkArea);
+    Assert(keptOnSecondMonitor == new WindowPlacement(2000, 50, 1200, 800, false),
+        "가상 화면 안의 보조 모니터 위치는 그대로 유지해야 합니다.");
+
+    var offScreen = WindowPlacementRules.Resolve(
+        new WindowPlacement(-5000, -5000, 1200, 800, true), virtualScreen, primaryWorkArea);
+    Assert(offScreen == new WindowPlacement(240, 70, 1440, 900, true),
+        "화면 밖에 있는 저장 위치는 기본 영역으로 복구하고 최대화 상태는 유지해야 합니다.");
+
+    var oversized = WindowPlacementRules.Resolve(
+        new WindowPlacement(10, 10, 20000, 20000, false), virtualScreen, primaryWorkArea);
+    Assert(oversized == new WindowPlacement(0, 0, 3840, 1080, false),
+        "가상 화면보다 큰 저장 크기는 화면 크기로 제한해야 합니다.");
+
+    var tiny = WindowPlacementRules.Resolve(
+        new WindowPlacement(100, 100, 1, 1, false), virtualScreen, primaryWorkArea);
+    Assert(tiny == new WindowPlacement(100, 100, 960, 640, false),
+        "너무 작은 저장 크기는 최소 크기로 보정해야 합니다.");
+
+    var partiallyOffScreen = WindowPlacementRules.Resolve(
+        new WindowPlacement(1800, 500, 1200, 800, false), virtualScreen, primaryWorkArea);
+    Assert(partiallyOffScreen == new WindowPlacement(1800, 280, 1200, 800, false),
+        "화면 일부만 벗어난 창은 충분히 보이도록 화면 안으로 밀어 넣어야 합니다.");
+
+    var invalidSaved = WindowPlacementRules.Resolve(
+        new WindowPlacement(double.NaN, 10, 1200, 800, false), virtualScreen, primaryWorkArea);
+    Assert(invalidSaved == new WindowPlacement(240, 70, 1440, 900, false),
+        "숫자가 아닌 저장 값은 기본 배치로 대체해야 합니다.");
+
+    ExpectThrowsSync<ArgumentException>(
+        () => WindowPlacementRules.Resolve(null, new WindowArea(0, 0, 0, 1080), primaryWorkArea),
+        "크기가 없는 화면 영역은 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => WindowPlacementRules.Resolve(null, virtualScreen, new WindowArea(double.PositiveInfinity, 0, 1920, 1040)),
+        "무한대 화면 좌표는 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => WindowPlacementRules.Validate(new WindowPlacement(0, 0, double.PositiveInfinity, 800, false)),
+        "무한대 창 크기는 저장할 수 없습니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => WindowPlacementRules.Validate(new WindowPlacement(0, 0, 10, 800, false)),
+        "최소 크기 미만의 창 크기는 저장할 수 없습니다.");
+    ExpectThrowsSync<ArgumentNullException>(
+        () => WindowPlacementRules.Validate(null!),
+        "null 창 위치는 저장할 수 없습니다.");
+
+    var root = Path.Combine(Path.GetTempPath(), "TheEndOfWandering.WindowPlacementTests", Guid.NewGuid().ToString("N"));
+    try
+    {
+        var store = new WindowPlacementStore(root);
+        Assert(store.Load() is null,
+            "저장된 창 위치 파일이 없으면 null을 반환해야 합니다.");
+
+        var saved = new WindowPlacement(100.5, 80.25, 1280, 720, true);
+        store.Save(saved);
+        Assert(store.Load() == saved,
+            "창 위치는 저장 후 그대로 복원되어야 합니다.");
+        Assert(store.PlacementPath == Path.Combine(root, WindowPlacementStore.FileName),
+            "창 위치는 애플리케이션 데이터 폴더의 JSON 파일에 저장해야 합니다.");
+
+        ExpectThrowsSync<ArgumentOutOfRangeException>(
+            () => store.Save(new WindowPlacement(double.NaN, 0, 1280, 720, false)),
+            "유효하지 않은 창 위치는 저장하면 안 됩니다.");
+        Assert(store.Load() == saved,
+            "잘못된 저장 요청은 기존의 유효한 파일을 보존해야 합니다.");
+
+        File.WriteAllText(store.PlacementPath, "{ broken");
+        ExpectThrowsSync<InvalidDataException>(
+            () => store.Load(),
+            "손상된 JSON 창 위치 파일은 거부해야 합니다.");
+
+        File.WriteAllText(store.PlacementPath,
+            "{\"Left\":0,\"Top\":0,\"Width\":1,\"Height\":1,\"IsMaximized\":false}");
+        ExpectThrowsSync<InvalidDataException>(
+            () => store.Load(),
+            "허용 범위를 벗어난 저장 값은 거부해야 합니다.");
+
+        File.WriteAllText(store.PlacementPath, new string('x', WindowPlacementStore.MaximumFileLength + 1));
+        ExpectThrowsSync<InvalidDataException>(
+            () => store.Load(),
+            "크기 제한을 초과한 창 위치 파일은 읽지 않아야 합니다.");
+
+        Console.WriteLine("PASS: Window placement restore, clamping and persistence.");
+    }
+    finally
+    {
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+    }
+}
+
+static void RunDomainRuleTests()
+{    var searchableEcho = new EchoLibraryRecord
     {
         NameRaw = "Tempest Mephis",
         SetKey = "Sierra Gale",

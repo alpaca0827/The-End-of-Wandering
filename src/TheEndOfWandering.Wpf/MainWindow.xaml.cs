@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private readonly DatabaseBackupService _databaseBackupService;
     private readonly DatabaseRestoreService _databaseRestoreService;
     private readonly EchoWeightProfileStore _echoWeightProfileStore;
+    private readonly WindowPlacementStore _windowPlacementStore;
     private readonly PartyPresetUseCases _partyPresetUseCases;
     private readonly SimulationPlanUseCases _simulationPlanUseCases;
     private readonly ResonatorUseCases _resonatorUseCases;
@@ -43,6 +44,8 @@ public partial class MainWindow : Window
         _navItems = new[] { NavDashboard, NavResonator, NavBuild, NavEcho, NavScan, NavSettings };
         var app = (App)System.Windows.Application.Current;
         _echoWeightProfileStore = new EchoWeightProfileStore(app.DataPaths.DataDirectory);
+        _windowPlacementStore = new WindowPlacementStore(app.DataPaths.DataDirectory);
+        ApplySavedWindowPlacement();
         DataDirectoryPathText.Text = app.DataPaths.DataDirectory;
         DatabasePathText.Text = app.DataPaths.DatabasePath;
         LogPathText.Text = app.DiagnosticsLogPath;
@@ -61,11 +64,70 @@ public partial class MainWindow : Window
             await _viewModel.LoadAsync();
         };
         StateChanged += (_, _) => UpdateMaximizeState();
+        Closing += (_, _) => SaveWindowPlacement();
         // Keep the expensive procedural backdrop at a steady half-refresh rate while active.
         // Interactive WPF storyboards are not globally capped and follow the display compositor.
         Activated += (_, _) => Sky.FrameRate = 30;
         Deactivated += (_, _) => Sky.FrameRate = 12;
         NavRail.SizeChanged += (_, _) => PlaceNavIndicator(_currentPage, animate: false);
+    }
+
+    private void ApplySavedWindowPlacement()
+    {
+        try
+        {
+            var placement = WindowPlacementRules.Resolve(
+                _windowPlacementStore.Load(),
+                new WindowArea(
+                    SystemParameters.VirtualScreenLeft,
+                    SystemParameters.VirtualScreenTop,
+                    SystemParameters.VirtualScreenWidth,
+                    SystemParameters.VirtualScreenHeight),
+                new WindowArea(
+                    SystemParameters.WorkArea.Left,
+                    SystemParameters.WorkArea.Top,
+                    SystemParameters.WorkArea.Width,
+                    SystemParameters.WorkArea.Height));
+
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = placement.Left;
+            Top = placement.Top;
+            Width = placement.Width;
+            Height = placement.Height;
+            if (placement.IsMaximized)
+                WindowState = WindowState.Maximized;
+        }
+        catch (Exception ex)
+        {
+            // A broken or unreadable placement file must not block startup.
+            Debug.WriteLine($"창 위치 정보를 적용하지 못했습니다: {ex.Message}");
+        }
+    }
+
+    private void SaveWindowPlacement()
+    {
+        try
+        {
+            var bounds = WindowState == WindowState.Normal
+                ? new Rect(Left, Top, Width, Height)
+                : RestoreBounds;
+            if (bounds.IsEmpty ||
+                !double.IsFinite(bounds.Left) || !double.IsFinite(bounds.Top) ||
+                !double.IsFinite(bounds.Width) || !double.IsFinite(bounds.Height))
+                return;
+
+            _windowPlacementStore.Save(new WindowPlacement(
+                bounds.Left,
+                bounds.Top,
+                bounds.Width,
+                bounds.Height,
+                WindowState == WindowState.Maximized));
+        }
+        catch (Exception ex)
+        {
+            // Closing must continue even when the placement cannot be saved.
+            Debug.WriteLine($"창 위치 정보를 저장하지 못했습니다: {ex.Message}");
+        }
     }
 
     private void OpenPartyPresets_Click(object sender, RoutedEventArgs e)
