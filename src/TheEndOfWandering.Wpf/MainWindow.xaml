@@ -1048,6 +1048,8 @@
                                                 <TextBlock Text="목표 세트 키 (선택)" Style="{StaticResource FieldLabel}" Margin="2,8,0,5" />
                                                 <TextBox Text="{Binding EchoOptimizationRequiredSetKey, UpdateSourceTrigger=PropertyChanged}"
                                                          ToolTip="비워 두면 세트 개수 조건 없이 점수와 코스트만으로 계산합니다." />
+                                                <TextBlock Text="세트 효과와 캐릭터별 전투 공식은 계산하지 않습니다. 사용자 가중치 점수와 지정한 조건만 적용합니다."
+                                                           Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,5,0,0" />
                                                 <Button Content="보관함에서 최적 조합 계산" Click="OptimizeEchoBuild_Click"
                                                         Style="{StaticResource PrimaryButton}" Margin="0,8,0,0" />
                                                 <TextBlock Text="{Binding EchoBuildOptimizationMessage}" Style="{StaticResource Caption}"
