@@ -1371,6 +1371,64 @@ static void RunEchoBuildOptimizationTests()
         () => EchoBuildOptimizationRules.Optimize(
             echoes, new EchoBuildOptimizationRequest(2, 6, weights, null, 1)),
         "세트 키가 없으면 최소 세트 개수 조건을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoBuildOptimizationRules.Optimize(
+            echoes, new EchoBuildOptimizationRequest(0, 6, weights)),
+        "에코 개수가 0인 최적화 요청을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoBuildOptimizationRules.Optimize(
+            echoes, new EchoBuildOptimizationRequest(2, 21, weights)),
+        "최대 코스트를 초과하는 최적화 요청을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoBuildOptimizationRules.Optimize(
+            echoes, new EchoBuildOptimizationRequest(3, 6, weights, "set-a", 4)),
+        "선택 에코 개수보다 큰 최소 세트 개수를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => EchoBuildOptimizationRules.Optimize(
+            echoes.Append(new EchoLibraryRecord
+            {
+                Id = 2, NameRaw = "Duplicate ID", Cost = 1,
+                MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 1 }
+            }).ToArray(),
+            new EchoBuildOptimizationRequest(2, 6, weights)),
+        "중복된 에코 ID가 포함된 최적화 요청을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => EchoBuildOptimizationRules.Optimize(
+            echoes.Append(new EchoLibraryRecord
+            {
+                Id = 0, NameRaw = "Unsaved", Cost = 1,
+                MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 1 }
+            }).ToArray(),
+            new EchoBuildOptimizationRequest(2, 6, weights)),
+        "저장되지 않은 에코 ID가 포함된 최적화 요청을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoBuildOptimizationRules.Optimize(
+            echoes.Append(new EchoLibraryRecord
+            {
+                Id = 6, NameRaw = "Invalid cost", Cost = 5,
+                MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 1 }
+            }).ToArray(),
+            new EchoBuildOptimizationRequest(2, 6, weights)),
+        "유효 범위를 벗어난 에코 코스트를 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => EchoBuildOptimizationRules.Optimize(
+            echoes,
+            new EchoBuildOptimizationRequest(2, 6,
+                new Dictionary<string, double> { ["ATK"] = double.NaN })),
+        "NaN 가중치가 포함된 최적화 요청을 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => EchoBuildOptimizationRules.Optimize(
+            new[]
+            {
+                new EchoLibraryRecord
+                {
+                    Id = 101, NameRaw = "Overflow", Cost = 1,
+                    MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = double.MaxValue }
+                }
+            },
+            new EchoBuildOptimizationRequest(1, 1,
+                new Dictionary<string, double> { ["ATK"] = 2 })),
+        "가중치 계산 결과가 무한대가 되는 최적화 요청을 거부해야 합니다.");
 
     Console.WriteLine("PASS: Echo build optimization constraints and ranking.");
 }
