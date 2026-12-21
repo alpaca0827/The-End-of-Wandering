@@ -38,7 +38,7 @@ try
     {
         await upgradeConnection.OpenAsync();
         await using var resetVersion = upgradeConnection.CreateCommand();
-        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7, 8, 9, 10); DROP TRIGGER IF EXISTS TR_PartyPresetMembers_ValidateBuildInsert; DROP TRIGGER IF EXISTS TR_PartyPresetMembers_ValidateBuildUpdate; DROP INDEX IF EXISTS IX_PartyPresetMembers_UniqueResonator; DROP INDEX IF EXISTS IX_PartyPresetMembers_Resonator; DROP INDEX IF EXISTS IX_PartyPresets_UpdatedAt; DROP TABLE IF EXISTS PartyPresetMembers; DROP TABLE IF EXISTS PartyPresets; DROP INDEX IF EXISTS IX_GameResonators_ReleaseDate_Name; ALTER TABLE GameResonators DROP COLUMN ReleaseDate; DROP INDEX IF EXISTS IX_GameResonators_Rarity_Name; ALTER TABLE GameResonators DROP COLUMN Rarity; ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
+        resetVersion.CommandText = "DELETE FROM SchemaMigrations WHERE Version IN (5, 6, 7, 8, 9, 10, 11); DROP INDEX IF EXISTS IX_SimulationSteps_Resonator; DROP TABLE IF EXISTS SimulationSteps; DROP INDEX IF EXISTS IX_SimulationPlans_PartyPreset; DROP INDEX IF EXISTS IX_SimulationPlans_UpdatedAt; DROP TABLE IF EXISTS SimulationPlans; DROP TRIGGER IF EXISTS TR_PartyPresetMembers_ValidateBuildInsert; DROP TRIGGER IF EXISTS TR_PartyPresetMembers_ValidateBuildUpdate; DROP INDEX IF EXISTS IX_PartyPresetMembers_UniqueResonator; DROP INDEX IF EXISTS IX_PartyPresetMembers_Resonator; DROP INDEX IF EXISTS IX_PartyPresets_UpdatedAt; DROP TABLE IF EXISTS PartyPresetMembers; DROP TABLE IF EXISTS PartyPresets; DROP INDEX IF EXISTS IX_GameResonators_ReleaseDate_Name; ALTER TABLE GameResonators DROP COLUMN ReleaseDate; DROP INDEX IF EXISTS IX_GameResonators_Rarity_Name; ALTER TABLE GameResonators DROP COLUMN Rarity; ALTER TABLE ScanFieldResults DROP COLUMN Unit; DROP TABLE EchoLibraryStats; DROP TABLE EchoLibrary; DROP TABLE LegacyImportMappings; PRAGMA user_version = 4;";
         await resetVersion.ExecuteNonQueryAsync();
     }
     await upgradeDatabase.InitializeAsync();
@@ -47,8 +47,8 @@ try
         await upgradeConnection.OpenAsync();
         await using var upgradedVersion = upgradeConnection.CreateCommand();
         upgradedVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 10,
-            "기존 v4 데이터베이스는 파티 프리셋을 포함한 최신 스키마까지 업그레이드되어야 합니다.");
+        Assert(Convert.ToInt32(await upgradedVersion.ExecuteScalarAsync()) == 11,
+            "기존 v4 데이터베이스는 시뮬레이션 계획을 포함한 최신 스키마까지 업그레이드되어야 합니다.");
         await using var catalogCount = upgradeConnection.CreateCommand();
         catalogCount.CommandText = "SELECT COUNT(*) FROM GameResonators WHERE GameKey LIKE 'wuwa:%';";
         Assert(Convert.ToInt32(await catalogCount.ExecuteScalarAsync()) == 58,
@@ -70,7 +70,7 @@ try
         await connection.OpenAsync();
         await using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 10, "스키마 버전은 10이어야 합니다.");
+        Assert(Convert.ToInt32(await version.ExecuteScalarAsync()) == 11, "스키마 버전은 11이어야 합니다.");
         await using var foreignKeys = connection.CreateCommand();
         foreignKeys.CommandText = "PRAGMA foreign_keys;";
         Assert(Convert.ToInt32(await foreignKeys.ExecuteScalarAsync()) == 1, "외래 키가 활성화되어야 합니다.");
@@ -209,6 +209,7 @@ try
     var otherPartyResonator = (await resonatorUseCases.GetAllAsync())
         .Single(x => x.Name == "Party Preset Other Resonator");
     await RunPartyPresetTestsAsync(database, resonator.Id, buildId, otherPartyResonator.Id);
+    await RunSimulationPlanTestsAsync(database, resonator.Id, otherPartyResonator.Id);
 
     var history = await builds.GetHistoryAsync(resonator.Id);
     Assert(history.Count == 1 && history[0].Id == buildId && history[0].Status == "Draft", "Draft 빌드가 이력에 저장되어야 합니다.");
@@ -655,12 +656,16 @@ try
             "생성된 전체 백업은 SQLite 무결성 검사를 통과해야 합니다.");
         await using var backupVersion = backupConnection.CreateCommand();
         backupVersion.CommandText = "PRAGMA user_version;";
-        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 10,
+        Assert(Convert.ToInt32(await backupVersion.ExecuteScalarAsync()) == 11,
             "백업에는 현재 데이터베이스 스키마 버전이 보존되어야 합니다.");
         await using var backupEchoCount = backupConnection.CreateCommand();
         backupEchoCount.CommandText = "SELECT COUNT(*) FROM EchoLibrary;";
         Assert(Convert.ToInt32(await backupEchoCount.ExecuteScalarAsync()) > 0,
             "전체 데이터베이스 백업에는 에코 보관함 데이터가 포함되어야 합니다.");
+        await using var backupSimulationCount = backupConnection.CreateCommand();
+        backupSimulationCount.CommandText = "SELECT COUNT(*) FROM SimulationPlans;";
+        Assert(Convert.ToInt32(await backupSimulationCount.ExecuteScalarAsync()) > 0,
+            "전체 데이터베이스 백업에는 시뮬레이션 계획이 포함되어야 합니다.");
     }
     await ExpectThrows<InvalidOperationException>(
         () => backupService.CreateBackupAsync(databasePath),
@@ -678,6 +683,8 @@ try
     Assert(restoredResonators.Any(x => x.Name == "Independent Current Resonator") &&
         !restoredResonators.Any(x => x.Name == "Temporary Target Only"),
         "복원은 백업의 데이터를 적용하고 기존 대상 데이터베이스 내용을 교체해야 합니다.");
+    Assert(await ScalarIntAsync(restoreDatabase, "SELECT COUNT(*) FROM SimulationPlans;") > 0,
+        "복원 후 시뮬레이션 계획이 유지되어야 합니다.");
     Assert(Directory.GetFiles(Path.GetDirectoryName(restoreDatabasePath)!, "wandering-before-restore-*.db").Length == 1,
         "복원 전 기존 데이터베이스의 안전 백업을 보존해야 합니다.");
 
@@ -2511,6 +2518,269 @@ static async Task RunPartyPresetTestsAsync(
         "존재하지 않는 파티 프리셋을 다시 삭제하면 명시적으로 실패해야 합니다.");
 
     Console.WriteLine("PASS: Party preset CRUD, three-slot validation, and build ownership.");
+}
+
+static async Task RunSimulationPlanTestsAsync(
+    DatabaseInitializer database, long resonatorId, long otherResonatorId)
+{
+    var partyUseCases = new PartyPresetUseCases(new PartyPresetRepository(database));
+    var partyPresetId = await partyUseCases.CreateAsync("시뮬레이션 파티", null, new[]
+    {
+        new PartyPresetMember { SlotIndex = 1, ResonatorId = resonatorId },
+        new PartyPresetMember { SlotIndex = 2, ResonatorId = otherResonatorId },
+        new PartyPresetMember { SlotIndex = 3 }
+    });
+
+    var useCases = new SimulationPlanUseCases(new SimulationPlanRepository(database));
+    var planId = await useCases.CreateAsync("  첫 계획  ", "  메모  ", partyPresetId, new[]
+    {
+        new SimulationStep
+        {
+            StepOrder = 2, ResonatorId = otherResonatorId, UserEnteredScore = 500, UserNote = "  두 번째  "
+        },
+        new SimulationStep
+        {
+            StepOrder = 1, ResonatorId = resonatorId, UserEnteredScore = 1234.5, UserNote = "  첫 단계  "
+        }
+    });
+    var saved = (await useCases.GetAllAsync()).Single(x => x.Id == planId);
+    Assert(saved.Name == "첫 계획" && saved.UserNote == "메모" &&
+        saved.PartyPresetId == partyPresetId && saved.PartyPresetName == "시뮬레이션 파티" &&
+        saved.Steps.Count == 2 && saved.Steps[0].StepOrder == 1 &&
+        saved.Steps[0].ResonatorId == resonatorId && saved.Steps[0].ResonatorName == "Integration Resonator" &&
+        saved.Steps[0].UserEnteredScore == 1234.5 && saved.Steps[0].UserNote == "첫 단계" &&
+        saved.Steps[1].StepOrder == 2 && saved.Steps[1].ResonatorId == otherResonatorId &&
+        saved.Steps[1].UserEnteredScore == 500 && saved.Steps[1].UserNote == "두 번째",
+        "시뮬레이션 계획은 이름, 메모, 연결 파티, 순서가 정렬된 단계와 직접 입력 점수를 저장해야 합니다.");
+
+    await useCases.UpdateAsync(planId, "수정 계획", null, null, new[]
+    {
+        new SimulationStep { StepOrder = 1, ResonatorId = otherResonatorId },
+        new SimulationStep { StepOrder = 2, ResonatorId = resonatorId, UserEnteredScore = 99.25, UserNote = "갱신" }
+    });
+    var updated = (await useCases.GetAllAsync()).Single(x => x.Id == planId);
+    Assert(updated.Name == "수정 계획" && updated.UserNote is null && updated.PartyPresetId is null &&
+        updated.PartyPresetName is null && updated.Steps.Count == 2 &&
+        updated.Steps[0].StepOrder == 1 && updated.Steps[0].ResonatorId == otherResonatorId &&
+        updated.Steps[0].UserEnteredScore is null &&
+        updated.Steps[1].StepOrder == 2 && updated.Steps[1].ResonatorId == resonatorId &&
+        updated.Steps[1].UserEnteredScore == 99.25 && updated.Steps[1].UserNote == "갱신",
+        "계획 수정은 단계 순서, 점수, 메모와 파티 연결을 함께 교체해야 합니다.");
+
+    await ExpectThrows<ArgumentException>(
+        () => useCases.CreateAsync("빈 단계", null, null, Array.Empty<SimulationStep>()),
+        "단계가 없는 시뮬레이션 계획은 저장하면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(
+        () => useCases.CreateAsync("중복 순서", null, null, new[]
+        {
+            new SimulationStep { StepOrder = 1 }, new SimulationStep { StepOrder = 1 }
+        }),
+        "같은 단계 순서가 중복된 계획은 저장하면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(
+        () => useCases.CreateAsync("순서 누락", null, null, new[]
+        {
+            new SimulationStep { StepOrder = 1 }, new SimulationStep { StepOrder = 3 }
+        }),
+        "단계 순서는 1번부터 빠짐없이 이어져야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => useCases.CreateAsync("너무 긴 계획", null, null,
+            Enumerable.Range(1, SimulationPlanUseCases.MaxSteps + 1)
+                .Select(order => new SimulationStep { StepOrder = order }).ToArray()),
+        "최대 단계 수를 넘은 계획은 저장하면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(
+        () => useCases.CreateAsync("NaN 점수", null, null, new[]
+        {
+            new SimulationStep { StepOrder = 1, UserEnteredScore = double.NaN }
+        }),
+        "NaN 점수는 저장하면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(
+        () => useCases.CreateAsync("무한 점수", null, null, new[]
+        {
+            new SimulationStep { StepOrder = 1, UserEnteredScore = double.PositiveInfinity }
+        }),
+        "무한대 점수는 저장하면 안 됩니다.");
+    await ExpectThrows<ArgumentException>(
+        () => useCases.CreateAsync("   ", null, null, new[] { new SimulationStep { StepOrder = 1 } }),
+        "공백 계획 이름은 저장하면 안 됩니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.CreateAsync(new string('x', SimulationPlanUseCases.MaxNameLength + 1), null, null,
+            new[] { new SimulationStep { StepOrder = 1 } }),
+        "80자를 넘는 계획 이름은 저장하면 안 됩니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.CreateAsync("긴 메모", new string('x', SimulationPlanUseCases.MaxPlanNoteLength + 1), null,
+            new[] { new SimulationStep { StepOrder = 1 } }),
+        "최대 길이를 넘는 계획 메모는 저장하면 안 됩니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.CreateAsync("긴 단계 메모", null, null, new[]
+        {
+            new SimulationStep
+            {
+                StepOrder = 1, UserNote = new string('x', SimulationPlanUseCases.MaxStepNoteLength + 1)
+            }
+        }),
+        "최대 길이를 넘는 단계 메모는 저장하면 안 됩니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.CreateAsync("잘못된 파티", null, 0, new[] { new SimulationStep { StepOrder = 1 } }),
+        "파티 프리셋 ID가 양수가 아니면 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.CreateAsync("잘못된 공명자", null, null, new[]
+        {
+            new SimulationStep { StepOrder = 1, ResonatorId = 0 }
+        }),
+        "공명자 ID가 양수가 아니면 거부해야 합니다.");
+
+    await ExpectThrows<InvalidOperationException>(
+        () => useCases.UpdateAsync(planId, "거부된 수정", "실패", null, new[]
+        {
+            new SimulationStep { StepOrder = 1, ResonatorId = 999_999 }
+        }),
+        "존재하지 않는 공명자를 참조하는 단계는 저장하면 안 됩니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => useCases.UpdateAsync(planId, "거부된 수정", "실패", 999_999,
+            new[] { new SimulationStep { StepOrder = 1, ResonatorId = resonatorId } }),
+        "존재하지 않는 파티 프리셋을 연결하면 저장하면 안 됩니다.");
+    var afterRejected = (await useCases.GetAllAsync()).Single(x => x.Id == planId);
+    Assert(afterRejected.Name == "수정 계획" && afterRejected.UserNote is null &&
+        afterRejected.Steps.Count == 2 && afterRejected.Steps[1].UserEnteredScore == 99.25,
+        "잘못된 참조로 수정이 실패하면 기존 계획과 단계를 보존해야 합니다.");
+
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var duplicateOrder = connection.CreateCommand();
+        duplicateOrder.CommandText = """
+            INSERT INTO SimulationSteps (SimulationPlanId, StepOrder, ResonatorId, UserEnteredScore, UserNote)
+            VALUES ($planId, 1, NULL, NULL, NULL);
+            """;
+        duplicateOrder.Parameters.AddWithValue("$planId", planId);
+        await ExpectThrows<SqliteException>(() => duplicateOrder.ExecuteNonQueryAsync(),
+            "SQLite 고유 제약도 계획 내 단계 순서 중복을 차단해야 합니다.");
+
+        await using var invalidOrder = connection.CreateCommand();
+        invalidOrder.CommandText = """
+            INSERT INTO SimulationSteps (SimulationPlanId, StepOrder, ResonatorId, UserEnteredScore, UserNote)
+            VALUES ($planId, 21, NULL, NULL, NULL);
+            """;
+        invalidOrder.Parameters.AddWithValue("$planId", planId);
+        await ExpectThrows<SqliteException>(() => invalidOrder.ExecuteNonQueryAsync(),
+            "SQLite CHECK 제약도 허용 범위를 벗어난 단계 순서를 차단해야 합니다.");
+
+        await using var abortTrigger = connection.CreateCommand();
+        abortTrigger.CommandText = """
+            CREATE TRIGGER TR_Test_SimulationSteps_Abort
+            BEFORE INSERT ON SimulationSteps
+            WHEN NEW.StepOrder = 2
+            BEGIN
+                SELECT RAISE(ABORT, 'simulation trigger rollback');
+            END;
+            """;
+        await abortTrigger.ExecuteNonQueryAsync();
+    }
+
+    await ExpectThrows<SqliteException>(
+        () => useCases.UpdateAsync(planId, "롤백되면 안 되는 이름", "롤백", null, new[]
+        {
+            new SimulationStep { StepOrder = 1, ResonatorId = resonatorId, UserEnteredScore = 10 },
+            new SimulationStep { StepOrder = 2, ResonatorId = otherResonatorId, UserEnteredScore = 20 }
+        }),
+        "단계 저장 중 오류가 발생하면 전체 트랜잭션을 롤백해야 합니다.");
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var dropTrigger = connection.CreateCommand();
+        dropTrigger.CommandText = "DROP TRIGGER IF EXISTS TR_Test_SimulationSteps_Abort;";
+        await dropTrigger.ExecuteNonQueryAsync();
+    }
+    var afterRollback = (await useCases.GetAllAsync()).Single(x => x.Id == planId);
+    Assert(afterRollback.Name == "수정 계획" && afterRollback.UserNote is null &&
+        afterRollback.Steps.Count == 2 && afterRollback.Steps[0].ResonatorId == otherResonatorId &&
+        afterRollback.Steps[1].UserEnteredScore == 99.25,
+        "트랜잭션 롤백 후 기존 계획과 단계가 그대로 유지되어야 합니다.");
+
+    var linkedPlanId = await useCases.CreateAsync("파티 연결 계획", "프리셋 삭제 확인", partyPresetId, new[]
+    {
+        new SimulationStep { StepOrder = 1, ResonatorId = resonatorId }
+    });
+    await partyUseCases.DeleteAsync(partyPresetId);
+    var afterPresetDelete = (await useCases.GetAllAsync()).Single(x => x.Id == linkedPlanId);
+    Assert(afterPresetDelete.PartyPresetId is null && afterPresetDelete.PartyPresetName is null &&
+        afterPresetDelete.Steps.Single().ResonatorId == resonatorId,
+        "파티 프리셋이 삭제되어도 시뮬레이션 계획은 유지되고 연결만 해제해야 합니다.");
+
+    using (var cancelledCreate = new System.Threading.CancellationTokenSource())
+    {
+        cancelledCreate.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => useCases.CreateAsync("취소된 시뮬레이션", null, null,
+                new[] { new SimulationStep { StepOrder = 1 } }, cancelledCreate.Token),
+            "취소된 시뮬레이션 계획 생성은 저장하면 안 됩니다.");
+    }
+    Assert((await useCases.GetAllAsync()).All(x => x.Name != "취소된 시뮬레이션"),
+        "취소된 계획 생성은 새 계획을 남기면 안 됩니다.");
+    using (var cancelledUpdate = new System.Threading.CancellationTokenSource())
+    {
+        cancelledUpdate.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => useCases.UpdateAsync(planId, "취소된 수정", null, null,
+                new[] { new SimulationStep { StepOrder = 1, ResonatorId = resonatorId } }, cancelledUpdate.Token),
+            "취소된 시뮬레이션 계획 수정은 기존 데이터를 보존해야 합니다.");
+    }
+    Assert((await useCases.GetAllAsync()).Single(x => x.Id == planId).Name == "수정 계획",
+        "취소된 계획 수정은 기존 내용을 변경하면 안 됩니다.");
+    using (var cancelledDelete = new System.Threading.CancellationTokenSource())
+    {
+        cancelledDelete.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => useCases.DeleteAsync(linkedPlanId, cancelledDelete.Token),
+            "취소된 시뮬레이션 계획 삭제는 기존 계획을 보존해야 합니다.");
+    }
+    Assert((await useCases.GetAllAsync()).Any(x => x.Id == linkedPlanId),
+        "취소된 계획 삭제는 계획을 제거하면 안 됩니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.UpdateAsync(0, "잘못된 ID", null, null,
+            new[] { new SimulationStep { StepOrder = 1 } }),
+        "잘못된 계획 ID 수정은 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => useCases.DeleteAsync(0),
+        "잘못된 계획 ID 삭제는 거부해야 합니다.");
+
+    await useCases.DeleteAsync(linkedPlanId);
+    Assert((await useCases.GetAllAsync()).All(x => x.Id != linkedPlanId) &&
+        await ScalarIntAsync(database,
+            $"SELECT COUNT(*) FROM SimulationSteps WHERE SimulationPlanId = {linkedPlanId};") == 0,
+        "계획 삭제는 소속 단계를 함께 삭제해야 합니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => useCases.DeleteAsync(linkedPlanId),
+        "존재하지 않는 계획을 다시 삭제하면 명시적으로 실패해야 합니다.");
+
+    var resonatorUseCases = new ResonatorUseCases(new ResonatorRepository(database));
+    await resonatorUseCases.AddManualAsync("Simulation Deleted Resonator", "Aero", "Sword");
+    var temporaryResonator = (await resonatorUseCases.GetAllAsync())
+        .Single(x => x.Name == "Simulation Deleted Resonator");
+    var nullReferencePlanId = await useCases.CreateAsync("삭제 참조 확인", null, null, new[]
+    {
+        new SimulationStep
+        {
+            StepOrder = 1, ResonatorId = temporaryResonator.Id, UserEnteredScore = 77, UserNote = "유지"
+        }
+    });
+    await using (var connection = database.CreateConnection())
+    {
+        await connection.OpenAsync();
+        await using var deleteResonator = connection.CreateCommand();
+        deleteResonator.CommandText = "DELETE FROM GameResonators WHERE Id = $id;";
+        deleteResonator.Parameters.AddWithValue("$id", temporaryResonator.Id);
+        Assert(await deleteResonator.ExecuteNonQueryAsync() == 1,
+            "계획 단계가 참조하는 공명자를 삭제할 때 외래 키가 SET NULL로 동작해야 합니다.");
+    }
+    var nullReferencePlan = (await useCases.GetAllAsync()).Single(x => x.Id == nullReferencePlanId);
+    Assert(nullReferencePlan.Steps.Single().ResonatorId is null &&
+        nullReferencePlan.Steps.Single().ResonatorName is null &&
+        nullReferencePlan.Steps.Single().UserEnteredScore == 77 &&
+        nullReferencePlan.Steps.Single().UserNote == "유지",
+        "공명자가 삭제되어도 단계 순서, 점수와 메모는 보존되어야 합니다.");
+
+    Console.WriteLine("PASS: Simulation plan CRUD, ordered steps, manual scores, validation, rollback, and cascades.");
 }
 
 static async Task RunDiagnosticsLogExportTestsAsync()

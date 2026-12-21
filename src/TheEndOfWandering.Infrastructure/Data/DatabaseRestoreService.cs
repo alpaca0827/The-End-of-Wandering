@@ -153,7 +153,7 @@ public sealed class DatabaseRestoreService
         await using var version = connection.CreateCommand();
         version.CommandText = "PRAGMA user_version;";
         var schemaVersion = Convert.ToInt32(await version.ExecuteScalarAsync(cancellationToken));
-        if (schemaVersion is < 1 or > 10)
+        if (schemaVersion is < 1 or > 11)
             throw new InvalidDataException($"지원하지 않는 데이터베이스 스키마 버전입니다: {schemaVersion}");
 
         var requiredTables = new List<string> { "SchemaMigrations", "GameResonators" };
@@ -165,6 +165,8 @@ public sealed class DatabaseRestoreService
             requiredTables.AddRange(new[] { "EchoLibrary", "EchoLibraryStats" });
         if (schemaVersion >= 10)
             requiredTables.AddRange(new[] { "PartyPresets", "PartyPresetMembers" });
+        if (schemaVersion >= 11)
+            requiredTables.AddRange(new[] { "SimulationPlans", "SimulationSteps" });
 
         foreach (var table in requiredTables)
         {

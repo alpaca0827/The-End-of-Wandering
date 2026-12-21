@@ -20,16 +20,19 @@ public partial class MainWindow : Window
     private readonly DatabaseRestoreService _databaseRestoreService;
     private readonly EchoWeightProfileStore _echoWeightProfileStore;
     private readonly PartyPresetUseCases _partyPresetUseCases;
+    private readonly SimulationPlanUseCases _simulationPlanUseCases;
     private readonly ResonatorUseCases _resonatorUseCases;
     private readonly BuildUseCases _buildUseCases;
 
     public MainWindow(ResonatorUseCases resonatorUseCases, BuildUseCases buildUseCases, EchoUseCases echoUseCases,
-        EchoLibraryUseCases echoLibraryUseCases, PartyPresetUseCases partyPresetUseCases, LegacyDatabaseImportUseCases legacyImportUseCases,
+        EchoLibraryUseCases echoLibraryUseCases, PartyPresetUseCases partyPresetUseCases, SimulationPlanUseCases simulationPlanUseCases,
+        LegacyDatabaseImportUseCases legacyImportUseCases,
         DatabaseBackupService databaseBackupService, DatabaseRestoreService databaseRestoreService, ScanUseCases scanUseCases, ScanReviewUseCases scanReviewUseCases, EchoScanImportUseCases echoScanImportUseCases)
     {
         InitializeComponent();
         _viewModel = new MainViewModel(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, scanUseCases, scanReviewUseCases, echoScanImportUseCases);
         _partyPresetUseCases = partyPresetUseCases;
+        _simulationPlanUseCases = simulationPlanUseCases;
         _resonatorUseCases = resonatorUseCases;
         _buildUseCases = buildUseCases;
         _legacyImportUseCases = legacyImportUseCases;
@@ -68,6 +71,15 @@ public partial class MainWindow : Window
     private void OpenPartyPresets_Click(object sender, RoutedEventArgs e)
     {
         var window = new PartyPresetWindow(_partyPresetUseCases, _resonatorUseCases, _buildUseCases)
+        {
+            Owner = this
+        };
+        window.ShowDialog();
+    }
+
+    private void OpenSimulationPlans_Click(object sender, RoutedEventArgs e)
+    {
+        var window = new SimulationPlanWindow(_simulationPlanUseCases, _partyPresetUseCases, _resonatorUseCases)
         {
             Owner = this
         };

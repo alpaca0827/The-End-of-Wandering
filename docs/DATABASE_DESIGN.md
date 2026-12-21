@@ -255,10 +255,11 @@ PDF에 소개된 파티 투입 순서와 점수 기록을 위한 선택적 테�
 | 컬럼 | 타입 | 제약 | 설명 |
 |---|---|---|---|
 | Id | INTEGER | PK | 계획 ID |
-| PartyPresetId | INTEGER | FK → PartyPresets.Id, NULL | 참조 파티 |
-| Name | TEXT | NOT NULL | 계획 이름 |
+| PartyPresetId | INTEGER | FK → PartyPresets.Id, NULL | 참조 파티 (프리셋 삭제 시 NULL) |
+| Name | TEXT | NOT NULL | 계획 이름 (1~80자) |
 | CreatedAt | TEXT | NOT NULL | 생성 시각 |
-| UserNote | TEXT | NULL | 메모 |
+| UpdatedAt | TEXT | NOT NULL | 마지막 수정 시각 |
+| UserNote | TEXT | NULL | 메모 (최대 2000자) |
 
 #### `SimulationSteps`
 
@@ -266,10 +267,10 @@ PDF에 소개된 파티 투입 순서와 점수 기록을 위한 선택적 테�
 |---|---|---|---|
 | Id | INTEGER | PK | 단계 ID |
 | SimulationPlanId | INTEGER | FK → SimulationPlans.Id, NOT NULL | 소속 계획 |
-| StepOrder | INTEGER | NOT NULL | 실행 순서 |
-| ResonatorId | INTEGER | FK → GameResonators.Id, NULL | 대상 공명자 |
-| UserEnteredScore | REAL | NULL | 사용자 입력 점수 |
-| UserNote | TEXT | NULL | 메모 |
+| StepOrder | INTEGER | NOT NULL | 실행 순서 (1~20, 계획 내 연속·고유) |
+| ResonatorId | INTEGER | FK → GameResonators.Id, NULL | 대상 공명자 (삭제 시 NULL) |
+| UserEnteredScore | REAL | NULL | 사용자가 직접 입력한 점수 |
+| UserNote | TEXT | NULL | 메모 (최대 1000자) |
 
 제약: `UNIQUE(SimulationPlanId, StepOrder)`
 

@@ -21,9 +21,16 @@
 | 0 | 신규/기존 DB |
 | 1 | 공명자 카탈로그 |
 | 2 | 빌드 스냅샷, 스탯, 에코, 스캔 테이블 및 무결성 트리거 |
-| 3 | 파티 프리셋 (미구현 계획) |
+| 4 | 에코 편집 가능 빌드의 슬롯 교체 시 부속 스탯 cascade 정리 |
+| 5 | 기존 WinForms 이관 매핑 |
+| 6 | 독립 에코 보관함 |
+| 7 | OCR 필드 단위 저장 |
+| 8 | 출시 공명자 기본 카탈로그 |
+| 9 | 공명자 출시일 |
+| 10 | 파티 프리셋 및 3인 슬롯 |
+| 11 | 시뮬레이션 계획 및 단계별 사용자 점수 |
 
-현재 WPF 코드에서는 버전 1에 공명자 카탈로그를 생성하고, 버전 2에서 빌드/스탯/에코/스캔 테이블을 추가한다. 파티 프리셋과 시뮬레이션 계획은 아직 미구현이다.
+현재 WPF 코드는 버전 1~11 마이그레이션을 순차 적용하며, 신규 DB와 기존 DB 모두 최신 버전 11로 초기화한다. 버전 11에서 시뮬레이션 계획과 단계를 로컬에 저장한다.
 
 ## 3. SQLite 초기화 규칙
 
@@ -254,29 +261,41 @@ CREATE TABLE IF NOT EXISTS PartyMembers (
 
 실제 파티 슬롯 수는 게임 데이터/요구사항을 확인한 뒤 CHECK 제약으로 고정한다.
 
-## 8. Version 4 — 시뮬레이션 계획
+## 8. Version 11 — 시뮬레이션 계획
 
 ```sql
 CREATE TABLE IF NOT EXISTS SimulationPlans (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
     PartyPresetId INTEGER REFERENCES PartyPresets(Id) ON DELETE SET NULL,
-    Name TEXT NOT NULL,
+    Name TEXT NOT NULL CHECK (length(trim(Name)) BETWEEN 1 AND 80),
+    UserNote TEXT,
     CreatedAt TEXT NOT NULL,
-    UserNote TEXT
+    UpdatedAt TEXT NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS IX_SimulationPlans_UpdatedAt
+ON SimulationPlans(UpdatedAt DESC, Id DESC);
+
+CREATE INDEX IF NOT EXISTS IX_SimulationPlans_PartyPreset
+ON SimulationPlans(PartyPresetId);
 
 CREATE TABLE IF NOT EXISTS SimulationSteps (
     Id INTEGER PRIMARY KEY AUTOINCREMENT,
     SimulationPlanId INTEGER NOT NULL REFERENCES SimulationPlans(Id) ON DELETE CASCADE,
-    StepOrder INTEGER NOT NULL CHECK (StepOrder >= 1),
+    StepOrder INTEGER NOT NULL CHECK (StepOrder BETWEEN 1 AND 20),
     ResonatorId INTEGER REFERENCES GameResonators(Id) ON DELETE SET NULL,
     UserEnteredScore REAL,
     UserNote TEXT,
     UNIQUE(SimulationPlanId, StepOrder)
 );
+
+CREATE INDEX IF NOT EXISTS IX_SimulationSteps_Resonator
+ON SimulationSteps(ResonatorId);
 ```
 
 이 테이블은 사용자가 작성한 계획과 점수 기록만 저장한다. 게임 내 전투 상태를 읽거나 조작하지 않는다.
+Application 계층은 계획 이름(1~80자), 단계 1~20개, 1번부터 연속된 단계 순서, 유한한 숫자 점수, 메모 길이를 검증하고, 저장소는 파티 프리셋·공명자 참조와 단계 교체를 단일 트랜잭션으로 처리한다.
+파티 프리셋이나 공명자가 삭제되어도 계획과 점수는 보존되며 연결된 참조만 NULL로 해제된다. 백업/복원 검증은 스키마 버전 11과 `SimulationPlans`, `SimulationSteps` 테이블을 필수로 확인한다.
 
 ## 9. 기존 WinForms DB 가져오기
 

@@ -42,6 +42,7 @@ public partial class App : System.Windows.Application
             var echoUseCases = new EchoUseCases(new EchoRepository(Database));
             var echoLibraryUseCases = new EchoLibraryUseCases(new EchoLibraryRepository(Database), echoUseCases);
             var partyPresetUseCases = new PartyPresetUseCases(new PartyPresetRepository(Database));
+            var simulationPlanUseCases = new SimulationPlanUseCases(new SimulationPlanRepository(Database));
             var legacyImportUseCases = new LegacyDatabaseImportUseCases(new LegacyDatabaseImporter(Database));
             var databaseBackupService = new DatabaseBackupService(Database);
             var databaseRestoreService = new DatabaseRestoreService(Database);
@@ -54,7 +55,7 @@ public partial class App : System.Windows.Application
             var scanReviewUseCases = new ScanReviewUseCases(scanSessionRepository);
             var echoScanImportUseCases = new EchoScanImportUseCases(scanSessionRepository, echoLibraryUseCases);
             var window = new MainWindow(resonatorUseCases, buildUseCases, echoUseCases, echoLibraryUseCases, partyPresetUseCases,
-                legacyImportUseCases, databaseBackupService, databaseRestoreService, scanUseCases, scanReviewUseCases, echoScanImportUseCases);
+                simulationPlanUseCases, legacyImportUseCases, databaseBackupService, databaseRestoreService, scanUseCases, scanReviewUseCases, echoScanImportUseCases);
             MainWindow = window;
             window.Show();
         }

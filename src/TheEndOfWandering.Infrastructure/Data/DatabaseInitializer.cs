@@ -108,7 +108,7 @@ public sealed class DatabaseInitializer
 
         var version = await GetVersionAsync(connection, cancellationToken);
 
-        if (version > 10)
+        if (version > 11)
             throw new InvalidOperationException($"지원하지 않는 데이터베이스 버전입니다. 현재 버전: {version}");
 
         if (version == 0)
@@ -169,6 +169,12 @@ public sealed class DatabaseInitializer
         {
             await ApplyPartyPresetMigrationAsync(connection, cancellationToken);
             version = 10;
+        }
+
+        if (version == 10)
+        {
+            await ApplySimulationPlanMigrationAsync(connection, cancellationToken);
+            version = 11;
         }
 
         await using var check = connection.CreateCommand();
@@ -688,6 +694,52 @@ public sealed class DatabaseInitializer
             VALUES (10, 'Add local party presets', $appliedAt);
 
             PRAGMA user_version = 10;
+            """;
+        command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private static async Task ApplySimulationPlanMigrationAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.Transaction = (SqliteTransaction)transaction;
+        command.CommandText = """
+            CREATE TABLE SimulationPlans (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                PartyPresetId INTEGER REFERENCES PartyPresets(Id) ON DELETE SET NULL,
+                Name TEXT NOT NULL CHECK (length(trim(Name)) BETWEEN 1 AND 80),
+                UserNote TEXT,
+                CreatedAt TEXT NOT NULL,
+                UpdatedAt TEXT NOT NULL
+            );
+
+            CREATE INDEX IX_SimulationPlans_UpdatedAt
+            ON SimulationPlans(UpdatedAt DESC, Id DESC);
+
+            CREATE INDEX IX_SimulationPlans_PartyPreset
+            ON SimulationPlans(PartyPresetId);
+
+            CREATE TABLE SimulationSteps (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                SimulationPlanId INTEGER NOT NULL REFERENCES SimulationPlans(Id) ON DELETE CASCADE,
+                StepOrder INTEGER NOT NULL CHECK (StepOrder BETWEEN 1 AND 20),
+                ResonatorId INTEGER REFERENCES GameResonators(Id) ON DELETE SET NULL,
+                UserEnteredScore REAL,
+                UserNote TEXT,
+                UNIQUE(SimulationPlanId, StepOrder)
+            );
+
+            CREATE INDEX IX_SimulationSteps_Resonator
+            ON SimulationSteps(ResonatorId);
+
+            INSERT INTO SchemaMigrations (Version, Name, AppliedAt)
+            VALUES (11, 'Add manual simulation plans and scores', $appliedAt);
+
+            PRAGMA user_version = 11;
             """;
         command.Parameters.AddWithValue("$appliedAt", DateTimeOffset.UtcNow.ToString("O"));
         await command.ExecuteNonQueryAsync(cancellationToken);
