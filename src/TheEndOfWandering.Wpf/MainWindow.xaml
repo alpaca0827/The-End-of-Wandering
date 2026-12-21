@@ -1078,6 +1078,10 @@
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
+                                                <TextBlock Text="적용 시 기존 에코 슬롯을 모두 교체하고, 추천 에코를 코스트 높은 순서(같은 코스트는 보관함 ID순)로 1번부터 배치합니다. 남은 슬롯은 비워집니다."
+                                                           Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                                <Button Content="선택 빌드에 추천 조합 적용" Click="ApplyEchoBuildOptimization_Click"
+                                                        IsEnabled="{Binding CanApplyEchoBuildOptimization}" Margin="0,8,0,0" />
                                             </StackPanel>
                                         </Expander>
                                         <UniformGrid Columns="3" Margin="0,8,0,0">

@@ -494,6 +494,11 @@ public partial class MainWindow : Window
         await _viewModel.OptimizeEchoBuildAsync();
     }
 
+    private async void ApplyEchoBuildOptimization_Click(object sender, RoutedEventArgs e)
+    {
+        await _viewModel.ApplyEchoBuildOptimizationAsync();
+    }
+
     private async void SaveEchoLibraryWeights_Click(object sender, RoutedEventArgs e)
     {
         try

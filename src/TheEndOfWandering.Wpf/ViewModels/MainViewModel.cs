@@ -217,6 +217,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         get => _echoBuildOptimizationMessage;
         private set => SetField(ref _echoBuildOptimizationMessage, value);
     }
+    public bool CanApplyEchoBuildOptimization =>
+        EchoBuildOptimizationResults.Count > 0 && CanEditSelectedBuild;
     public ScanScreenType SelectedScanScreenType
     {
         get => _selectedScanScreenType;
@@ -275,6 +277,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(CanConfirmSelectedBuild));
             OnPropertyChanged(nameof(CanCloneSelectedBuild));
             OnPropertyChanged(nameof(CanEditSelectedBuild));
+            OnPropertyChanged(nameof(CanApplyEchoBuildOptimization));
             OnPropertyChanged(nameof(SelectedBuildReviewMessage));
             SelectedBuildGameVersion = value?.GameVersion ?? "";
             SelectedBuildLevel = value?.Level?.ToString() ?? "";
@@ -1113,6 +1116,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 return;
 
             EchoBuildOptimizationResults.Clear();
+            OnPropertyChanged(nameof(CanApplyEchoBuildOptimization));
             if (result is null)
             {
                 EchoBuildOptimizationMessage = "조건을 만족하는 조합을 찾지 못했습니다. 에코 수, 코스트, 세트 조건을 확인해 주세요.";
@@ -1121,6 +1125,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
             foreach (var item in result.SelectedEchoes)
                 EchoBuildOptimizationResults.Add(item);
+            OnPropertyChanged(nameof(CanApplyEchoBuildOptimization));
 
             var setSummary = result.RequiredSetKey is null
                 ? "세트 조건 없음"
@@ -1138,14 +1143,55 @@ public sealed class MainViewModel : INotifyPropertyChanged
                 return;
 
             EchoBuildOptimizationResults.Clear();
+            OnPropertyChanged(nameof(CanApplyEchoBuildOptimization));
             EchoBuildOptimizationMessage = $"최적화할 수 없습니다: {ex.Message}";
         }
+    }
+
+    public async Task ApplyEchoBuildOptimizationAsync()
+    {
+        if (SelectedBuild is null || !CanEditSelectedBuild)
+        {
+            MessageBox.Show("추천 조합을 적용할 수정 가능한 Draft 또는 NeedsReview 빌드를 선택해 주세요.", "선택 확인",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (EchoBuildOptimizationResults.Count == 0)
+        {
+            MessageBox.Show("먼저 보관함에서 적용할 추천 조합을 계산해 주세요.", "선택 확인",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var build = SelectedBuild;
+        var selectedEchoIds = EchoBuildOptimizationResults.Select(item => item.Echo.Id).ToArray();
+        try
+        {
+            var orderedEchoes = EchoBuildOptimizationRules.OrderForSlots(
+                EchoBuildOptimizationResults.Select(item => item.Echo).ToArray());
+            var assignment = string.Join(", ", orderedEchoes.Select((echo, index) =>
+                $"{index + 1}번 슬롯 {echo.NameRaw}"));
+            var confirmation = MessageBox.Show(
+                $"빌드 #{build.Id}의 기존 에코 슬롯을 추천 조합으로 교체할까요?\n\n" +
+                $"추천 에코 {orderedEchoes.Count}개를 코스트 높은 순서(같은 코스트는 보관함 ID순)로 " +
+                $"1~{orderedEchoes.Count}번 슬롯에 배치하고 나머지 슬롯은 비웁니다.\n{assignment}\n\n" +
+                "기존 슬롯의 에코와 옵션은 모두 삭제되며 되돌릴 수 없습니다.",
+                "추천 조합 적용", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (confirmation != MessageBoxResult.Yes) return;
+
+            await _echoLibraryUseCases.ApplyOptimizationToBuildAsync(build.Id, selectedEchoIds);
+            if (SelectedBuild?.Id == build.Id)
+                await LoadSelectedBuildEchoesAsync(build);
+            StatusMessage = $"빌드 #{build.Id}에 추천 에코 {orderedEchoes.Count}개를 1~{orderedEchoes.Count}번 슬롯에 적용했습니다.";
+        }
+        catch (Exception ex) { ShowError("추천 조합을 빌드에 적용하지 못했습니다.", ex); }
     }
 
     private void InvalidateEchoBuildOptimization()
     {
         _echoBuildOptimizationVersion++;
         EchoBuildOptimizationResults.Clear();
+        OnPropertyChanged(nameof(CanApplyEchoBuildOptimization));
         EchoBuildOptimizationMessage = "입력값이 변경되었습니다. 다시 계산해 주세요.";
     }
 
@@ -1218,6 +1264,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _echoLibraryScoreLoadVersion++;
         _echoBuildOptimizationVersion++;
         EchoBuildOptimizationResults.Clear();
+        OnPropertyChanged(nameof(CanApplyEchoBuildOptimization));
         EchoBuildOptimizationMessage = "보관함이 갱신되었습니다. 최적화를 다시 실행해 주세요.";
         IReadOnlyList<EchoLibraryRecord> items;
         try

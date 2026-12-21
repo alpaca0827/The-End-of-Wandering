@@ -95,4 +95,47 @@ public sealed class EchoLibraryUseCases
         await _echoUseCases.SaveSlotAsync(buildId, slotIndex, echo.NameRaw, echo.Cost, echo.SetKey,
             echo.Level, echo.MainStat, echo.SubStats, cancellationToken);
     }
+
+    public async Task ApplyOptimizationToBuildAsync(
+        long buildId,
+        IReadOnlyCollection<long> echoIds,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(echoIds);
+        EchoRules.ValidateBuildId(buildId);
+        if (echoIds.Count is < 1 or > 5)
+            throw new ArgumentOutOfRangeException(nameof(echoIds), "적용할 추천 에코는 1~5개여야 합니다.");
+        if (echoIds.Any(id => id <= 0))
+            throw new ArgumentOutOfRangeException(nameof(echoIds), "추천 에코 ID는 양수여야 합니다.");
+        if (echoIds.Distinct().Count() != echoIds.Count)
+            throw new ArgumentException("추천 에코 ID는 중복될 수 없습니다.", nameof(echoIds));
+
+        cancellationToken.ThrowIfCancellationRequested();
+        var library = await _repository.GetAllAsync(cancellationToken);
+        var echoesById = library.ToDictionary(echo => echo.Id);
+        var selected = new List<EchoLibraryRecord>(echoIds.Count);
+        foreach (var echoId in echoIds)
+        {
+            if (!echoesById.TryGetValue(echoId, out var echo))
+                throw new InvalidOperationException(
+                    "보관함에서 추천 에코를 찾을 수 없습니다. 보관함이 변경되었으면 최적화를 다시 실행해 주세요.");
+            selected.Add(echo);
+        }
+
+        var orderedEchoes = EchoBuildOptimizationRules.OrderForSlots(selected);
+        var slots = orderedEchoes
+            .Select((echo, index) => new EchoSlotInput
+            {
+                SlotIndex = index + 1,
+                NameRaw = echo.NameRaw,
+                Cost = echo.Cost,
+                SetKey = echo.SetKey,
+                Level = echo.Level,
+                MainStat = echo.MainStat,
+                SubStats = echo.SubStats
+            })
+            .ToList();
+
+        await _echoUseCases.ReplaceSlotsAsync(buildId, slots, cancellationToken);
+    }
 }

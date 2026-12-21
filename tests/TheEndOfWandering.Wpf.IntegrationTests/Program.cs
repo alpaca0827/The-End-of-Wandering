@@ -601,6 +601,9 @@ try
         collectionMethod: "Unknown"),
         "지원하지 않는 빌드 수집 방식은 Application 계층에서 거부되어야 합니다.");
 
+    await RunEchoOptimizationApplyTestsAsync(
+        database, builds, echoes, echoUseCases, echoLibrary, resonator.Id, buildId, importedHistory[0].Id);
+
     await using (var connection = database.CreateConnection())
     {
         await connection.OpenAsync();
@@ -964,6 +967,331 @@ static async Task RunScanUseCaseTestsAsync()
         "OCR 엔진을 사용할 수 없으면 사용자에게 원인을 전달해야 합니다.");
 
     Console.WriteLine("PASS: Scan capture and OCR application use cases.");
+}
+
+static async Task RunEchoOptimizationApplyTestsAsync(
+    DatabaseInitializer database,
+    BuildRepository builds,
+    EchoRepository echoRepository,
+    EchoUseCases echoUseCases,
+    EchoLibraryUseCases echoLibrary,
+    long resonatorId,
+    long confirmedBuildId,
+    long needsReviewBuildId)
+{
+    var cost1Id = await echoLibrary.AddAsync("Apply Echo Cost 1", 1, "apply-set-a", 18,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 100 },
+        new[]
+        {
+            new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 5, Unit = "%", DisplayOrder = 0 },
+            new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 8, Unit = "%", DisplayOrder = 1 }
+        });
+    var cost4Id = await echoLibrary.AddAsync("Apply Echo Cost 4", 4, "apply-set-b", 25,
+        new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 44, Unit = "%" },
+        new[]
+        {
+            new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 7, Unit = "%", DisplayOrder = 0 },
+            new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 10, Unit = "%", DisplayOrder = 1 }
+        });
+    var cost3LowId = await echoLibrary.AddAsync("Apply Echo Cost 3 Low", 3, "apply-set-a", 20,
+        new EchoStatInput { StatKey = "ATK_PERCENT", NumericValue = 30, Unit = "%" },
+        new[]
+        {
+            new EchoStatInput { StatKey = "CRIT_DMG", NumericValue = 12, Unit = "%", DisplayOrder = 0 },
+            new EchoStatInput { StatKey = "HP", NumericValue = 200, DisplayOrder = 1 }
+        });
+    var cost3HighId = await echoLibrary.AddAsync("Apply Echo Cost 3 High", 3, "apply-set-a", 20,
+        new EchoStatInput { StatKey = "HP_PERCENT", NumericValue = 30, Unit = "%" },
+        new[] { new EchoStatInput { StatKey = "DEF", NumericValue = 50 } });
+    var noCostId = await echoLibrary.AddAsync("Apply Echo No Cost", null, "apply-set-c", 0,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 10 });
+    Assert(cost3LowId < cost3HighId,
+        "테스트 픽스처의 동코스트 에코는 먼저 추가한 항목의 보관함 ID가 더 작아야 합니다.");
+
+    var draftBuildId = await builds.CreateDraftAsync(resonatorId, gameVersion: "3.3", level: 90);
+    for (var slot = 1; slot <= 5; slot++)
+    {
+        await echoUseCases.SaveSlotAsync(draftBuildId, slot, $"Old Echo {slot}", 1, "old-set", 10,
+            new EchoStatInput { StatKey = "ATK", NumericValue = slot * 10 },
+            new[] { new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = slot, Unit = "%" } });
+    }
+    var otherBuildId = await builds.CreateDraftAsync(resonatorId, gameVersion: "3.3");
+    await echoUseCases.SaveSlotAsync(otherBuildId, 1, "Other Build Echo", 4, "other-set", 25,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 999 });
+
+    var oldSlots = await echoUseCases.GetSlotsAsync(draftBuildId);
+    Assert(oldSlots.Count == 5, "초기 에코 슬롯 5개가 준비되어야 합니다.");
+    var oldEchoIds = oldSlots.Select(slot => slot.Id).ToArray();
+    var libraryCountBefore = (await echoLibrary.GetAllAsync()).Count;
+
+    await echoLibrary.ApplyOptimizationToBuildAsync(
+        draftBuildId, new[] { cost3HighId, cost1Id, cost4Id, cost3LowId });
+    var appliedSlots = await echoUseCases.GetSlotsAsync(draftBuildId);
+    Assert(appliedSlots.Count == 4 &&
+        appliedSlots.Select(slot => slot.SlotIndex).SequenceEqual(new[] { 1, 2, 3, 4 }) &&
+        appliedSlots.Select(slot => slot.NameRaw).SequenceEqual(new[]
+        {
+            "Apply Echo Cost 4", "Apply Echo Cost 3 Low", "Apply Echo Cost 3 High", "Apply Echo Cost 1"
+        }),
+        "추천 조합 적용은 기존 슬롯을 모두 교체하고 코스트 높은 순서, 같은 코스트는 보관함 ID순으로 1번부터 배치해야 합니다.");
+    Assert(appliedSlots.All(slot => slot.Source == "Manual" && !slot.IsVerified),
+        "추천 조합으로 복사된 에코는 수동 출처의 미검증 상태여야 합니다.");
+    var firstApplied = appliedSlots[0];
+    Assert(firstApplied.Cost == 4 && firstApplied.SetKey == "apply-set-b" && firstApplied.Level == 25 &&
+        firstApplied.MainStat is { StatKey: "CRIT_DMG", NumericValue: 44, Unit: "%" } &&
+        firstApplied.SubStats.Select(stat => (stat.StatKey, stat.NumericValue)).SequenceEqual(
+            new (string, double?)[] { ("CRIT_RATE", 7), ("ATK_PERCENT", 10) }),
+        "추천 에코의 세트, 레벨, 주옵션과 부옵션이 슬롯에 복사되어야 합니다.");
+    Assert(appliedSlots.All(slot => !oldEchoIds.Contains(slot.Id)),
+        "추천 조합 적용 시 기존 슬롯 에코는 새 스냅샷으로 교체되어야 합니다.");
+    var oldStatsCount = await ScalarIntAsync(database,
+        $"SELECT COUNT(*) FROM EchoStats WHERE EchoId IN ({string.Join(",", oldEchoIds)});");
+    Assert(oldStatsCount == 0,
+        "기존 슬롯을 교체하면 이전 에코의 스탯도 함께 제거되어야 합니다.");
+    var appliedStatsCount = await ScalarIntAsync(database,
+        $"SELECT COUNT(*) FROM EchoStats WHERE EchoId IN ({string.Join(",", appliedSlots.Select(slot => slot.Id))});");
+    Assert(appliedStatsCount == 11,
+        "추천 조합으로 복사된 모든 에코의 주옵션과 부옵션이 저장되어야 합니다.");
+
+    var libraryAfter = await echoLibrary.GetAllAsync();
+    var unchangedLibraryEcho = libraryAfter.Single(x => x.Id == cost4Id);
+    Assert(libraryAfter.Count == libraryCountBefore &&
+        unchangedLibraryEcho.NameRaw == "Apply Echo Cost 4" &&
+        unchangedLibraryEcho.MainStat.NumericValue == 44 &&
+        unchangedLibraryEcho.SubStats.Count == 2,
+        "추천 조합 적용은 보관함 항목을 변경하거나 삭제하면 안 됩니다.");
+    var otherSlots = await echoUseCases.GetSlotsAsync(otherBuildId);
+    Assert(otherSlots.Count == 1 && otherSlots[0].NameRaw == "Other Build Echo",
+        "다른 빌드의 에코 슬롯은 추천 조합 적용의 영향을 받지 않아야 합니다.");
+
+    await echoLibrary.ApplyOptimizationToBuildAsync(needsReviewBuildId, new[] { cost1Id });
+    var needsReviewSlots = await echoUseCases.GetSlotsAsync(needsReviewBuildId);
+    Assert(needsReviewSlots.Count == 1 && needsReviewSlots[0].SlotIndex == 1 &&
+        needsReviewSlots[0].NameRaw == "Apply Echo Cost 1",
+        "NeedsReview 빌드에도 추천 조합을 적용할 수 있어야 합니다.");
+
+    await ExpectThrows<InvalidOperationException>(
+        () => echoLibrary.ApplyOptimizationToBuildAsync(draftBuildId, new[] { cost4Id, long.MaxValue }),
+        "보관함에 없는 에코 ID가 포함되면 적용을 거부해야 합니다.");
+    var removedLibraryId = await echoLibrary.AddAsync("Apply Removed Echo", 2, "apply-set-c", 10,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 5 });
+    await echoLibrary.DeleteAsync(removedLibraryId);
+    await ExpectThrows<InvalidOperationException>(
+        () => echoLibrary.ApplyOptimizationToBuildAsync(draftBuildId, new[] { cost4Id, removedLibraryId }),
+        "적용 직전에 삭제된 보관함 에코가 있으면 다시 최적화하도록 거부해야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => echoLibrary.ApplyOptimizationToBuildAsync(draftBuildId, new[] { noCostId }),
+        "코스트가 확인되지 않은 보관함 에코는 빌드에 적용할 수 없어야 합니다.");
+    var afterFailedApplies = await echoUseCases.GetSlotsAsync(draftBuildId);
+    Assert(afterFailedApplies.Select(slot => (slot.Id, slot.SlotIndex, slot.NameRaw))
+            .SequenceEqual(appliedSlots.Select(slot => (slot.Id, slot.SlotIndex, slot.NameRaw))),
+        "적용에 실패하면 기존 슬롯 구성이 그대로 보존되어야 합니다.");
+
+    await ExpectThrows<ArgumentNullException>(
+        () => echoLibrary.ApplyOptimizationToBuildAsync(draftBuildId, null!),
+        "적용할 에코 ID 목록이 null이면 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoLibrary.ApplyOptimizationToBuildAsync(draftBuildId, Array.Empty<long>()),
+        "적용할 에코가 없으면 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoLibrary.ApplyOptimizationToBuildAsync(draftBuildId,
+            Enumerable.Range(0, 6).Select(index => cost1Id + index).ToArray()),
+        "5개를 초과한 추천 에코는 적용할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => echoLibrary.ApplyOptimizationToBuildAsync(draftBuildId, new[] { cost4Id, cost4Id }),
+        "중복된 추천 에코 ID는 적용할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoLibrary.ApplyOptimizationToBuildAsync(draftBuildId, new[] { cost4Id, 0L }),
+        "양수가 아닌 추천 에코 ID는 적용할 수 없어야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoLibrary.ApplyOptimizationToBuildAsync(0, new[] { cost4Id }),
+        "잘못된 빌드 ID에는 추천 조합을 적용할 수 없어야 합니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => echoLibrary.ApplyOptimizationToBuildAsync(long.MaxValue, new[] { cost4Id }),
+        "존재하지 않는 빌드에는 추천 조합을 적용할 수 없어야 합니다.");
+    using (var cancelled = new System.Threading.CancellationTokenSource())
+    {
+        cancelled.Cancel();
+        await ExpectThrows<OperationCanceledException>(
+            () => echoLibrary.ApplyOptimizationToBuildAsync(draftBuildId, new[] { cost4Id }, cancelled.Token),
+            "이미 취소된 추천 조합 적용 요청은 중단되어야 합니다.");
+    }
+    var afterInvalidRequests = await echoUseCases.GetSlotsAsync(draftBuildId);
+    Assert(afterInvalidRequests.Select(slot => (slot.Id, slot.SlotIndex, slot.NameRaw))
+            .SequenceEqual(appliedSlots.Select(slot => (slot.Id, slot.SlotIndex, slot.NameRaw))),
+        "잘못되거나 취소된 적용 요청은 슬롯을 변경하면 안 됩니다.");
+
+    await ExpectThrows<InvalidOperationException>(
+        () => echoLibrary.ApplyOptimizationToBuildAsync(confirmedBuildId, new[] { cost4Id, cost1Id }),
+        "확정된 빌드에는 추천 조합을 적용할 수 없어야 합니다.");
+    await ExpectThrows<InvalidOperationException>(
+        () => echoRepository.ReplaceSlotsAsync(confirmedBuildId, new[]
+        {
+            new EchoSlotInput
+            {
+                SlotIndex = 1, NameRaw = "Blocked Replace", Cost = 4, Level = 25,
+                MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 1 }
+            }
+        }),
+        "Repository도 확정된 빌드의 에코 일괄 교체를 거부해야 합니다.");
+    var confirmedSlots = await echoUseCases.GetSlotsAsync(confirmedBuildId);
+    Assert(confirmedSlots.Count == 1 && confirmedSlots[0].NameRaw == "Another Echo" &&
+        confirmedSlots[0].MainStat?.StatKey == "ATK_PERCENT",
+        "확정된 빌드는 추천 조합 적용 시도 후에도 원래 스냅샷을 유지해야 합니다.");
+
+    var rollbackSafeId = await echoLibrary.AddAsync("Rollback Safe Echo", 4, "atomic-set", 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 70 });
+    var atomicBoomId = await echoLibrary.AddAsync("Atomic Boom Echo", 1, "atomic-set", 20,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 30 });
+    var rollbackBefore = await echoUseCases.GetSlotsAsync(draftBuildId);
+    var rollbackBeforeStats = await ScalarIntAsync(database,
+        $"SELECT COUNT(*) FROM EchoStats WHERE EchoId IN ({string.Join(",", rollbackBefore.Select(slot => slot.Id))});");
+    await using (var triggerConnection = database.CreateConnection())
+    {
+        await triggerConnection.OpenAsync();
+        await using var createTrigger = triggerConnection.CreateCommand();
+        createTrigger.CommandText = """
+            CREATE TRIGGER FailEchoOptimizationApply
+            BEFORE INSERT ON Echoes
+            WHEN NEW.NameRaw = 'Atomic Boom Echo'
+            BEGIN
+                SELECT RAISE(ABORT, 'Simulated echo optimization apply failure');
+            END;
+            """;
+        await createTrigger.ExecuteNonQueryAsync();
+    }
+    try
+    {
+        await ExpectThrows<SqliteException>(
+            () => echoLibrary.ApplyOptimizationToBuildAsync(draftBuildId, new[] { cost1Id, rollbackSafeId, atomicBoomId }),
+            "적용 도중 DB 오류가 발생하면 예외가 전달되어야 합니다.");
+    }
+    finally
+    {
+        await using var triggerConnection = database.CreateConnection();
+        await triggerConnection.OpenAsync();
+        await using var dropTrigger = triggerConnection.CreateCommand();
+        dropTrigger.CommandText = "DROP TRIGGER FailEchoOptimizationApply;";
+        await dropTrigger.ExecuteNonQueryAsync();
+    }
+    var rollbackAfter = await echoUseCases.GetSlotsAsync(draftBuildId);
+    Assert(rollbackAfter.Select(slot => (slot.Id, slot.SlotIndex, slot.NameRaw))
+            .SequenceEqual(rollbackBefore.Select(slot => (slot.Id, slot.SlotIndex, slot.NameRaw))),
+        "추천 조합 적용 도중 실패하면 기존 에코 슬롯과 ID가 모두 롤백되어야 합니다.");
+    var rollbackAfterStats = await ScalarIntAsync(database,
+        $"SELECT COUNT(*) FROM EchoStats WHERE EchoId IN ({string.Join(",", rollbackBefore.Select(slot => slot.Id))});");
+    Assert(rollbackAfterStats == rollbackBeforeStats &&
+        await ScalarIntAsync(database,
+            "SELECT COUNT(*) FROM Echoes WHERE NameRaw IN ('Atomic Boom Echo', 'Rollback Safe Echo');") == 0,
+        "추천 조합 적용이 롤백되면 새로 삽입된 에코와 스탯이 남지 않아야 합니다.");
+
+    EchoSlotInput MakeSlot(int slotIndex, string name = "Direct Replace Echo") => new()
+    {
+        SlotIndex = slotIndex,
+        NameRaw = name,
+        Cost = 2,
+        SetKey = "direct-set",
+        Level = 15,
+        MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 25 },
+        SubStats = new List<EchoStatInput>
+        {
+            new() { StatKey = "CRIT_RATE", NumericValue = 3, Unit = "%", DisplayOrder = 0 }
+        }
+    };
+
+    var directBuildId = await builds.CreateDraftAsync(resonatorId, gameVersion: "3.3");
+    await echoUseCases.SaveSlotAsync(directBuildId, 1, "Direct Old Echo", 4, "old-set", 25,
+        new EchoStatInput { StatKey = "ATK", NumericValue = 1 });
+
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoUseCases.ReplaceSlotsAsync(0, new[] { MakeSlot(1) }),
+        "Application 유스케이스는 잘못된 빌드 ID의 일괄 교체를 거부해야 합니다.");
+    await ExpectThrows<ArgumentNullException>(
+        () => echoUseCases.ReplaceSlotsAsync(directBuildId, null!),
+        "Application 유스케이스는 null 슬롯 목록을 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoUseCases.ReplaceSlotsAsync(directBuildId, Array.Empty<EchoSlotInput>()),
+        "Application 유스케이스는 빈 슬롯 목록을 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoUseCases.ReplaceSlotsAsync(directBuildId,
+            Enumerable.Range(1, 6).Select(index => MakeSlot(index)).ToArray()),
+        "Application 유스케이스는 5개를 초과한 슬롯 목록을 거부해야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => echoUseCases.ReplaceSlotsAsync(directBuildId, new EchoSlotInput[] { null! }),
+        "Application 유스케이스는 null 슬롯 항목을 거부해야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => echoUseCases.ReplaceSlotsAsync(directBuildId, new[] { MakeSlot(1), MakeSlot(1) }),
+        "Application 유스케이스는 중복된 슬롯 번호를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoUseCases.ReplaceSlotsAsync(directBuildId, new[] { MakeSlot(6) }),
+        "Application 유스케이스는 1~5 범위를 벗어난 슬롯 번호를 거부해야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => echoUseCases.ReplaceSlotsAsync(directBuildId, new[]
+        {
+            new EchoSlotInput
+            {
+                SlotIndex = 1, NameRaw = "Use Case Duplicate Substat", Cost = 2, Level = 10,
+                MainStat = new EchoStatInput { StatKey = "ATK", NumericValue = 5 },
+                SubStats = new List<EchoStatInput>
+                {
+                    new() { StatKey = "CRIT_RATE", NumericValue = 5 },
+                    new() { StatKey = "crit_rate", NumericValue = 6 }
+                }
+            }
+        }),
+        "Application 유스케이스는 중복 부옵션 키가 있는 슬롯을 거부해야 합니다.");
+
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoRepository.ReplaceSlotsAsync(0, new[] { MakeSlot(1) }),
+        "Repository는 잘못된 빌드 ID의 일괄 교체를 거부해야 합니다.");
+    await ExpectThrows<ArgumentNullException>(
+        () => echoRepository.ReplaceSlotsAsync(directBuildId, null!),
+        "Repository는 null 슬롯 목록을 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoRepository.ReplaceSlotsAsync(directBuildId, Array.Empty<EchoSlotInput>()),
+        "Repository는 빈 슬롯 목록을 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoRepository.ReplaceSlotsAsync(directBuildId,
+            Enumerable.Range(1, 6).Select(index => MakeSlot(index)).ToArray()),
+        "Repository는 5개를 초과한 슬롯 목록을 거부해야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => echoRepository.ReplaceSlotsAsync(directBuildId, new EchoSlotInput[] { null! }),
+        "Repository는 null 슬롯 항목을 거부해야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => echoRepository.ReplaceSlotsAsync(directBuildId, new[] { MakeSlot(1), MakeSlot(1) }),
+        "Repository는 중복된 슬롯 번호를 거부해야 합니다.");
+    await ExpectThrows<ArgumentOutOfRangeException>(
+        () => echoRepository.ReplaceSlotsAsync(directBuildId, new[] { MakeSlot(6) }),
+        "Repository는 1~5 범위를 벗어난 슬롯 번호를 거부해야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => echoRepository.ReplaceSlotsAsync(directBuildId, new[] { MakeSlot(1, " ") }),
+        "Repository는 공백 에코 이름을 거부해야 합니다.");
+    await ExpectThrows<ArgumentException>(
+        () => echoRepository.ReplaceSlotsAsync(directBuildId, new[]
+        {
+            new EchoSlotInput
+            {
+                SlotIndex = 1, NameRaw = "Direct Duplicate Stat", Cost = 2, Level = 10,
+                MainStat = new EchoStatInput { StatKey = "CRIT_RATE", NumericValue = 5 },
+                SubStats = new List<EchoStatInput> { new() { StatKey = " crit_rate ", NumericValue = 6 } }
+            }
+        }),
+        "Repository는 주옵션/부옵션 중복 키가 있는 슬롯을 거부해야 합니다.");
+    var directAfterInvalid = await echoUseCases.GetSlotsAsync(directBuildId);
+    Assert(directAfterInvalid.Count == 1 && directAfterInvalid[0].NameRaw == "Direct Old Echo",
+        "잘못된 일괄 교체 입력은 기존 슬롯을 변경하면 안 됩니다.");
+
+    await echoRepository.ReplaceSlotsAsync(directBuildId, new[] { MakeSlot(2), MakeSlot(5, "Direct Slot 5") });
+    var directReplaced = await echoUseCases.GetSlotsAsync(directBuildId);
+    Assert(directReplaced.Count == 2 &&
+        directReplaced.Select(slot => slot.SlotIndex).SequenceEqual(new[] { 2, 5 }) &&
+        directReplaced[0].NameRaw == "Direct Replace Echo" &&
+        directReplaced[0].MainStat?.StatKey == "ATK" &&
+        directReplaced[0].SubStats.Single().StatKey == "CRIT_RATE" &&
+        directReplaced[1].NameRaw == "Direct Slot 5",
+        "Repository 일괄 교체는 기존 슬롯을 모두 지우고 지정한 슬롯에 에코와 옵션을 저장해야 합니다.");
+
+    Console.WriteLine("PASS: Echo build optimization apply (transactional slots, validation and snapshot safety).");
 }
 
 static async Task RunScanPersistenceTestsAsync(DatabaseInitializer database, long resonatorId)
@@ -1371,6 +1699,57 @@ static void RunEchoBuildOptimizationTests()
         () => EchoBuildOptimizationRules.Optimize(
             echoes, new EchoBuildOptimizationRequest(2, 6, weights, null, 1)),
         "세트 키가 없으면 최소 세트 개수 조건을 거부해야 합니다.");
+
+    var slotOrderCandidates = new[]
+    {
+        new EchoLibraryRecord { Id = 10, NameRaw = "Low", Cost = 1 },
+        new EchoLibraryRecord { Id = 5, NameRaw = "Top", Cost = 4 },
+        new EchoLibraryRecord { Id = 3, NameRaw = "Mid B", Cost = 3 },
+        new EchoLibraryRecord { Id = 1, NameRaw = "Mid A", Cost = 3 },
+        new EchoLibraryRecord { Id = 20, NameRaw = "Zero", Cost = 0 }
+    };
+    var orderedForSlots = EchoBuildOptimizationRules.OrderForSlots(slotOrderCandidates);
+    Assert(orderedForSlots.Select(echo => echo.Id).SequenceEqual(new long[] { 5, 1, 3, 10, 20 }),
+        "빌드 슬롯 배치는 코스트 높은 순서, 같은 코스트는 보관함 ID 오름차순으로 정렬해야 합니다.");
+    ExpectThrowsSync<ArgumentNullException>(
+        () => EchoBuildOptimizationRules.OrderForSlots(null!),
+        "적용할 에코 목록이 null이면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoBuildOptimizationRules.OrderForSlots(Array.Empty<EchoLibraryRecord>()),
+        "적용할 에코가 없으면 거부해야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoBuildOptimizationRules.OrderForSlots(Enumerable.Range(1, 6)
+            .Select(id => new EchoLibraryRecord { Id = id, NameRaw = $"Echo {id}", Cost = 1 })
+            .ToArray()),
+        "5개를 초과한 에코 조합은 슬롯에 배치할 수 없어야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => EchoBuildOptimizationRules.OrderForSlots(new[]
+        {
+            new EchoLibraryRecord { Id = 1, NameRaw = "A", Cost = 1 },
+            new EchoLibraryRecord { Id = 1, NameRaw = "B", Cost = 2 }
+        }),
+        "중복된 에코 ID는 슬롯에 배치할 수 없어야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => EchoBuildOptimizationRules.OrderForSlots(new[]
+        {
+            new EchoLibraryRecord { Id = 0, NameRaw = "Invalid", Cost = 1 }
+        }),
+        "저장되지 않은 에코 ID는 슬롯에 배치할 수 없어야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => EchoBuildOptimizationRules.OrderForSlots(new[]
+        {
+            new EchoLibraryRecord { Id = 1, NameRaw = "Unknown cost", Cost = null }
+        }),
+        "코스트가 확인되지 않은 에코는 빌드 슬롯에 배치할 수 없어야 합니다.");
+    ExpectThrowsSync<ArgumentOutOfRangeException>(
+        () => EchoBuildOptimizationRules.OrderForSlots(new[]
+        {
+            new EchoLibraryRecord { Id = 1, NameRaw = "Bad cost", Cost = 5 }
+        }),
+        "코스트 범위를 벗어난 에코는 빌드 슬롯에 배치할 수 없어야 합니다.");
+    ExpectThrowsSync<ArgumentException>(
+        () => EchoBuildOptimizationRules.OrderForSlots(new EchoLibraryRecord[] { null! }),
+        "에코 목록에 null 항목이 있으면 슬롯 배치를 거부해야 합니다.");
 
     Console.WriteLine("PASS: Echo build optimization constraints and ranking.");
 }

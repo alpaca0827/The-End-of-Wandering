@@ -129,6 +129,33 @@ public static class EchoBuildOptimizationRules
             excludedUnknownCostCount);
     }
 
+    /// <summary>
+    /// Orders recommended library echoes for build slots: higher cost first,
+    /// then lower library id first for deterministic tie-breaking.
+    /// </summary>
+    public static IReadOnlyList<EchoLibraryRecord> OrderForSlots(
+        IReadOnlyCollection<EchoLibraryRecord> echoes)
+    {
+        ArgumentNullException.ThrowIfNull(echoes);
+        if (echoes.Count is < 1 or > MaximumEchoCount)
+            throw new ArgumentOutOfRangeException(nameof(echoes), "빌드에 적용할 추천 에코는 1~5개여야 합니다.");
+        if (echoes.Any(echo => echo is null))
+            throw new ArgumentException("에코 목록에 null 항목이 포함되어 있습니다.", nameof(echoes));
+        if (echoes.Any(echo => echo.Id <= 0))
+            throw new ArgumentException("빌드에 적용할 에코는 저장된 양수 ID가 필요합니다.", nameof(echoes));
+        if (echoes.GroupBy(echo => echo.Id).Any(group => group.Count() > 1))
+            throw new ArgumentException("에코 ID는 중복될 수 없습니다.", nameof(echoes));
+        if (echoes.Any(echo => !echo.Cost.HasValue))
+            throw new ArgumentException("코스트가 확인되지 않은 에코는 빌드에 적용할 수 없습니다.", nameof(echoes));
+        if (echoes.Any(echo => echo.Cost is < 0 or > MaximumEchoCost))
+            throw new ArgumentOutOfRangeException(nameof(echoes), "에코 코스트는 0~4 범위여야 합니다.");
+
+        return echoes
+            .OrderByDescending(echo => echo.Cost!.Value)
+            .ThenBy(echo => echo.Id)
+            .ToArray();
+    }
+
     private static bool IsBetter(State candidate, State current)
     {
         var scoreComparison = candidate.Score.CompareTo(current.Score);

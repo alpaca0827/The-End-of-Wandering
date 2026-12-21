@@ -6,6 +6,15 @@ namespace TheEndOfWandering.Infrastructure.Data;
 
 public sealed class EchoRepository : IEchoRepository
 {
+    private sealed record ValidatedEchoSlot(
+        int SlotIndex,
+        string Name,
+        int? Cost,
+        string? SetKey,
+        int? Level,
+        EchoStatInput MainStat,
+        IReadOnlyList<EchoStatInput> SubStats);
+
     private readonly DatabaseInitializer _database;
 
     public EchoRepository(DatabaseInitializer database)
@@ -24,77 +33,74 @@ public sealed class EchoRepository : IEchoRepository
         IReadOnlyCollection<EchoStatInput>? subStats = null,
         CancellationToken cancellationToken = default)
     {
-        if (slotIndex is < 1 or > 5)
-            throw new ArgumentOutOfRangeException(nameof(slotIndex), "에코 슬롯은 1~5만 사용할 수 있습니다.");
-        if (string.IsNullOrWhiteSpace(name))
-            throw new ArgumentException("에코 이름을 입력해 주세요.", nameof(name));
-        if (cost is < 0 or > 4)
-            throw new ArgumentOutOfRangeException(nameof(cost), "코스트는 0~4 범위로 입력해 주세요.");
-        if (level is < 0)
-            throw new ArgumentOutOfRangeException(nameof(level));
-        ValidateStat(mainStat, nameof(mainStat));
-
-        var suppliedSubStats = (subStats ?? Array.Empty<EchoStatInput>())
-            .Where(x => !string.IsNullOrWhiteSpace(x.StatKey) ||
-                x.NumericValue.HasValue || !string.IsNullOrWhiteSpace(x.RawValue))
-            .OrderBy(x => x.DisplayOrder)
-            .ToList();
-
-        foreach (var stat in suppliedSubStats)
-            ValidateStat(stat, nameof(subStats));
-
-        if (suppliedSubStats.GroupBy(x => x.StatKey.Trim(), StringComparer.OrdinalIgnoreCase).Any(x => x.Count() > 1))
-            throw new ArgumentException("같은 부옵션 키를 중복 입력할 수 없습니다.", nameof(subStats));
-        if (suppliedSubStats.Any(x => string.Equals(
-            x.StatKey.Trim(), mainStat.StatKey.Trim(), StringComparison.OrdinalIgnoreCase)))
-            throw new ArgumentException("주옵션과 부옵션의 스탯 키는 중복될 수 없습니다.", nameof(subStats));
+        var slot = ValidateSlotInput(slotIndex, name, cost, setKey, level, mainStat, subStats);
 
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var sqliteTransaction = (SqliteTransaction)transaction;
 
-        await using (var build = connection.CreateCommand())
-        {
-            build.Transaction = (SqliteTransaction)transaction;
-            build.CommandText = "SELECT Status FROM ResonatorBuilds WHERE Id = $buildId;";
-            build.Parameters.AddWithValue("$buildId", buildId);
-            var status = await build.ExecuteScalarAsync(cancellationToken) as string;
-            if (status is not ("Draft" or "NeedsReview"))
-                throw new InvalidOperationException("에코는 Draft 또는 NeedsReview 빌드에만 저장할 수 있습니다.");
-        }
+        await EnsureEditableBuildAsync(connection, sqliteTransaction, buildId,
+            "에코는 Draft 또는 NeedsReview 빌드에만 저장할 수 있습니다.", cancellationToken);
 
         await using (var delete = connection.CreateCommand())
         {
-            delete.Transaction = (SqliteTransaction)transaction;
+            delete.Transaction = sqliteTransaction;
             delete.CommandText = "DELETE FROM Echoes WHERE BuildId = $buildId AND SlotIndex = $slotIndex;";
             delete.Parameters.AddWithValue("$buildId", buildId);
-            delete.Parameters.AddWithValue("$slotIndex", slotIndex);
+            delete.Parameters.AddWithValue("$slotIndex", slot.SlotIndex);
             await delete.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        long echoId;
-        await using (var insert = connection.CreateCommand())
+        var echoId = await InsertEchoAsync(connection, sqliteTransaction, buildId, slot, cancellationToken);
+        await InsertStatsAsync(connection, sqliteTransaction, echoId, slot, cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task ReplaceSlotsAsync(
+        long buildId,
+        IReadOnlyCollection<EchoSlotInput> slots,
+        CancellationToken cancellationToken = default)
+    {
+        if (buildId <= 0)
+            throw new ArgumentOutOfRangeException(nameof(buildId));
+        if (slots is null)
+            throw new ArgumentNullException(nameof(slots));
+        if (slots.Count is < 1 or > 5)
+            throw new ArgumentOutOfRangeException(nameof(slots), "빌드에 저장할 에코는 1~5개여야 합니다.");
+        if (slots.Any(slot => slot is null))
+            throw new ArgumentException("에코 슬롯 목록에 null 항목이 포함되어 있습니다.", nameof(slots));
+
+        var validatedSlots = slots
+            .Select(slot => ValidateSlotInput(
+                slot.SlotIndex, slot.NameRaw, slot.Cost, slot.SetKey, slot.Level, slot.MainStat, slot.SubStats))
+            .ToList();
+
+        if (validatedSlots.GroupBy(slot => slot.SlotIndex).Any(group => group.Count() > 1))
+            throw new ArgumentException("같은 에코 슬롯 번호를 중복 지정할 수 없습니다.", nameof(slots));
+
+        await using var connection = _database.CreateConnection();
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var sqliteTransaction = (SqliteTransaction)transaction;
+
+        await EnsureEditableBuildAsync(connection, sqliteTransaction, buildId,
+            "에코는 Draft 또는 NeedsReview 빌드에만 저장할 수 있습니다.", cancellationToken);
+
+        await using (var delete = connection.CreateCommand())
         {
-            insert.Transaction = (SqliteTransaction)transaction;
-            insert.CommandText = """
-                INSERT INTO Echoes
-                    (BuildId, SlotIndex, NameRaw, Cost, SetKey, Level, Source, IsVerified)
-                VALUES
-                    ($buildId, $slotIndex, $name, $cost, $setKey, $level, 'Manual', 0)
-                RETURNING Id;
-                """;
-            insert.Parameters.AddWithValue("$buildId", buildId);
-            insert.Parameters.AddWithValue("$slotIndex", slotIndex);
-            insert.Parameters.AddWithValue("$name", name.Trim());
-            insert.Parameters.AddWithValue("$cost", (object?)cost ?? DBNull.Value);
-            insert.Parameters.AddWithValue("$setKey", (object?)Normalize(setKey) ?? DBNull.Value);
-            insert.Parameters.AddWithValue("$level", (object?)level ?? DBNull.Value);
-            echoId = Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken));
+            delete.Transaction = sqliteTransaction;
+            delete.CommandText = "DELETE FROM Echoes WHERE BuildId = $buildId;";
+            delete.Parameters.AddWithValue("$buildId", buildId);
+            await delete.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        await InsertStatAsync(connection, (SqliteTransaction)transaction, echoId, mainStat, "Main", 0, cancellationToken);
-        for (var i = 0; i < suppliedSubStats.Count; i++)
-            await InsertStatAsync(connection, (SqliteTransaction)transaction, echoId, suppliedSubStats[i], "Sub", i, cancellationToken);
+        foreach (var slot in validatedSlots)
+        {
+            var echoId = await InsertEchoAsync(connection, sqliteTransaction, buildId, slot, cancellationToken);
+            await InsertStatsAsync(connection, sqliteTransaction, echoId, slot, cancellationToken);
+        }
 
         await transaction.CommitAsync(cancellationToken);
     }
@@ -107,19 +113,13 @@ public sealed class EchoRepository : IEchoRepository
         await using var connection = _database.CreateConnection();
         await connection.OpenAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        var sqliteTransaction = (SqliteTransaction)transaction;
 
-        await using (var build = connection.CreateCommand())
-        {
-            build.Transaction = (SqliteTransaction)transaction;
-            build.CommandText = "SELECT Status FROM ResonatorBuilds WHERE Id = $buildId;";
-            build.Parameters.AddWithValue("$buildId", buildId);
-            var status = await build.ExecuteScalarAsync(cancellationToken) as string;
-            if (status is not ("Draft" or "NeedsReview"))
-                throw new InvalidOperationException("확정된 빌드의 에코는 제거할 수 없습니다.");
-        }
+        await EnsureEditableBuildAsync(connection, sqliteTransaction, buildId,
+            "확정된 빌드의 에코는 제거할 수 없습니다.", cancellationToken);
 
         await using var command = connection.CreateCommand();
-        command.Transaction = (SqliteTransaction)transaction;
+        command.Transaction = sqliteTransaction;
         command.CommandText = "DELETE FROM Echoes WHERE BuildId = $buildId AND SlotIndex = $slotIndex;";
         command.Parameters.AddWithValue("$buildId", buildId);
         command.Parameters.AddWithValue("$slotIndex", slotIndex);
@@ -189,6 +189,100 @@ public sealed class EchoRepository : IEchoRepository
         return slots;
     }
 
+    private static ValidatedEchoSlot ValidateSlotInput(
+        int slotIndex,
+        string name,
+        int? cost,
+        string? setKey,
+        int? level,
+        EchoStatInput mainStat,
+        IReadOnlyCollection<EchoStatInput>? subStats)
+    {
+        if (slotIndex is < 1 or > 5)
+            throw new ArgumentOutOfRangeException(nameof(slotIndex), "에코 슬롯은 1~5만 사용할 수 있습니다.");
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("에코 이름을 입력해 주세요.", nameof(name));
+        if (cost is < 0 or > 4)
+            throw new ArgumentOutOfRangeException(nameof(cost), "코스트는 0~4 범위로 입력해 주세요.");
+        if (level is < 0)
+            throw new ArgumentOutOfRangeException(nameof(level));
+        ValidateStat(mainStat, nameof(mainStat));
+
+        if (subStats is not null && subStats.Any(x => x is null))
+            throw new ArgumentException("부옵션 항목은 null일 수 없습니다.", nameof(subStats));
+
+        var suppliedSubStats = (subStats ?? Array.Empty<EchoStatInput>())
+            .Where(x => !string.IsNullOrWhiteSpace(x.StatKey) ||
+                x.NumericValue.HasValue || !string.IsNullOrWhiteSpace(x.RawValue))
+            .OrderBy(x => x.DisplayOrder)
+            .ToList();
+
+        foreach (var stat in suppliedSubStats)
+            ValidateStat(stat, nameof(subStats));
+
+        if (suppliedSubStats.GroupBy(x => x.StatKey.Trim(), StringComparer.OrdinalIgnoreCase).Any(x => x.Count() > 1))
+            throw new ArgumentException("같은 부옵션 키를 중복 입력할 수 없습니다.", nameof(subStats));
+        if (suppliedSubStats.Any(x => string.Equals(
+            x.StatKey.Trim(), mainStat.StatKey.Trim(), StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("주옵션과 부옵션의 스탯 키는 중복될 수 없습니다.", nameof(subStats));
+
+        return new ValidatedEchoSlot(
+            slotIndex, name.Trim(), cost, Normalize(setKey), level, mainStat, suppliedSubStats);
+    }
+
+    private static async Task EnsureEditableBuildAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        long buildId,
+        string errorMessage,
+        CancellationToken cancellationToken)
+    {
+        await using var build = connection.CreateCommand();
+        build.Transaction = transaction;
+        build.CommandText = "SELECT Status FROM ResonatorBuilds WHERE Id = $buildId;";
+        build.Parameters.AddWithValue("$buildId", buildId);
+        var status = await build.ExecuteScalarAsync(cancellationToken) as string;
+        if (status is not ("Draft" or "NeedsReview"))
+            throw new InvalidOperationException(errorMessage);
+    }
+
+    private static async Task<long> InsertEchoAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        long buildId,
+        ValidatedEchoSlot slot,
+        CancellationToken cancellationToken)
+    {
+        await using var insert = connection.CreateCommand();
+        insert.Transaction = transaction;
+        insert.CommandText = """
+            INSERT INTO Echoes
+                (BuildId, SlotIndex, NameRaw, Cost, SetKey, Level, Source, IsVerified)
+            VALUES
+                ($buildId, $slotIndex, $name, $cost, $setKey, $level, 'Manual', 0)
+            RETURNING Id;
+            """;
+        insert.Parameters.AddWithValue("$buildId", buildId);
+        insert.Parameters.AddWithValue("$slotIndex", slot.SlotIndex);
+        insert.Parameters.AddWithValue("$name", slot.Name);
+        insert.Parameters.AddWithValue("$cost", (object?)slot.Cost ?? DBNull.Value);
+        insert.Parameters.AddWithValue("$setKey", (object?)slot.SetKey ?? DBNull.Value);
+        insert.Parameters.AddWithValue("$level", (object?)slot.Level ?? DBNull.Value);
+        return Convert.ToInt64(await insert.ExecuteScalarAsync(cancellationToken));
+    }
+
+    private static async Task InsertStatsAsync(
+        SqliteConnection connection,
+        SqliteTransaction transaction,
+        long echoId,
+        ValidatedEchoSlot slot,
+        CancellationToken cancellationToken)
+    {
+        await InsertStatAsync(connection, transaction, echoId, slot.MainStat, "Main", 0, cancellationToken);
+        for (var i = 0; i < slot.SubStats.Count; i++)
+            await InsertStatAsync(connection, transaction, echoId, slot.SubStats[i], "Sub", i, cancellationToken);
+    }
+
     private static async Task InsertStatAsync(
         SqliteConnection connection,
         SqliteTransaction transaction,
@@ -216,7 +310,7 @@ public sealed class EchoRepository : IEchoRepository
         await command.ExecuteNonQueryAsync(cancellationToken);
     }
 
-    private static void ValidateStat(EchoStatInput stat, string parameterName)
+    private static void ValidateStat(EchoStatInput? stat, string parameterName)
     {
         if (stat is null || string.IsNullOrWhiteSpace(stat.StatKey))
             throw new ArgumentException("스탯 키를 입력해 주세요.", parameterName);
