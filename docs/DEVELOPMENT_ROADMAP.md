@@ -920,6 +920,7 @@ Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
 - [x] WPF 통합 테스트 프로젝트를 솔루션의 `tests` 폴더에 등록
 - [x] README에 WPF(`wandering.db`)/WinForms(`wuwa-scanner.db`) DB 파일 구분, 통합 테스트 실행 명령, WPF 프로젝트 구조 반영
 - [x] Release 빌드(경고 0·오류 0), 통합 테스트 26개 그룹, WinForms SelfTest 6개 재통과 확인
+- [x] Windows CI에서 NuGet 취약 의존성 검사 단계 통과 — run 51024680911
 
 이번 정리는 기능 변경 없이 의존성 보안과 개발 환경 정확성을 높이는 작업이다. 남은 로드맵 항목은 Windows 데스크톱 수동 검증과 Windows CI 결과 확인이 대부분이다.
 
@@ -930,6 +931,7 @@ Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
 - [x] 설치 위치 `%LocalAppData%\Programs\The End of Wandering`, 시작 메뉴 바로가기 생성, 제거 시 `%LocalAppData%\TheEndOfWandering` 사용자 데이터 보존
 - [x] WPF 빌드 워크플로에 MSI 생성 검증 단계 추가
 - [x] 생성된 MSI의 파일 테이블에서 실행 파일·tessdata·Tesseract 네이티브 DLL 포함 확인 (412개 파일)
+- [x] Windows CI에서 MSI 생성 단계 통과 — run 51024680978
 - [x] Release 워크플로에서 숫자 버전 태그일 때 MSI를 만들어 Actions 아티팩트와 GitHub Release 자산에 첨부
 - [ ] 코드 서명
 - [ ] 새 Windows 환경에서 MSI 설치·제거 수동 검증
@@ -943,6 +945,7 @@ WiX 최신 버전(v7)은 OSMF EULA 동의를 요구하므로, 동의 없이 사�
 - [x] Windows Release Package 워크플로 성공 — run 51021301427
 - [x] GitHub Release 생성 확인: ZIP(95.3MB), SHA-256 체크섬, MSI(82.4MB) 자산 첨부
 - [x] 게시된 ZIP 자산을 내려받아 SHA-256이 체크섬 파일과 일치함 재확인
+- [x] main·master를 현재 브랜치 최신 커밋으로 fast-forward해 세 브랜치를 같은 상태로 정렬
 - [x] 릴리스 파이프라인 로컬 사전 검증: publish → MSI 생성·파일 테이블 검사 → ZIP·체크섬 생성
 - [x] Windows PowerShell 5.1은 비표준 ZIP 항목 구분자를 만들므로 패키징 스크립트에 PowerShell 7 요구 오류 추가
 - [x] MSI 무인 설치·제거 로컬 검증: 412개 파일·시작 메뉴 바로가기·HKCU 항목 생성 후 모두 제거, 사용자 데이터(65개 파일)는 보존
