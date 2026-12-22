@@ -36,7 +36,7 @@ dotnet run --project .\\src\\TheEndOfWandering.Wpf\\TheEndOfWandering.Wpf.csproj
 
 설정 화면에서는 현재 사용 중인 데이터 폴더, DB 파일, 진단 로그 위치를 확인할 수 있습니다. 진단 로그 내보내기는 `app.log`와 순환 보관된 로그만 ZIP에 포함하며, 예외 정보와 로컬 경로가 포함될 수 있으므로 공유 전에 내용을 확인해야 합니다.
 
-WPF 수동 검증 항목은 [Windows 수동 검증 체크리스트](docs/WINDOWS_MANUAL_TEST_CHECKLIST.md), 구현 현황은 [MVP 구현 상태](docs/MVP_IMPLEMENTATION_STATUS.md)를 참고하세요.
+WPF 수동 검증 항목은 [Windows 수동 검증 체크리스트](docs/WINDOWS_MANUAL_TEST_CHECKLIST.md), 구현 현황은 [MVP 구현 상태](docs/MVP_IMPLEMENTATION_STATUS.md), 문제 신고와 로그 수집 방법은 [지원 및 문제 신고](docs/SUPPORT.md)를 참고하세요.
 
 기존 WinForms 앱은 `src/WuwaScanner`에 유지되어 있습니다. 아래의 기존 사용 설명과 .NET 8 안내는 WinForms 버전에 대한 내용입니다.
 
