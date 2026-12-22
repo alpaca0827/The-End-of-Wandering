@@ -954,3 +954,13 @@ WiX 최신 버전(v7)은 OSMF EULA 동의를 요구하므로, 동의 없이 사�
 - [ ] MSI 코드 서명
 
 첫 공개 릴리스는 https://github.com/alpaca0827/The-End-of-Wandering/releases/tag/v0.1.0 에 올라갔다. 이 릴리스는 설치 없이 실행 가능한 ZIP과 사용자 단위 MSI를 함께 제공하며, 아직 코드 서명이 없어 SmartScreen 경고가 나타날 수 있다.
+
+### 2026-12-22 - 서드파티 고지와 OCR 자체 검증 CI 포함
+
+- [x] 배포물에 포함되는 NuGet 패키지·OCR 학습 데이터·게임 콘텐츠·빌드 도구의 라이선스 고지 문서 작성 (`docs/THIRD_PARTY_NOTICES.md`)
+- [x] WinForms SelfTest의 합성 이미지 OCR 검증을 CI 기본 실행에 포함 (`--with-ocr`, 로컬 7개 통과·실패 0 확인)
+- [ ] 프로젝트 자체 라이선스 결정
+- [ ] 앱 아이콘 출처·권리 확인
+- [ ] 실제 게임 화면 샘플 기반 OCR 회귀 테스트
+
+합성 이미지 OCR은 엔진 연동을 확인하는 수준이며, 실제 게임 화면 정확도를 보장하지 않는다.

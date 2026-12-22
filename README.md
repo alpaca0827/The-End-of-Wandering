@@ -175,3 +175,5 @@ tests/TheEndOfWandering.Wpf.IntegrationTests/ SQLite·유스케이스·도메인
 ## 라이선스
 
 개인용 동반 도구입니다. Wuthering Waves 및 관련 자산의 권리는 Kuro Games에 있습니다.
+
+사용한 라이브러리·OCR 학습 데이터·게임 콘텐츠 고지는 [서드파티 고지](docs/THIRD_PARTY_NOTICES.md)를 참고하세요.

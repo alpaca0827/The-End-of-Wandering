@@ -323,4 +323,4 @@ jobs:
         run: dotnet build tests/WuwaScanner.SelfTest/WuwaScanner.SelfTest.csproj --configuration Release --no-restore
 
       - name: Run WinForms self-tests
-        run: dotnet run --project tests/WuwaScanner.SelfTest/WuwaScanner.SelfTest.csproj --configuration Release --no-build
+        run: dotnet run --project tests/WuwaScanner.SelfTest/WuwaScanner.SelfTest.csproj --configuration Release --no-build -- --with-ocr
