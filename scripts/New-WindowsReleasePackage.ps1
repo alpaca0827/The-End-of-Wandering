@@ -24,6 +24,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
+if ($PSVersionTable.PSEdition -ne "Core") {
+    throw "PowerShell 7 (pwsh) is required. Windows PowerShell 5.1 writes ZIP entries with backslash separators, which makes the release archive non-standard."
+}
+
 $publishPath = (Resolve-Path -LiteralPath $PublishDirectory).Path
 $readmePath = (Resolve-Path -LiteralPath $DistributionReadmePath).Path
 
