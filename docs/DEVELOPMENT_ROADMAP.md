@@ -945,6 +945,7 @@ WiX 최신 버전(v7)은 OSMF EULA 동의를 요구하므로, 동의 없이 사�
 - [x] Windows Release Package 워크플로 성공 — run 51021301427
 - [x] GitHub Release 생성 확인: ZIP(95.3MB), SHA-256 체크섬, MSI(82.4MB) 자산 첨부
 - [x] 게시된 ZIP 자산을 내려받아 SHA-256이 체크섬 파일과 일치함 재확인
+- [x] 게시된 ZIP 자산을 풀어 실행해 메인 창 표시·임시 DB 생성 확인
 - [x] main·master를 현재 브랜치 최신 커밋으로 fast-forward해 세 브랜치를 같은 상태로 정렬
 - [x] 릴리스 파이프라인 로컬 사전 검증: publish → MSI 생성·파일 테이블 검사 → ZIP·체크섬 생성
 - [x] Windows PowerShell 5.1은 비표준 ZIP 항목 구분자를 만들므로 패키징 스크립트에 PowerShell 7 요구 오류 추가
