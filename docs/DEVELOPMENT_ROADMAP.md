@@ -922,3 +922,15 @@ Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
 - [x] Release 빌드(경고 0·오류 0), 통합 테스트 26개 그룹, WinForms SelfTest 6개 재통과 확인
 
 이번 정리는 기능 변경 없이 의존성 보안과 개발 환경 정확성을 높이는 작업이다. 남은 로드맵 항목은 Windows 데스크톱 수동 검증과 Windows CI 결과 확인이 대부분이다.
+
+### 2026-12-22 - Windows MSI 설치 패키지
+
+- [x] WiX를 로컬 dotnet 도구로 고정(`dotnet-tools.json`)하고 `installer/Product.wxs`에 사용자 단위 MSI 작성
+- [x] `scripts/New-WindowsInstaller.ps1` 추가: self-contained 게시 후 MSI 생성, 미지정 시 csproj `Version` 사용, MSI 버전 범위(255.255.65535) 검증
+- [x] 설치 위치 `%LocalAppData%\Programs\The End of Wandering`, 시작 메뉴 바로가기 생성, 제거 시 `%LocalAppData%\TheEndOfWandering` 사용자 데이터 보존
+- [x] WPF 빌드 워크플로에 MSI 생성 검증 단계 추가
+- [x] 생성된 MSI의 파일 테이블에서 실행 파일·tessdata·Tesseract 네이티브 DLL 포함 확인 (412개 파일)
+- [ ] 코드 서명 및 GitHub Release에 MSI 첨부
+- [ ] 새 Windows 환경에서 MSI 설치·제거 수동 검증
+
+WiX 최신 버전(v7)은 OSMF EULA 동의를 요구하므로, 동의 없이 사용할 수 있는 5.0.2로 고정했다. MSI는 숫자 `major.minor.build` 버전만 지원해 사전 릴리스 태그에는 사용할 수 없다.

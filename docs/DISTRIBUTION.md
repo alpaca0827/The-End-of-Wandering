@@ -28,6 +28,24 @@ if ($actual -ne $expected) {
 Write-Host "SHA-256 확인 완료"
 ```
 
+## MSI 설치 패키지
+
+ZIP 배포와 별도로 WiX 기반의 사용자 단위(per-user) MSI를 만들 수 있습니다.
+
+```powershell
+dotnet tool restore
+./scripts/New-WindowsInstaller.ps1
+```
+
+- `dotnet publish`(win-x64, self-contained) 결과를 `artifacts/publish`에 만들고, `artifacts/installer/TheEndOfWandering-<버전>.msi`를 생성합니다.
+- 버전을 지정하지 않으면 `src/TheEndOfWandering.Wpf/TheEndOfWandering.Wpf.csproj`의 `Version` 값을 사용합니다.
+- 설치 위치는 `%LocalAppData%\Programs\The End of Wandering`이며 관리자 권한이 필요 없습니다. 시작 메뉴 바로가기를 만듭니다.
+- 사용자 데이터(`%LocalAppData%\TheEndOfWandering`)는 설치 폴더와 분리되어 있으므로 제거해도 삭제되지 않습니다.
+- MSI 버전은 숫자 `major.minor.build`만 지원하므로 `v1.2.3-rc.1` 같은 사전 릴리스 태그로는 만들 수 없습니다.
+- 이미 게시된 `artifacts/publish`를 재사용하려면 `-SkipPublish`를 지정합니다.
+
+WPF 빌드 워크플로가 매 빌드마다 MSI 생성까지 검증합니다. 아직 GitHub Release에 MSI를 첨부하지 않으며 코드 서명도 구성되어 있지 않습니다.
+
 ## 사용자 데이터
 
 앱 데이터베이스와 사용자 이미지는 기본적으로 현재 Windows 사용자 프로필의 LocalApplicationData 아래에 저장됩니다. 앱 실행 파일을 새 버전으로 교체하거나 배포 폴더를 옮겨도 해당 사용자 데이터 폴더는 자동으로 삭제되지 않습니다.
@@ -51,7 +69,7 @@ git push origin v0.1.0
 
 ## 현재 배포 제한
 
-- 이 패키지는 설치 프로그램(MSI/MSIX)이 아니라 압축 해제형 ZIP 배포입니다.
+- ZIP 압축 해제형 배포가 기본이며, MSI는 빌드·검증만 되고 아직 Release에 첨부되지 않습니다.
 - 코드 서명 인증서는 아직 구성되어 있지 않습니다.
 - SHA-256은 다운로드 파일의 무결성을 확인하지만 게시자의 신원을 인증하지는 않습니다.
 - 릴리스 전에 실제 Windows 환경에서 첫 실행, DB 생성/마이그레이션, OCR 데이터 로딩, 백업/복원을 수동 검증해야 합니다.

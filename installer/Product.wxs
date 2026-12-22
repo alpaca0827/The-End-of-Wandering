@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <!--
+    Per-user MSI for the self-contained WPF application.
+    Build after `dotnet publish` with:
+      dotnet wix build installer\Product.wxs -d PublishDir=artifacts\publish -d Version=0.1.0 -o artifacts\installer\TheEndOfWandering.msi
+    User data lives in %LocalAppData%\TheEndOfWandering and is not touched by install or uninstall.
+  -->
+  <Package
+      Name="The End of Wandering"
+      Manufacturer="The End of Wandering"
+      Version="$(var.Version)"
+      UpgradeCode="6F1B7A52-9C3D-4E8A-B4F1-2D6C8A9E0F37"
+      Language="1042"
+      Scope="perUser">
+
+    <MajorUpgrade DowngradeErrorMessage="The End of Wandering의 최신 버전이 이미 설치되어 있습니다." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/alpaca0827/The-End-of-Wandering" />
+
+    <!-- Install next to the user's other per-user programs: %LocalAppData%\Programs\The End of Wandering -->
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="The End of Wandering" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ShortcutFolder" Name="The End of Wandering" />
+    </StandardDirectory>
+
+    <Feature Id="MainFeature">
+      <ComponentGroupRef Id="PublishedFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+  </Package>
+
+  <Fragment>
+    <ComponentGroup Id="PublishedFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(var.PublishDir)\**" />
+    </ComponentGroup>
+  </Fragment>
+
+  <Fragment>
+    <Component Id="StartMenuShortcut" Directory="ShortcutFolder" Guid="*">
+      <Shortcut Id="AppStartMenuShortcut"
+                Name="The End of Wandering"
+                Target="[INSTALLFOLDER]TheEndOfWandering.Wpf.exe"
+                WorkingDirectory="INSTALLFOLDER" />
+      <RemoveFolder Id="RemoveShortcutFolder" On="uninstall" />
+      <RegistryValue Root="HKCU" Key="Software\TheEndOfWandering" Name="Installed" Type="integer" Value="1" KeyPath="yes" />
+    </Component>
+  </Fragment>
+
+</Wix>
