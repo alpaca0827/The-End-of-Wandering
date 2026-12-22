@@ -959,6 +959,7 @@ WiX 최신 버전(v7)은 OSMF EULA 동의를 요구하므로, 동의 없이 사�
 
 - [x] 배포물에 포함되는 NuGet 패키지·OCR 학습 데이터·게임 콘텐츠·빌드 도구의 라이선스 고지 문서 작성 (`docs/THIRD_PARTY_NOTICES.md`)
 - [x] WinForms SelfTest의 합성 이미지 OCR 검증을 CI 기본 실행에 포함 (`--with-ocr`, 로컬 7개 통과·실패 0 확인)
+- [x] Windows CI에서 OCR 포함 SelfTest 통과 확인 — run 51026331038
 - [ ] 프로젝트 자체 라이선스 결정
 - [ ] 앱 아이콘 출처·권리 확인
 - [ ] 실제 게임 화면 샘플 기반 OCR 회귀 테스트
