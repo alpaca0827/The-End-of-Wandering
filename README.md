@@ -101,7 +101,8 @@ src\WuwaScanner\bin\Release\net8.0-windows\WuwaScanner.exe
 
 ```text
 %LocalAppData%\TheEndOfWandering\
-├─ wuwa-scanner.db     SQLite 데이터베이스
+├─ wandering.db        WPF 앱 SQLite 데이터베이스
+├─ wuwa-scanner.db     기존 WinForms 앱 SQLite 데이터베이스
 ├─ portraits\          공명자 초상화
 ├─ screenshots\        스캔 스크린샷(설정에서 켠 경우)
 ├─ logs\               실행 로그
@@ -146,11 +147,19 @@ dotnet run --project tests\WuwaScanner.SelfTest -- --with-ocr
 
 # 위 항목 + UI 스냅샷 PNG 생성
 dotnet run --project tests\WuwaScanner.SelfTest -- --snapshots C:\temp\wuwa-snapshots
+
+# WPF·Domain·Application·Infrastructure 통합 테스트 (임시 SQLite DB 사용)
+dotnet run --project tests\TheEndOfWandering.Wpf.IntegrationTests -c Release
 ```
 
 ## 프로젝트 구조
 
 ```text
+src/TheEndOfWandering.Wpf/            WPF 앱 (메인 UI)
+src/TheEndOfWandering.Domain/         도메인 모델과 규칙
+src/TheEndOfWandering.Application/    유스케이스와 저장소 인터페이스
+src/TheEndOfWandering.Infrastructure/ SQLite 저장소, OCR, 데이터 경로
+
 src/WuwaScanner/
 ├─ App/            WinForms UI (페이지, 컨트롤, 테마)
 ├─ Assets/         공명자 도감 JSON, Tesseract tessdata
@@ -159,7 +168,8 @@ src/WuwaScanner/
 ├─ Data/           SQLite 스키마와 저장소
 └─ Ocr/            Tesseract 래퍼, 전처리, 파서, 분석기
 
-tests/WuwaScanner.SelfTest/   콘솔 기반 자체 검증 및 UI 스냅샷
+tests/WuwaScanner.SelfTest/                  콘솔 기반 자체 검증 및 UI 스냅샷
+tests/TheEndOfWandering.Wpf.IntegrationTests/ SQLite·유스케이스·도메인 규칙 통합 테스트
 ```
 
 ## 라이선스
