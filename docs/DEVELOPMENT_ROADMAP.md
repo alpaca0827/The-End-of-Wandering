@@ -912,3 +912,13 @@ Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
 - [x] 데이터베이스 스키마 변경 없음
 
 안정화 판정과 OCR은 화면 픽셀만 사용하며 게임 입력·메모리를 건드리지 않는다. 16×16 서명은 변화 감지용이며 OCR은 전체 프레임으로 수행한다. 실제 게임 창이 필요한 동작은 로컬 수동 검증 전까지 확인된 것으로 표시하지 않는다.
+
+### 2026-12-22 - 의존성 보안 점검과 솔루션 정리
+
+- [x] WinForms 프로젝트의 `Microsoft.Data.Sqlite`를 9.0.23으로 통일해 취약한 `SQLitePCLRaw.lib.e_sqlite3` 2.1.6(CVE-2025-6965, High) 제거
+- [x] CI에 NuGet 취약 의존성 검사 단계 추가: JSON 출력을 파싱해 취약 패키지가 있으면 빌드 실패
+- [x] WPF 통합 테스트 프로젝트를 솔루션의 `tests` 폴더에 등록
+- [x] README에 WPF(`wandering.db`)/WinForms(`wuwa-scanner.db`) DB 파일 구분, 통합 테스트 실행 명령, WPF 프로젝트 구조 반영
+- [x] Release 빌드(경고 0·오류 0), 통합 테스트 26개 그룹, WinForms SelfTest 6개 재통과 확인
+
+이번 정리는 기능 변경 없이 의존성 보안과 개발 환경 정확성을 높이는 작업이다. 남은 로드맵 항목은 Windows 데스크톱 수동 검증과 Windows CI 결과 확인이 대부분이다.

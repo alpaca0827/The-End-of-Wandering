@@ -58,6 +58,30 @@ jobs:
             8.0.x
             9.0.x
 
+      - name: Audit NuGet dependencies for known vulnerabilities
+        shell: pwsh
+        run: |
+          dotnet restore "The End of Wandering.sln"
+          $json = dotnet list "The End of Wandering.sln" package --vulnerable --include-transitive --format json --no-restore | ConvertFrom-Json
+          $findings = @()
+          foreach ($project in $json.projects) {
+            foreach ($framework in @($project.frameworks)) {
+              $packages = @(@($framework.topLevelPackages) + @($framework.transitivePackages)) | Where-Object { $null -ne $_ }
+              foreach ($package in $packages) {
+                foreach ($vulnerability in @($package.vulnerabilities)) {
+                  if ($null -ne $vulnerability) {
+                    $findings += "{0}: {1} {2} [{3}] {4}" -f $project.path, $package.id, $package.resolvedVersion, $vulnerability.severity, $vulnerability.advisoryurl
+                  }
+                }
+              }
+            }
+          }
+          if ($findings.Count -gt 0) {
+            $findings | ForEach-Object { Write-Host "::error::Vulnerable NuGet package - $_" }
+            throw "The solution references $($findings.Count) known vulnerable NuGet package(s)."
+          }
+          Write-Host "No known vulnerable NuGet packages were found."
+
       - name: Restore WPF project
         run: dotnet restore src/TheEndOfWandering.Wpf/TheEndOfWandering.Wpf.csproj
 
