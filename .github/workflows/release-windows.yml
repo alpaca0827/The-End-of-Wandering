@@ -27,6 +27,21 @@ jobs:
       - name: Publish self-contained WPF application
         run: dotnet publish src/TheEndOfWandering.Wpf/TheEndOfWandering.Wpf.csproj --configuration Release --runtime win-x64 --self-contained true --no-restore --output publish
 
+      - name: Build Windows installer
+        id: installer
+        shell: pwsh
+        env:
+          RELEASE_REF_TYPE: ${{ github.ref_type }}
+          RELEASE_REF_NAME: ${{ github.ref_name }}
+        run: |
+          $version = $env:RELEASE_REF_NAME -replace '^v', ''
+          if ($env:RELEASE_REF_TYPE -ne 'tag' -or $version -notmatch '^\d+\.\d+\.\d+$') {
+            Write-Host "Skipping installer: '$env:RELEASE_REF_NAME' is not a numeric version tag."
+            return
+          }
+          $installer = & ./scripts/New-WindowsInstaller.ps1 -Version $version -PublishDirectory publish -OutputDirectory artifacts -SkipPublish
+          "MSI_PATH=$($installer.InstallerPath)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Create ZIP package and verify SHA-256
         id: package
         shell: pwsh
@@ -50,6 +65,15 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Upload Windows installer
+        if: steps.installer.outputs.MSI_PATH != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: The-End-of-Wandering-installer
+          path: ${{ steps.installer.outputs.MSI_PATH }}
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         env:
@@ -57,6 +81,11 @@ jobs:
           RELEASE_TAG: ${{ steps.package.outputs.RELEASE_TAG }}
           PACKAGE_PATH: ${{ steps.package.outputs.PACKAGE_PATH }}
           CHECKSUM_PATH: ${{ steps.package.outputs.CHECKSUM_PATH }}
+          MSI_PATH: ${{ steps.installer.outputs.MSI_PATH }}
         shell: pwsh
         run: |
-          gh release create "$env:RELEASE_TAG" "$env:PACKAGE_PATH" "$env:CHECKSUM_PATH" --title "The End of Wandering $env:RELEASE_TAG" --generate-notes --verify-tag
+          $assets = @($env:PACKAGE_PATH, $env:CHECKSUM_PATH)
+          if ($env:MSI_PATH -and (Test-Path -LiteralPath $env:MSI_PATH -PathType Leaf)) {
+            $assets += $env:MSI_PATH
+          }
+          gh release create "$env:RELEASE_TAG" @assets --title "The End of Wandering $env:RELEASE_TAG" --generate-notes --verify-tag

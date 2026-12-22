@@ -930,7 +930,9 @@ Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
 - [x] 설치 위치 `%LocalAppData%\Programs\The End of Wandering`, 시작 메뉴 바로가기 생성, 제거 시 `%LocalAppData%\TheEndOfWandering` 사용자 데이터 보존
 - [x] WPF 빌드 워크플로에 MSI 생성 검증 단계 추가
 - [x] 생성된 MSI의 파일 테이블에서 실행 파일·tessdata·Tesseract 네이티브 DLL 포함 확인 (412개 파일)
-- [ ] 코드 서명 및 GitHub Release에 MSI 첨부
+- [x] Release 워크플로에서 숫자 버전 태그일 때 MSI를 만들어 Actions 아티팩트와 GitHub Release 자산에 첨부
+- [ ] 코드 서명
 - [ ] 새 Windows 환경에서 MSI 설치·제거 수동 검증
+- [ ] 실제 태그 릴리스에서 MSI 첨부 확인
 
 WiX 최신 버전(v7)은 OSMF EULA 동의를 요구하므로, 동의 없이 사용할 수 있는 5.0.2로 고정했다. MSI는 숫자 `major.minor.build` 버전만 지원해 사전 릴리스 태그에는 사용할 수 없다.

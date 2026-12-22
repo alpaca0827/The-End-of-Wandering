@@ -44,7 +44,7 @@ dotnet tool restore
 - MSI 버전은 숫자 `major.minor.build`만 지원하므로 `v1.2.3-rc.1` 같은 사전 릴리스 태그로는 만들 수 없습니다.
 - 이미 게시된 `artifacts/publish`를 재사용하려면 `-SkipPublish`를 지정합니다.
 
-WPF 빌드 워크플로가 매 빌드마다 MSI 생성까지 검증합니다. 아직 GitHub Release에 MSI를 첨부하지 않으며 코드 서명도 구성되어 있지 않습니다.
+WPF 빌드 워크플로가 매 빌드마다 MSI 생성까지 검증합니다. 숫자 버전 태그(`v1.2.3`)로 릴리스 워크플로를 실행하면 MSI가 Actions 아티팩트와 GitHub Release 자산에 함께 첨부되며, 코드 서명은 아직 구성되어 있지 않습니다.
 
 ## 사용자 데이터
 
