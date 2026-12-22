@@ -944,6 +944,8 @@ WiX 최신 버전(v7)은 OSMF EULA 동의를 요구하므로, 동의 없이 사�
 - [x] GitHub Release 생성 확인: ZIP(95.3MB), SHA-256 체크섬, MSI(82.4MB) 자산 첨부
 - [x] 릴리스 파이프라인 로컬 사전 검증: publish → MSI 생성·파일 테이블 검사 → ZIP·체크섬 생성
 - [x] Windows PowerShell 5.1은 비표준 ZIP 항목 구분자를 만들므로 패키징 스크립트에 PowerShell 7 요구 오류 추가
+- [x] MSI 무인 설치·제거 로컬 검증: 412개 파일·시작 메뉴 바로가기·HKCU 항목 생성 후 모두 제거, 사용자 데이터(65개 파일)는 보존
+- [x] 게시된 self-contained 실행 파일 실행 시 메인 창 표시 확인 (임시 데이터 폴더 사용)
 - [ ] 새 Windows 환경에서 ZIP/MSI 설치·실행·제거 수동 검증
 - [ ] MSI 코드 서명
 
