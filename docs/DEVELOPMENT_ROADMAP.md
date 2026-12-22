@@ -933,6 +933,18 @@ Issue #114: https://github.com/alpaca0827/The-End-of-Wandering/issues/114
 - [x] Release 워크플로에서 숫자 버전 태그일 때 MSI를 만들어 Actions 아티팩트와 GitHub Release 자산에 첨부
 - [ ] 코드 서명
 - [ ] 새 Windows 환경에서 MSI 설치·제거 수동 검증
-- [ ] 실제 태그 릴리스에서 MSI 첨부 확인
+- [x] 실제 태그 릴리스에서 MSI 첨부 확인
 
 WiX 최신 버전(v7)은 OSMF EULA 동의를 요구하므로, 동의 없이 사용할 수 있는 5.0.2로 고정했다. MSI는 숫자 `major.minor.build` 버전만 지원해 사전 릴리스 태그에는 사용할 수 없다.
+
+### 2026-12-22 - 첫 공개 릴리스 v0.1.0
+
+- [x] `v0.1.0` annotated 태그를 현재 브랜치 최신 커밋에 생성하고 푸시 (master는 변경하지 않음)
+- [x] Windows Release Package 워크플로 성공 — run 51021301427
+- [x] GitHub Release 생성 확인: ZIP(95.3MB), SHA-256 체크섬, MSI(82.4MB) 자산 첨부
+- [x] 릴리스 파이프라인 로컬 사전 검증: publish → MSI 생성·파일 테이블 검사 → ZIP·체크섬 생성
+- [x] Windows PowerShell 5.1은 비표준 ZIP 항목 구분자를 만들므로 패키징 스크립트에 PowerShell 7 요구 오류 추가
+- [ ] 새 Windows 환경에서 ZIP/MSI 설치·실행·제거 수동 검증
+- [ ] MSI 코드 서명
+
+첫 공개 릴리스는 https://github.com/alpaca0827/The-End-of-Wandering/releases/tag/v0.1.0 에 올라갔다. 이 릴리스는 설치 없이 실행 가능한 ZIP과 사용자 단위 MSI를 함께 제공하며, 아직 코드 서명이 없어 SmartScreen 경고가 나타날 수 있다.
